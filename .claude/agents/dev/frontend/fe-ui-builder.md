@@ -35,7 +35,7 @@ fe-researcher 결과(또는 메인이 넘긴 탐색 결과 · API 모양)를 바
   - 폼: Button(+`loading`) · IconButton(`label` 필수) · TextField · TextArea · Select · Checkbox · Toggle · RadioGroup → `component/client/ui/`
   - 표시: Card · Badge · ListRow(`to` 링크 / `onClick` 버튼) · EmptyState · Skeleton · Spinner → `component/client/ui/`
   - 피드백: Modal(모바일 바텀시트) · ConfirmModal · Toast → `component/client/ui/`
-  - 레이아웃: ClientHeader · BottomTab · PageContainer → `component/client/layout/`
+  - 레이아웃: ClientHeader · BottomTab · PageContainer · PageFrame(하단 메뉴가 있는 탭 화면 — 머리 고정, 목록만 스크롤) → `component/client/layout/`
   - prop 이름은 관리자 킷과 같다 (`variant="main"|"sub1"|"sub2"|"danger"` · `size` · `leftIcon` · `full` · `onChange(값)`)
 - `04_DESIGN.md` 7장의 **프로젝트 전용** 컴포넌트만 새로 만든다:
   - 킷을 묶은 조합(요금제 카드 등) → `component/client/{도메인}/` — 여러 페이지가 써도 `ui/` 가 아니다 (ui/ 는 린트 예외라)

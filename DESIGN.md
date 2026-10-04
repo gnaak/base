@@ -81,6 +81,8 @@ Tailwind 클래스로 노출한다. **색을 직접 쓰지 말고 항상 토큰�
 - 페이지 위아래 여백은 **같게 16px** (`PageContainer` 기본) — 화면마다 `pt-8` 같은 걸 더하지 않는다. 하단 메뉴가 있으면 아래만 메뉴 높이만큼
 - 화면에 빈 상태(`EmptyState`)만 있으면 **세로 가운데** — `<EmptyState fill …>`, 페이지는 `PageContainer className="flex flex-1 flex-col"`. 위에 제목 · 탭이 있어도 남는 칸의 가운데
 - 하단 메뉴는 **4개**가 기본이다. 3개면 비어 보인다 — 기능이 적으면 앱의 성격을 보여 줄 화면(랭킹 · 같이하기 등)을 하나 더 정한다
+- 하단 메뉴가 있는 탭 화면은 **머리 고정** — `<PageFrame header={…}>목록</PageFrame>`. 위 `<header>` 는 스크롤해도 제자리, 아래 `<main>` 만 스크롤된다.
+  머리에는 제목과, 늘 보여야 하는 것(보기 전환 · 기간 요약 · 내 기록)까지. 밀려 올라가는 건 목록뿐이다
 
 **하위 화면 (고객)**
 - 하단 메뉴 밖의 화면(만들기 · 수정 · 상세 · 약관 …)은 맨 위에 **`< 제목` 한 줄** — `<ClientHeader title="…" onBack={…} />`. 제목을 본문에 또 쓰지 않는다
@@ -343,7 +345,7 @@ const columns: Column<UserRow>[] = [
 | `ui/emptyState.tsx` · `skeleton.tsx` · `spinner.tsx` | **EmptyState** · **Skeleton** · Spinner | Skeleton · Loading |
 | `ui/themeModeSelect.tsx` | **ThemeModeSelect** — 기기 설정대로 · 라이트 · 다크 (설정 화면에 기본) | 관리자는 상단 `ThemeToggle` |
 | `ui/modal.tsx` · `confirmModal.tsx` · `toast.tsx` | **Modal**(모바일 바텀시트 · sm 이상 가운데) · **ConfirmModal** · **Toast** | Modal · ConfirmModal · Toast 와 같은 API (+ children · loading) |
-| `layout/clientHeader.tsx` · `bottomTab.tsx` · `pageContainer.tsx` | **ClientHeader**(뒤로 · 제목 · 오른쪽) · **BottomTab**(NavLink, safe-area) · **PageContainer**(최대 폭 · 여백) | — |
+| `layout/clientHeader.tsx` · `bottomTab.tsx` · `pageContainer.tsx` · `pageFrame.tsx` | **ClientHeader**(뒤로 · 제목 · 오른쪽) · **BottomTab**(NavLink, safe-area) · **PageContainer**(최대 폭 · 여백) · **PageFrame**(머리 고정 · 본문만 스크롤 — 탭 화면) | — |
 
 **Modal 과 ConfirmModal 을 가르는 기준** — "~할까요?" 같은 예/아니오 질문은 **ConfirmModal**(아이콘 · 제목 · 버튼 둘). 안에 **내용**(입력 · 선택 · 목록)이 있으면 **Modal**. 본문 없는 Modal 은 ConfirmModal 과 같아 보이니 쓰지 않는다.
 
