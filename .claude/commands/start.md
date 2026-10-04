@@ -214,9 +214,9 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
        아니면 **묻지 않고** slug 뒤에 `_2`(있으면 `_3`)를 붙여 세 이름을 함께 바꾸고(`.env` 두 키 · `frontend/e2e/env.ts` · `init.sql`)
        다시 `databases` — 한 줄로 알린다. **남의 DB 를 지우지 않는다** — 사람이 따로 지우라고 할 때만 (그때도 이름 · 테이블 수를 보여 주고)
    - **비밀번호가 필요하다**("Access denied") — 이미 깔린 MySQL 의 비밀번호다 (`PP pc` 의 PC 기본값도 없거나 틀렸다). **묻지 않고** 이 프로젝트 전용 MySQL 을
-     Docker 로 3307 에 띄운다 — `.env.example` 그대로(비밀번호 없음, `127.0.0.1` 에만 열림)라 사람이 적을 게 없다.
-     저장소 루트 `.env` 에 `MYSQL_PORT=3307`, `PP set mysql_port 3307`, `PP set local_mysql_password ""` → 아래 "접속 안 됨" 의 Docker 절차.
-     한 줄로 알린다 — "다음부터 Docker 없이 이 PC 의 MySQL 을 쓰려면 `~/.base/local.env` 에 `local_mysql_password=…` 한 줄을 적어 두세요 (보고에서 안내)".
+     Docker 로 3307 에 띄운다 — `.env.example` 의 비밀번호 그대로(`docker-compose.yml` 과 같은 값, `127.0.0.1` 에만 열림)라 사람이 적을 게 없다.
+     저장소 루트 `.env` 에 `MYSQL_PORT=3307`, `PP set mysql_port 3307` → 아래 "접속 안 됨" 의 Docker 절차.
+     한 줄로 알린다 — "이 PC 의 MySQL 비밀번호가 템플릿 값과 달라서 전용 MySQL 을 따로 띄웠어요. 이 PC 의 MySQL 을 쓰려면 `~/.base/local.env` 에 적어 두세요".
      대화로 묻지도, **다른 프로젝트 폴더의 `.env` 에서 가져오지도 않는다**.
      Docker 를 끝내 못 켤 때만 사람이 메모장으로 적게 한다:
      1. `PP line local_mysql_password` 로 줄 번호를 얻고 `PP set mysql_port 3306` 으로 되돌린다

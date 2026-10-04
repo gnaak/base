@@ -32,7 +32,8 @@ jobs:
       mysql:
         image: mysql:8.0
         env:
-          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          # backend/.env.example 의 local_mysql_password 와 같은 값 (로컬 · CI 전용)
+          MYSQL_ROOT_PASSWORD: "!^admin1234^!"
         ports:
           - 3306:3306
         options: >-
@@ -70,7 +71,7 @@ jobs:
 
       - name: DB 생성
         run: |
-          mysql -h 127.0.0.1 -u root -e "
+          MYSQL_PWD='!^admin1234^!' mysql -h 127.0.0.1 -u root -e "
             CREATE DATABASE IF NOT EXISTS db_example    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             CREATE DATABASE IF NOT EXISTS db_base_test  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
           "
@@ -143,7 +144,8 @@ jobs:
       mysql:
         image: mysql:8.0
         env:
-          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          # backend/.env.example 의 local_mysql_password 와 같은 값 (로컬 · CI 전용)
+          MYSQL_ROOT_PASSWORD: "!^admin1234^!"
         ports:
           - 3306:3306
         options: >-
@@ -187,7 +189,7 @@ jobs:
           (cd frontend && npm ci)
 
       - name: DB 생성
-        run: mysql -h 127.0.0.1 -u root -e "CREATE DATABASE IF NOT EXISTS db_example CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+        run: MYSQL_PWD='!^admin1234^!' mysql -h 127.0.0.1 -u root -e "CREATE DATABASE IF NOT EXISTS db_example CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
       - name: .env 준비
         run: |
