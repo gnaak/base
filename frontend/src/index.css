@@ -96,6 +96,8 @@
     --control-h-md: 38px; /* → h-control-md */
     --control-h-lg: 44px; /* 손가락 터치 권장(44px) — 휴대폰의 주요 버튼 → h-control-lg */
     --font-client: "Geist", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    /* 앱 이름 · 큰 숫자 (font-brand) — 테마가 프로젝트 글꼴로 덮어쓴다. 기본은 본문과 같다 */
+    --font-brand: var(--font-client);
   }
 
   .dark {

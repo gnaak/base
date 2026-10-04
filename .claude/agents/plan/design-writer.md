@@ -37,7 +37,8 @@ tools: Read, Glob, Grep, Write
   - ⚠️ **기본 테마도 `[data-theme]` 를 붙인다.** `[data-theme]` 없는 `.dark .theme-client` 를 쓰면 다른 테마의
     `.theme-client[data-theme="b"]` 와 우선순위가 같아져 작성 순서에 따라 테마끼리 값이 섞인다
   - Tailwind 클래스 이름은 그대로라 컴포넌트는 어느 테마·어느 영역에서든 같은 클래스를 쓴다
-- **테마는 토큰 덮어쓰기뿐이다** — 색 + 모양(`--radius-control` `--radius-card` `--radius-sheet` `--control-h-sm/md/lg`) + 글꼴(`--font-client`).
+- **테마는 토큰 덮어쓰기뿐이다** — 색 + 모양(`--radius-control` `--radius-card` `--radius-sheet` `--control-h-sm/md/lg`) + 글꼴(`--font-client` 본문 · `--font-brand` 앱 이름과 큰 숫자).
+  `--font-brand` 는 테마마다 **개성 있는 글꼴 하나**를 고른다 (상업 무료 · 영문 · 숫자만 쓰니 latin 부분 파일로 셀프 호스팅). 본문 글꼴과 같으면 앱 이름이 그냥 제목처럼 보인다
   덮어쓸 수 있는 변수는 `DESIGN.md` 8장 "테마가 덮어쓸 수 있는 토큰" 표에 있는 것만이다. 신규 토큰은 만들지 않는다
   (모양·글꼴 값은 공백 RGB 가 아니라 CSS 길이·글꼴 목록 그대로, 라이트 규칙에 한 번이면 다크에도 간다)
 - **고객 화면 컴포넌트는 정해져 있다** — `component/client/ui` · `layout`(Button · IconButton · TextField · TextArea · Select · Checkbox ·

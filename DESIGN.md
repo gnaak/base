@@ -36,7 +36,8 @@ Tailwind 클래스로 노출한다. **색을 직접 쓰지 말고 항상 토큰�
 | 본문 | 14px · 400 | 대부분의 글 (입력칸과 같다) |
 | 보조 | 13px · 400 · `text-text-sub` | 설명 · 날짜 · 버튼 글씨 |
 | 작은 글씨 | 12px · 400 · `text-text-sub` | 각주 · 약관 링크 · 뱃지 |
-| 큰 숫자 | 28px · 700 · `tabular-nums` | 스트릭 · 달성률처럼 강조할 숫자 하나 |
+| 큰 숫자 | 28px · 700 · `tabular-nums` · `font-brand` | 스트릭 · 달성률처럼 강조할 숫자 하나 |
+| 앱 이름 | 32–40px · 800 · `font-brand` | 시작 화면 · 헤더의 워드마크 |
 
 관리자 페이지 제목도 20px · 600 (`container/admin/main.tsx` 가 본보기)
 - 드롭다운은 둥근 목록(`Select`) — 네이티브 `<select>` 를 쓰지 않는다
@@ -172,6 +173,7 @@ Pretendard는 CDN에서 받아 한글을 맡는다.
 | `h-control-md` · … | `--control-h-md` | 38px | 조금 큰 버튼 · 입력칸 |
 | `h-control-lg` · … | `--control-h-lg` | 44px — **손가락 터치 권장** | 휴대폰에서 자주 누르는 주요 버튼(결제 등) · 목록 한 줄 |
 | `font-client` | `--font-client` | Geist → Pretendard (`font-sans` 와 같다) | 고객 화면 전체 (`.theme-client` 아래는 자동) |
+| `font-brand` | `--font-brand` | `--font-client` 와 같다 | 앱 이름 · 큰 숫자만 — 프로젝트마다 개성 있는 글꼴 하나 (본문에는 쓰지 않는다) |
 
 ### 그림자
 
@@ -345,7 +347,7 @@ const columns: Column<UserRow>[] = [
 | 상태 | `--point-green` `--point-red` `--point-amber` `--point-blue` `--success-bg` `--error-bg` `--warning-bg` `--info-bg` | 둘 다 — 바꾸면 흰 배경·흰 글자 대비 4.5:1 을 다시 확인 |
 | 면 | `--overlay` `--surface-raised` `--skeleton-base` `--skeleton-shine` | 둘 다 |
 | **모양** | `--radius-control` `--radius-card` `--radius-sheet` `--control-h-sm` `--control-h-md` `--control-h-lg` | 라이트 규칙에 한 번 — 다크 규칙이 안 덮으니 그대로 간다 |
-| **글꼴** | `--font-client` | 라이트 규칙에 한 번 (웹폰트 로딩은 phase 1 이 `index.html`·`index.css` 에) |
+| **글꼴** | `--font-client` · `--font-brand` | 라이트 규칙에 한 번 (웹폰트 로딩은 phase 1 이 `index.html`·`index.css` 에) |
 
 - 덮어쓰지 않는 것: `--ship` `--preview` `--develop`(관리자 워크플로 색 — 킷이 안 쓴다), 고정 radius 클래스(`rounded-comfy` 등 — 관리자용),
   브랜드 로그인 색(`kakao` · `google`)
