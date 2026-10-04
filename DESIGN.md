@@ -36,8 +36,8 @@ Tailwind 클래스로 노출한다. **색을 직접 쓰지 말고 항상 토큰�
 | 본문 | 14px · 400 | 대부분의 글 (입력칸과 같다) |
 | 보조 | 13px · 400 · `text-text-sub` | 설명 · 날짜 · 버튼 글씨 |
 | 작은 글씨 | 12px · 400 · `text-text-sub` | 각주 · 약관 링크 · 뱃지 |
-| 큰 숫자 | 28px · 700 · `tabular-nums` · `font-brand` | 스트릭 · 달성률처럼 강조할 숫자 하나 |
-| 앱 이름 | 32–40px · 800 · `font-brand` | 시작 화면 · 헤더의 워드마크 |
+| 큰 숫자 | 28px · 700 · `tabular-nums` | 스트릭 · 달성률처럼 강조할 숫자 하나 |
+| 앱 이름 | 32–44px · 800 · `font-brand` | 시작 화면 · 헤더의 워드마크 (로고 컴포넌트가 그린다) |
 
 관리자 페이지 제목도 20px · 600 (`container/admin/main.tsx` 가 본보기)
 - 드롭다운은 둥근 목록(`Select`) — 네이티브 `<select>` 를 쓰지 않는다
@@ -64,6 +64,14 @@ Tailwind 클래스로 노출한다. **색을 직접 쓰지 말고 항상 토큰�
 - 휴대폰이 기본이고, 넓어지면 내용도 넓힌다. 휴대폰 폭 기둥(448px)에 PC 를 가두지 않는다
 - `PageContainer size="sm"` 은 로그인 · 가입 폼만. 앱 화면은 기본(md), 소개 · 랜딩은 lg. 목록 · 카드는 `md:grid-cols-2`
 - 확인은 두 폭에서 — 375px · 1280px
+
+**로고 · 앱 아이콘 — 없으면 하나를 정해 넣는다**
+- 고객사가 준 로고가 있으면 그것을 쓴다 (`PRD/sources/` 에 넣는다)
+- 없으면 phase 1 이 **하나를 정해 바로 넣는다** — 후보를 늘어놓고 묻지 않는다. 세부는 사람이 나중에 다듬는다
+- 모양: 앱 아이콘 = 단색 타일(주 색) + 이름 · 서비스에서 나온 단순한 심볼 하나, 워드마크 = 앱 이름을 `font-brand` 로 + 심볼과 이어지는 작은 포인트.
+  아이콘 모음(lucide) 그대로 · 이모지 · 그라데이션 · 빛 번짐은 쓰지 않는다 (AI 가 만든 티가 난다)
+- 넣을 곳: `assets/client/brand/app-icon.svg` · `component/client/brand/logo.tsx`(아이콘 · 이름 · 둘 다) · 저장소 루트 `brand/app-icon-600.png`(스토어 · 콘솔 제출용, Playwright 로 SVG 를 그려 저장)
+- 같은 로고를 Claude Design 캔버스(Design 타입 Artifact) 한 장에 올리고 링크를 `DECISIONS.md` 🟡 에 — 사람이 거기서 다듬고 "로고 반영해줘" 하면 SVG 를 다시 뽑아 넣는다
 
 **시작 · 로그인 화면 (고객)**
 - 소개(그림 · 이름 · 한 줄)는 위, **로그인 버튼과 약관 링크는 화면 아래쪽** — 엄지가 닿는 곳. 버튼 바로 밑에 약관 링크
@@ -173,7 +181,7 @@ Pretendard는 CDN에서 받아 한글을 맡는다.
 | `h-control-md` · … | `--control-h-md` | 38px | 조금 큰 버튼 · 입력칸 |
 | `h-control-lg` · … | `--control-h-lg` | 44px — **손가락 터치 권장** | 휴대폰에서 자주 누르는 주요 버튼(결제 등) · 목록 한 줄 |
 | `font-client` | `--font-client` | Geist → Pretendard (`font-sans` 와 같다) | 고객 화면 전체 (`.theme-client` 아래는 자동) |
-| `font-brand` | `--font-brand` | `--font-client` 와 같다 | 앱 이름 · 큰 숫자만 — 프로젝트마다 개성 있는 글꼴 하나 (본문에는 쓰지 않는다) |
+| `font-brand` | `--font-brand` | `--font-client` 와 같다 | 앱 이름(워드마크)만 — 프로젝트마다 개성 있는 글꼴 하나 (본문 · 숫자에는 쓰지 않는다) |
 
 ### 그림자
 

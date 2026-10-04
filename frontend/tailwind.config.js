@@ -9,7 +9,7 @@ export default {
         mono: ['"Geist Mono"', "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
         // 고객 화면 글꼴 — 테마가 --font-client 를 덮어쓰면 바뀐다 (index.css)
         client: "var(--font-client)",
-        // 앱 이름 · 큰 숫자 — 테마가 --font-brand 를 덮어쓰면 바뀐다
+        // 앱 이름(워드마크) — 테마가 --font-brand 를 덮어쓰면 바뀐다
         brand: "var(--font-brand)",
       },
       // 고객 화면 킷의 컨트롤 높이 — 테마가 --control-h-* 를 덮어쓰면 바뀐다. 정사각 아이콘 버튼 때문에 width 도 둔다
