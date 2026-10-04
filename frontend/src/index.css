@@ -175,6 +175,11 @@
   font-family: var(--font-client);
 }
 
+/* 앱 이름(워드마크) — 위의 `*` 때문에 안쪽 요소(잎을 얹은 글자 등)가 font-brand 를 물려받지 못한다. 안쪽도 같은 글꼴로 */
+.font-brand * {
+  font-family: inherit;
+}
+
 button {
   user-select: none;
 }
