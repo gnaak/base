@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: "이 템플릿의 배포(Terraform · EC2 · nginx · systemd · Cloudflare 또는 ALB · GitHub Actions)를 안내하고 장애를 진단한다. 첫 배포 준비, 앞단(edge) 고르기·바꾸기, CI deploy 잡 실패, 사이트가 526 · 521 · 522 · 502 · 503 · 504, 로그인은 200 인데 세션이 안 잡힘, 모두가 429, APP_ENV, 롤백, 마이그레이션 호환. '배포 어떻게 해', '배포 실패', '526 떠', '서버가 안 떠', '롤백해줘', 'deploy failed', 'how do I deploy' 요청에 사용."
+description: "이 템플릿의 배포(Terraform · EC2 · nginx · systemd · Cloudflare 또는 ALB · GitHub Actions)를 안내하고 장애를 진단한다. 첫 배포 준비, 앞단(edge) 고르기·바꾸기, CI deploy 잡 실패, 사이트가 526 · 521 · 522 · 502 · 503 · 504, 로그인은 200 인데 세션이 안 잡힘, 모두가 429, APP_ENV, 롤백, 마이그레이션 호환. '배포해줘', '배포 준비', '서버 올려줘', '배포 어떻게 해', '배포 실패', '526 떠', '서버가 안 떠', '롤백해줘', 'deploy failed', 'how do I deploy' 요청에 사용."
 ---
 
 # deploy — 이 템플릿의 배포
@@ -45,6 +45,28 @@ main 푸시 ─▶ CI: backend · frontend · e2e · infra ─▶ deploy: 운영
 
 처음 올리는 순서는 `infra/README.md` 1~2절 그대로다: AWS 키 → 네임서버 → 파일 두 개 → `tf.ps1 bootstrap · init · plan · apply`
 → GitHub Variables 3개 → Parameter Store 에 OAuth 키 → main 푸시. 각 단계에서 사람이 할 일과 기다릴 것(네임서버 반영)을 짚어 준다.
+
+## "배포해줘" — 처음 올리기를 진행한다
+
+배포 준비는 개발 흐름(`/start` → `/plan` → `/autopilot`)에 넣지 않는다. 사람이 "배포해줘" 라고 할 때 여기서 시작한다.
+**이미 된 단계는 건너뛰고**, 사람 손이 필요한 단계에서만 멈춘다. 한 번에 하나씩, 사람의 말로.
+
+| 단계 | 됐는지 보는 법 | 안 됐으면 |
+| --- | --- | --- |
+| 0. GitHub 저장소 | `git remote get-url origin` | `/start` 6 의 "GitHub 연결" 과 같다 — 개인 · 조직을 묻고 비공개로 만든다 |
+| 1. 앞단 고르기 | `infra/terraform.tfvars` 의 `edge` | AskUserQuestion [cloudflare — 무료 (추천) / aws — ALB 월 2~3만 원] |
+| 2. AWS 키 · (cf 면) CF 토큰 | `infra/.env` 가 있고 키 줄이 비어 있지 않은지 — **값은 읽지 않는다** (`prepare_local line` 처럼 줄 번호만) | `infra/README.md` 1절 ① 을 쉬운 말로 안내 → `infra/.env.example` 을 복사해 메모장으로 연다(`-WorkingDirectory $env:USERPROFILE`) → [다 적었어요] |
+| 3. 도메인 네임서버 | `nslookup -type=NS {도메인}` 에 CF · AWS 네임서버 | 구매처에서 바꾸는 법 안내 → 반영까지 기다린다 (몇 분~몇 시간 — 오래 걸리면 멈추고 "반영되면 다시 배포해줘") |
+| 4. `terraform.tfvars` | 파일 · `project` · `aws_account_id` · `domain` · `github_repo` | slug · 원격 주소에서 채우고, 계정 ID 와 도메인만 묻는다 |
+| 5. 만들기 | `./infra/tf.ps1 output` 이 값을 준다 | `bootstrap` · `init` · `plan` → **plan 요약과 월 비용(약 6만 원)을 보여 주고 AskUserQuestion 으로 확인받은 뒤** `apply` (10분쯤) |
+| 6. GitHub Variables | `gh variable list` 에 3개 | `tf.ps1 output -raw github_variables` 의 세 줄을 `gh variable set` 으로 |
+| 7. 외부 키 | 앱이 쓰는 키(`RawEnv` 의 비밀 필드 중 로컬에서 값이 있는 것) 목록 | Parameter Store 이름 목록을 표로 주고 사람이 콘솔에 넣는다 (`infra/README.md` "OAuth · 외부 API 키") |
+| 8. 첫 배포 | CI `deploy` 잡 · `https://{도메인}/api/health` 200 | `git push origin main` → CI 를 끝까지 지켜보고 결과를 한 줄로 |
+
+**플랫폼 · 연동에 따라 더할 것** — `PROJECT.md` phase 0 과 `DECISIONS.md` 🧑 에서 배포에 걸린 것을 찾아 같은 방식으로 넣는다
+(예: 미니앱 번들(`.ait`) 빌드와 콘솔 업로드 · 플랫폼 인증서(mTLS) · 콜백 URL 등록 · PG 운영 키). 우리가 못 하는 콘솔 작업은 무엇을 어디에 넣을지 표로 준다.
+
+끝나면 보고: 사이트 주소 · 관리자 주소 · 월 비용 · 남은 사람 할 일. 이후는 main 에 올릴 때마다 자동 배포된다.
 
 ## 함정 — 여기서 제일 많이 틀린다
 

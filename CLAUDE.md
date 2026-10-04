@@ -102,7 +102,7 @@ CI(`.github/workflows/ci.yml`)가 돌리는 것과 같다. terraform 은 `./infr
 | `.claude/agents/` | 단계별 서브에이전트 — `plan/`(리서치·PRD·페이지 맵·디자인) · `dev/backend/`(탐색·모델·API·**외부 연동**) · `dev/frontend/`(탐색·작성) · `verify/`(테스트 작성·보안 검토·완료 기준 대조) |
 | `.claude/skills/security/` | 이 템플릿 기준 보안 체크리스트 — sec-reviewer·`/verify` 가 쓴다 |
 | `.claude/skills/modules/` | 기능 넣고 빼기 레시피 — 넣기: 스케줄러 · AI · 빼기: OAuth · WebSocket · 업로드 · Docker. `/plan` 이 고르고 phase 의 "모듈" 줄로 |
-| `.claude/skills/deploy/` | 배포 길 찾기·장애 진단 — 앞단(cloudflare·aws)·CI·526/52x·세션·429·롤백. 원문(`infra/README.md`·`deploy/README.md`)을 요약하고 가리킬 뿐 베끼지 않는다 |
+| `.claude/skills/deploy/` | **"배포해줘" 로 첫 배포를 진행**(된 단계는 건너뜀 · apply 는 확인받고) · 배포 길 찾기·장애 진단 — 앞단(cloudflare·aws)·CI·526/52x·세션·429·롤백. 원문(`infra/README.md`·`deploy/README.md`)을 요약하고 가리킬 뿐 베끼지 않는다 |
 | `.claude/skills/seo/` | SEO·AEO·GEO·LLMO·NEO 진단·구현 ([원본](https://github.com/leopard627/fire-your-seo-agency), MIT) |
 
 > **에이전트 파일 규칙** — 폴더는 사람이 보기 위한 정리일 뿐, Claude는 `description` 만 보고 고른다.
