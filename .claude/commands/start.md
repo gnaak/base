@@ -194,6 +194,8 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
    (`PP` = `uv --directory backend run python -m scripts.prepare_local`):
    - `PP secrets` — 빈 `jwt_secret` · `hash_key` 를 채운다 (값은 화면에 안 찍힌다)
    - `PP set local_mysql_db db_{slug}` · `PP set test_mysql_db db_{slug}_test` — 템플릿 기본값일 때만 (새로 복사한 `.env` 면 그렇다)
+   - `PP pc` — **이 PC 의 MySQL · Redis 접속값**(`~/.base/local.env` — 저장소 밖, 내 PC 에만)이 있으면 `.env` 로 옮긴다 (값은 안 찍힌다).
+     한 번 적어 두면 프로젝트를 새로 받을 때마다 그대로 붙는다. 없으면 `.env.example` 값 그대로 간다
 2. **템플릿 이름 바꾸기** — `frontend/e2e/env.ts` 의 `db_base_e2e` → `db_{slug}_e2e`, `docker/mysql/init.sql` 의 DB 이름 3개,
    `docker-compose.yml` 의 `container_name`(`base-mysql` · `base-redis` → `{slug}-mysql` · `{slug}-redis`)과 `MYSQL_DATABASE`
 3. **파이썬 · 패키지** — `uv --directory backend sync` (파이썬이 없으면 uv 가 받아 온다. 처음엔 몇 분)
@@ -211,13 +213,14 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
        `uv --directory backend run alembic current` 가 이 저장소의 리비전을 보이면 앞의 셋업이 만든 것이니 그대로 간다.
        아니면 **묻지 않고** slug 뒤에 `_2`(있으면 `_3`)를 붙여 세 이름을 함께 바꾸고(`.env` 두 키 · `frontend/e2e/env.ts` · `init.sql`)
        다시 `databases` — 한 줄로 알린다. **남의 DB 를 지우지 않는다** — 사람이 따로 지우라고 할 때만 (그때도 이름 · 테이블 수를 보여 주고)
-   - **비밀번호가 필요하다**("Access denied") — 이미 깔린 MySQL 의 비밀번호다. **묻지 않고** 이 프로젝트 전용 MySQL 을
+   - **비밀번호가 필요하다**("Access denied") — 이미 깔린 MySQL 의 비밀번호다 (`PP pc` 의 PC 기본값도 없거나 틀렸다). **묻지 않고** 이 프로젝트 전용 MySQL 을
      Docker 로 3307 에 띄운다 — `.env.example` 그대로(비밀번호 없음, `127.0.0.1` 에만 열림)라 사람이 적을 게 없다.
      저장소 루트 `.env` 에 `MYSQL_PORT=3307`, `PP set mysql_port 3307`, `PP set local_mysql_password ""` → 아래 "접속 안 됨" 의 Docker 절차.
-     한 줄로 알린다. 대화로 묻지도, **다른 프로젝트 폴더의 `.env` 에서 가져오지도 않는다**.
+     한 줄로 알린다 — "다음부터 Docker 없이 이 PC 의 MySQL 을 쓰려면 `~/.base/local.env` 에 `local_mysql_password=…` 한 줄을 적어 두세요 (보고에서 안내)".
+     대화로 묻지도, **다른 프로젝트 폴더의 `.env` 에서 가져오지도 않는다**.
      Docker 를 끝내 못 켤 때만 사람이 메모장으로 적게 한다:
      1. `PP line local_mysql_password` 로 줄 번호를 얻고 `PP set mysql_port 3306` 으로 되돌린다
-     2. 메모장으로 연다 — Windows `start "" notepad "backend\.env"`(Git Bash) / `Start-Process notepad "backend\.env"`(PowerShell) ·
+     2. 메모장으로 연다 — Windows `Start-Process notepad "$PWDackend\.env" -WorkingDirectory $env:USERPROFILE`(PowerShell — 프로젝트 폴더를 물지 않게) ·
         macOS `open -t backend/.env` · Linux `xdg-open backend/.env`. 끝날 때까지 기다리는 형태로 열지 않는다
      3. AskUserQuestion — "메모장의 ○번째 줄 `local_mysql_password=` 뒤에 MySQL 비밀번호를 적고 저장해 주세요 (사용자가 root 가 아니면 바로 위 `local_mysql_user` 도)"
         [다 적었어요 / 막혔어요] → 다시 check (값은 보지 않는다)
@@ -225,8 +228,9 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
      1. `docker` 가 없으면 설치 — Windows `winget install --id Docker.DockerDesktop -e --accept-package-agreements --accept-source-agreements`
         ("예" 한 번). WSL 이 없다고 나오면 `wsl --install --no-distribution`(PowerShell, "예" 한 번). 둘 다 **재부팅이 필요할 수 있다** —
         그러면 "PC 를 다시 시작하고 VS Code 를 열어 `/start` 를 쳐 주세요" 로 멈춘다. macOS 는 `brew install --cask docker`, 없으면 `03-docker.html`
-     2. 꺼져 있으면(`docker info` 실패) 켠다 — Windows `Start-Process "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe"`, macOS `open -a Docker`.
-        `docker info` 가 될 때까지 10초 간격으로 2분 기다린다
+     2. 꺼져 있으면(`docker info` 실패) 켠다 — Windows `Start-Process "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe" -WorkingDirectory $env:USERPROFILE`
+        (**`-WorkingDirectory` 를 꼭** — 없으면 Docker · WSL 이 이 프로젝트 폴더를 현재 폴더로 물고 계속 살아서 폴더를 지울 수 없다), macOS `open -a Docker`.
+        `docker info` 가 될 때까지 10초 간격으로 2분 기다린다 — **포그라운드로** (timeout 을 늘려서. `run_in_background` 면 턴이 바뀌어 확인 창이 뜬다)
      3. 2분이 지나도 안 켜지면 대개 첫 실행의 약관 화면이다 → `docs/guides/03-docker.html` 을 열고 AskUserQuestion "Docker Desktop 의 약관에 동의(Accept)해 주세요" [다 했어요 / 막혔어요] 로 기다린다.
         가상화가 꺼져 있다는 메시지면 같은 문서의 "막히면" (BIOS) — 그래도 안 되면 `04-mysql-redis.html`(직접 설치)
      4. 켜지면 저장소 루트에서 `docker compose up -d mysql` → `docker compose ps` 가 healthy 가 될 때까지 기다림 → 다시 `check` →

@@ -12,6 +12,8 @@
     uv --directory backend run python -m scripts.prepare_local <명령>
 
     secrets                  빈 jwt_secret · hash_key 채우기
+    pc                       이 PC 의 MySQL · Redis 접속값(~/.base/local.env)을 .env 로
+                             — 한 번 적으면 프로젝트마다 그대로
     set local_mysql_db db_x  비밀이 아닌 값 바꾸기 (비밀값은 비우기만)
     set local_redis_host memory   Redis 설치 없이 — 로컬 전용 메모리 Redis
     unset vendor_client_id   그 키의 줄을 지운다 (값은 보지 않는다 — 모듈을 뺀 뒤 남은 키는 기동 거부)
@@ -44,6 +46,12 @@ SECRET_HINT = re.compile(r"password|secret|token|api_key|hash_key|client_secret"
 REDIS_MEMORY = "memory"  # settings.REDIS_MEMORY — 여기서 settings 를 불러오면 막 받은 .env 에서 검증에 걸린다
 # 0 은 기본값이라 다른 프로젝트가 쓰고 있을 가능성이 가장 크고, 15 는 E2E 가 쓴다
 CANDIDATE_REDIS_DBS = range(1, 15)
+# 이 PC 에 깔린 MySQL · Redis 접속값 — 프로젝트를 새로 받을 때마다 같으니 한 번만 적는다 (`pc` 명령)
+PC_DEFAULTS = Path.home() / ".base" / "local.env"
+PC_KEYS = (
+    "local_mysql_user", "local_mysql_password", "local_mysql_host", "mysql_port",
+    "local_redis_host", "local_redis_port", "local_redis_password",
+)
 DB_NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
 
@@ -95,6 +103,39 @@ def set_value(key: str, value: str, env_file: Path = ENV_FILE) -> int:
         text = text.rstrip("\n") + f"\n{key}={value}\n"
     env_file.write_text(text, encoding="utf-8")
     print(f"설정: {key}" + (f"={value}" if not SECRET_HINT.search(key) else " (비움)"))
+    return 0
+
+
+def apply_pc_defaults(src: Path = PC_DEFAULTS, env_file: Path = ENV_FILE) -> int:
+    """이 PC 의 MySQL · Redis 접속값(`~/.base/local.env`)을 backend/.env 에 옮긴다.
+    프로젝트마다 다시 적지 않게.
+
+    저장소 밖 · 내 PC 에만 있는 파일이라 비밀번호를 둬도 git 에 안 간다
+    (`.env.example` 은 공개 저장소에 있다). 값은 출력하지 않는다.
+    접속에 관한 키(PC_KEYS)만 옮기고 DB 이름 · Redis 번호처럼 프로젝트마다 다른 건 두지 않는다.
+    """
+    if not src.exists():
+        print(f"PC 기본값 없음 ({src}) — .env.example 값 그대로")
+        return 0
+    if not env_file.exists():
+        print(f"{env_file.name} 이 없습니다")
+        return 1
+    text = env_file.read_text(encoding="utf-8")
+    moved = []
+    for line in src.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.strip().partition("=")
+        if not sep or key not in PC_KEYS or line.lstrip().startswith("#"):
+            continue
+        pattern = re.compile(rf"^{re.escape(key)}=.*$", re.M)
+        text = pattern.sub(lambda _, k=key, v=value: f"{k}={v}", text, count=1) if pattern.search(text) else (
+            text.rstrip("\n") + f"\n{key}={value}\n"
+        )
+        moved.append(key)
+    env_file.write_text(text, encoding="utf-8")
+    if moved:
+        print(f"PC 기본값 적용: {', '.join(moved)} (값은 찍지 않는다)")
+    else:
+        print(f"PC 기본값이 비어 있음 ({src})")
     return 0
 
 
@@ -294,6 +335,7 @@ def main() -> None:
     unsetter = sub.add_parser("unset", help="그 키의 줄을 지운다 (값은 보지 않는다)")
     unsetter.add_argument("key")
     unsetter.add_argument("--file", help="저장소 안의 다른 .env (예: frontend/.env)")
+    sub.add_parser("pc", help="이 PC 의 MySQL · Redis 접속값(~/.base/local.env)을 .env 로 (값은 찍지 않는다)")
     sub.add_parser("admin", help="로컬 관리자 admin / 1234 (운영이면 거부)")
     line = sub.add_parser("line", help="backend/.env 에서 그 키의 줄 번호")
     line.add_argument("key")
@@ -314,6 +356,8 @@ def main() -> None:
             print(f"--file 은 저장소 안의 .env 파일만: {args.file!r}")
             sys.exit(1)
         sys.exit((env_line if args.command == "line" else unset_value)(args.key, env_file))
+    if args.command == "pc":
+        sys.exit(apply_pc_defaults())
     if args.command == "admin":
         sys.exit(make_admin())
     if args.command == "check":

@@ -209,3 +209,29 @@ def test_운영에서는_고정_관리자를_만들지_않는다(monkeypatch):
     monkeypatch.setattr(settings, "env", "prod")
 
     assert prepare_local.make_admin() == 1
+
+
+def test_PC_기본값은_접속값만_옮기고_값을_찍지_않는다(tmp_path, capsys):
+    src = tmp_path / "local.env"
+    src.write_text(
+        "# 이 PC 의 MySQL\nlocal_mysql_password=pc-secret\nmysql_port=3307\n"
+        "local_mysql_db=남의_db\njwt_secret=x\n",
+        encoding="utf-8",
+    )
+    env = tmp_path / ".env"
+    env.write_text("mysql_port=3306\nlocal_mysql_password=\nlocal_mysql_db=db_mine\n", encoding="utf-8")
+
+    assert prepare_local.apply_pc_defaults(src, env) == 0
+
+    text = env.read_text(encoding="utf-8")
+    assert "local_mysql_password=pc-secret" in text and "mysql_port=3307" in text
+    assert "local_mysql_db=db_mine" in text  # DB 이름은 프로젝트마다 — 옮기지 않는다
+    assert "jwt_secret" not in text  # 접속값이 아닌 키는 무시
+    assert "pc-secret" not in capsys.readouterr().out
+
+
+def test_PC_기본값이_없으면_그대로_둔다(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("local_mysql_password=\n", encoding="utf-8")
+    assert prepare_local.apply_pc_defaults(tmp_path / "없음.env", env) == 0
+    assert env.read_text(encoding="utf-8") == "local_mysql_password=\n"
