@@ -16,6 +16,8 @@ interface DialogShellProps {
   describedBy?: string;
   /** sm 이상에서의 최대 폭 (예: "sm:max-w-md") */
   widthClass: string;
+  /** 휴대폰에서도 가운데 창으로 — 예/아니오 확인(ConfirmModal). 기본은 휴대폰에서 바텀시트 */
+  center?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -23,7 +25,8 @@ interface DialogShellProps {
 /**
  * Modal · ConfirmModal 의 껍데기 (고객 화면 킷 내부용). **열려 있을 때만 그린다** — 부모가 `open` 으로 거른다.
  *
- * - 모바일(sm 미만)은 아래에서 올라오는 **바텀시트**, sm 이상은 가운데 창. 시트 아래는 홈 인디케이터만큼 띄운다
+ * - 모바일(sm 미만)은 아래에서 올라오는 **바텀시트**, sm 이상은 가운데 창. 시트 아래는 홈 인디케이터만큼 띄운다.
+ *   `center` 면 휴대폰에서도 가운데 창 (예/아니오 확인 — DESIGN.md 0장)
  * - `document.body` 로 portal 하면서 테마를 같이 옮긴다 (ThemePortal)
  * - ESC 로 닫힘 · 뒤 페이지 스크롤 잠금 · 열리면 창으로 포커스, Tab 은 창 안에서만 돌고, 닫히면 원래 자리로 돌아간다
  * - 바깥(어두운 면)을 눌러 닫기 — 창 안에서 누르고 밖에서 뗀 드래그는 닫지 않는다
@@ -35,6 +38,7 @@ const DialogShell = ({
   labelledBy,
   describedBy,
   widthClass,
+  center = false,
   className = "",
   children,
 }: DialogShellProps) => {
@@ -95,7 +99,10 @@ const DialogShell = ({
   return (
     <ThemePortal>
       <div
-        className="fixed inset-0 z-[100] flex items-end justify-center sm:items-center sm:p-4 bg-overlay/40 animate-fade-in motion-reduce:animate-none"
+        className={[
+          "fixed inset-0 z-[100] flex justify-center bg-overlay/40 animate-fade-in motion-reduce:animate-none",
+          center ? "items-center p-6" : "items-end sm:items-center sm:p-4",
+        ].join(" ")}
         onMouseDown={handleOverlayMouseDown}
         onClick={handleOverlayClick}
       >
@@ -110,14 +117,15 @@ const DialogShell = ({
           className={[
             "relative w-full max-h-[92svh] overflow-y-auto flex flex-col outline-none",
             "bg-bg-card text-text-main font-client shadow-2xl ring-1 ring-line",
-            "rounded-t-sheet sm:rounded-sheet pb-[env(safe-area-inset-bottom)] sm:pb-0",
-            "animate-sheet-up sm:animate-fade-slide motion-reduce:animate-none",
+            center
+              ? "rounded-sheet animate-fade-slide motion-reduce:animate-none"
+              : "rounded-t-sheet sm:rounded-sheet pb-[env(safe-area-inset-bottom)] sm:pb-0 animate-sheet-up sm:animate-fade-slide motion-reduce:animate-none",
             widthClass,
             className,
           ].join(" ")}
         >
           {/* 바텀시트 손잡이 (모양만 — 끌어서 닫기는 없다) */}
-          <div className="sm:hidden mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-line-strong" aria-hidden="true" />
+          {!center && <div className="sm:hidden mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-line-strong" aria-hidden="true" />}
           {children}
         </div>
       </div>

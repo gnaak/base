@@ -75,6 +75,7 @@ const ConfirmModal = ({
       labelledBy={titleId}
       describedBy={description ? descId : undefined}
       widthClass={sizeMap[size]}
+      center
     >
       <div className="flex flex-col items-center text-center px-6 pt-6 sm:pt-7 pb-5">
         <div
