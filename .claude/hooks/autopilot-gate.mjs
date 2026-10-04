@@ -479,12 +479,13 @@ const posixLoop = (file) => {
 export const keepAwakeCommand = (platform = process.platform, file = AWAKE_FILE) => {
   if (platform === "win32") {
     const encoded = Buffer.from(windowsScript(file), "utf16le").toString("base64");
-    // cmd 를 거친다 — 떼어 띄운(detached) powershell 은 콘솔이 없어 바로 종료(코드 0)된다. cmd 는 살아 있고,
-    // 그 아래 powershell 도 Claude Code 의 셸 명령이 끝난 뒤까지 산다 (둘 다 직접 확인)
-    return [
-      "cmd.exe",
-      ["/d", "/c", "powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded],
-    ];
+    // 바깥 PowerShell 이 Start-Process -WindowStyle Hidden 으로 안쪽을 띄우고 pid 만 찍고 끝난다 (scripts/dev.mjs 와 같은 방식).
+    // 예전엔 cmd 를 떼어(detached) 띄웠는데, 콘솔 없는 cmd 아래 powershell 이 "powershell.exe -NoProfile …" 창을 새로 띄웠고
+    // 현재 폴더로 프로젝트를 물어 폴더를 지울 수 없었다 (habitat · eojeboda 에서 확인) — 그래서 창은 숨기고 현재 폴더는 홈으로
+    const launcher =
+      "$p = Start-Process powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand'," +
+      `'${encoded}' -WindowStyle Hidden -WorkingDirectory $env:USERPROFILE -PassThru; $p.Id`;
+    return ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", launcher]];
   }
   if (platform === "darwin") return ["caffeinate", ["-i", "sh", "-c", posixLoop(file)]];
   if (platform === "linux") {
@@ -512,10 +513,16 @@ export const awakeOn = (why = "") => {
   const cmd = keepAwakeCommand();
   if (!cmd) return awake;
   try {
-    const child = spawn(cmd[0], cmd[1], { cwd: ROOT, detached: true, stdio: "ignore", windowsHide: true });
-    child.on("error", () => {}); // 명령이 없으면(caffeinate · systemd-inhibit) 조용히 넘어간다
-    child.unref();
-    awake.pid = child.pid ?? null;
+    if (process.platform === "win32") {
+      // 안쪽 PowerShell 의 pid 를 받는다 — 바깥은 띄우고 바로 끝난다
+      const out = execFileSync(cmd[0], cmd[1], { cwd: homedir(), windowsHide: true, encoding: "utf8", timeout: 30000 });
+      awake.pid = Number(out.trim()) || null;
+    } else {
+      const child = spawn(cmd[0], cmd[1], { cwd: homedir(), detached: true, stdio: "ignore" });
+      child.on("error", () => {}); // 명령이 없으면(caffeinate · systemd-inhibit) 조용히 넘어간다
+      child.unref();
+      awake.pid = child.pid ?? null;
+    }
     saveAwake(awake);
   } catch {
     /* 못 띄웠다 */

@@ -472,9 +472,10 @@ test("StopFailure — 켜져 있을 때만 멈춘 시각 · 종류를 남기고 
 
 test("잠자기 막기 명령 — 플랫폼마다 관리자 권한 없이", () => {
   const [win, winArgs] = keepAwakeCommand("win32", "C:/repo/.claude/autopilot/awake.json");
-  assert.equal(win, "cmd.exe"); // detached powershell 은 콘솔이 없어 바로 끝난다 — cmd 를 거친다
-  assert.ok(winArgs.includes("powershell.exe"));
-  const script = Buffer.from(winArgs.at(-1), "base64").toString("utf16le");
+  assert.equal(win, "powershell.exe");
+  // 창은 숨기고(창이 떠서 거슬렸다) 현재 폴더는 홈으로(프로젝트 폴더를 물면 지울 수 없다)
+  assert.match(winArgs.at(-1), /-WindowStyle Hidden -WorkingDirectory \$env:USERPROFILE -PassThru/);
+  const script = Buffer.from(winArgs.at(-1).match(/'([A-Za-z0-9+/=]{40,})'/)[1], "base64").toString("utf16le");
   assert.match(script, /SetThreadExecutionState\(\[uint32\]2147483649\)/); // ES_CONTINUOUS | ES_SYSTEM_REQUIRED
   assert.match(script, /SetThreadExecutionState\(\[uint32\]2147483648\)/); // 끝날 때 풀기
   assert.match(script, /-not \$s\.active/);
