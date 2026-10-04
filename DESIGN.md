@@ -79,6 +79,10 @@ Tailwind 클래스로 노출한다. **색을 직접 쓰지 말고 항상 토큰�
 - 화면에 빈 상태(`EmptyState`)만 있으면 **세로 가운데** — `<EmptyState fill …>`, 페이지는 `PageContainer className="flex flex-1 flex-col"`. 위에 제목 · 탭이 있어도 남는 칸의 가운데
 - 하단 메뉴는 **4개**가 기본이다. 3개면 비어 보인다 — 기능이 적으면 앱의 성격을 보여 줄 화면(랭킹 · 같이하기 등)을 하나 더 정한다
 
+**설정 화면 (고객)**
+- **화면 모드(기기 설정대로 · 라이트 · 다크)를 기본으로 둔다** — `<ListRow title="화면 모드" trailing={<ThemeModeSelect />} />`.
+  플랫폼이 라이트만 허용하면(앱인토스 미니앱 검수 등) 빼고 `DECISIONS.md` 에 이유를 적는다
+
 **시작 · 로그인 화면 (고객)**
 - 소개(그림 · 이름 · 한 줄)는 위, **로그인 버튼과 약관 링크는 화면 아래쪽** — 엄지가 닿는 곳. 버튼 바로 밑에 약관 링크
 - 대표 그림은 작게 — 폭 160px 이하
@@ -327,6 +331,7 @@ const columns: Column<UserRow>[] = [
 | `ui/checkbox.tsx` · `toggle.tsx` · `radioGroup.tsx` | **Checkbox** · **Toggle**(`role="switch"`) · **RadioGroup**(카드형 선택) | Checkbox · Toggle · RadioButton |
 | `ui/card.tsx` · `badge.tsx` · `listRow.tsx` | **Card**(flat · raised) · **Badge**(neutral · success · warning · error · info) · **ListRow**(`to` → 링크, `onClick` → 버튼) | — |
 | `ui/emptyState.tsx` · `skeleton.tsx` · `spinner.tsx` | **EmptyState** · **Skeleton** · Spinner | Skeleton · Loading |
+| `ui/themeModeSelect.tsx` | **ThemeModeSelect** — 기기 설정대로 · 라이트 · 다크 (설정 화면에 기본) | 관리자는 상단 `ThemeToggle` |
 | `ui/modal.tsx` · `confirmModal.tsx` · `toast.tsx` | **Modal**(모바일 바텀시트 · sm 이상 가운데) · **ConfirmModal** · **Toast** | Modal · ConfirmModal · Toast 와 같은 API (+ children · loading) |
 | `layout/clientHeader.tsx` · `bottomTab.tsx` · `pageContainer.tsx` | **ClientHeader**(뒤로 · 제목 · 오른쪽) · **BottomTab**(NavLink, safe-area) · **PageContainer**(최대 폭 · 여백) | — |
 

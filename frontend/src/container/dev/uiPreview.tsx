@@ -1,20 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  ArrowRight,
-  Bell,
-  CreditCard,
-  Home,
-  Inbox,
-  Mail,
-  Package,
-  Plus,
-  Receipt,
-  Search,
-  ShoppingBag,
-  Trash2,
-  User,
-} from "lucide-react";
+import { ArrowRight, Bell, CreditCard, Home, Inbox, Mail, Package, Plus, Receipt, Search, ShoppingBag, SunMoon, Trash2, User } from "lucide-react";
 
 import { useTheme } from "@/hooks/common/useTheme";
 import ThemeToggle from "@/component/common/themeToggle";
@@ -26,6 +12,7 @@ import ConfirmModal from "@/component/client/ui/confirmModal";
 import EmptyState from "@/component/client/ui/emptyState";
 import IconButton from "@/component/client/ui/iconButton";
 import ListRow from "@/component/client/ui/listRow";
+import ThemeModeSelect from "@/component/client/ui/themeModeSelect";
 import Modal from "@/component/client/ui/modal";
 import RadioGroup from "@/component/client/ui/radioGroup";
 import Select from "@/component/client/ui/select";
@@ -426,6 +413,7 @@ const UiPreview = () => {
             <ListRow leading={<CreditCard />} title="결제 수단" trailing={<Badge tone="success">등록됨</Badge>} onClick={() => setToast("info")} />
             <ListRow leading={<Bell />} title="푸시 알림" sub="주문 상태 · 쿠폰" trailing={<Toggle aria-label="푸시 알림 받기" checked={push} onChange={setPush} />} />
             <ListRow leading={<Package />} title="배송지 관리" sub="준비 중이에요" onClick={() => {}} disabled />
+            <ListRow leading={<SunMoon />} title="화면 모드" trailing={<ThemeModeSelect />} />
             <ListRow title="앱 버전" trailing="1.0.0" />
           </Card>
           <div className="grid gap-4 md:grid-cols-2">
