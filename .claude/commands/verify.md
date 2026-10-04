@@ -27,7 +27,7 @@ $ARGUMENTS
 cd backend  && uv run ruff check . && uv run pytest -q
 cd frontend && npm run check:types && npm run lint && npm test && npm run build
 cd frontend && npm run e2e                             # 화면·인증·세션 흐름이 바뀌었거나 full 이면 (브라우저 E2E)
-./infra/.bin/<버전>/terraform -chdir=infra test        # infra/ 가 바뀌었으면
+./infra/.bin/<버전>/terraform -chdir=infra test        # infra/ 가 바뀌었고 배포를 앞뒀으면 — 무인 실행에선 빼고 CI(push 마다 돈다)에 맡긴다
 ```
 
 **`quick` 이면** — 빌드는 빼고, E2E 는 그 phase 파일만 (`npm run e2e -- e2e/phase-N.spec.ts`, 없으면 건너뜀).
