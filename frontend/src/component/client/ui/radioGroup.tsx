@@ -61,7 +61,8 @@ const RadioGroup = ({
             key={opt.value}
             className={[
               "flex items-center gap-3 min-h-control-lg px-4 py-3 rounded-control bg-bg-card transition-shadow",
-              selected ? "ring-2 ring-primary" : error ? "ring-1 ring-point-red" : "shadow-border",
+              // 안 고른 카드는 입력칸과 같은 1px 선 (링이라 고를 때 2px 로 바뀌어도 칸이 밀리지 않는다)
+              selected ? "ring-2 ring-primary" : error ? "ring-1 ring-point-red" : "ring-1 ring-input-border",
               off ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:bg-bg-hover",
             ].join(" ")}
           >
