@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import Field from "./field";
-import { controlFrame, controlHeight, controlText, describedBy } from "./fieldStyle";
+import { controlFrame, controlHeight, controlOpen, controlText, describedBy } from "./fieldStyle";
 import ThemePortal from "./themePortal";
 
 export interface SelectOption {
@@ -188,7 +188,7 @@ const Select = ({
             controlHeight[size],
             controlText,
             controlFrame(invalid, disabled),
-            open && !invalid ? "border-primary ring-1 ring-primary" : "",
+            open && !invalid ? controlOpen : "",
           ].join(" ")}
         >
           <span className={["truncate", selected ? "text-text-main" : "text-text-placeholder"].join(" ")}>

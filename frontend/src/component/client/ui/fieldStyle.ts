@@ -7,16 +7,20 @@ export const describedBy = (id: string, hint: unknown, error: unknown) => {
   return undefined;
 };
 
-/** 입력칸 테두리 — 포커스는 진한 2px 선(주 색, 1px 테두리 + 1px 링 — RadioGroup 의 고른 카드와 같다). 퍼지는 그림자는 없다.
- *  오류는 빨강 (포커스 중에도). 둘 다 사람이 /dev/ui 를 보고 정했다 */
+/** 입력칸 테두리 — 평소는 1px `input-border`, 포커스는 RadioGroup 의 고른 카드와 **같은 그림** `ring-2 ring-primary`
+ *  (테두리는 투명으로 — 테두리 + 링을 겹치면 두께 · 색이 고른 카드와 달라 보인다). 퍼지는 그림자는 없다.
+ *  오류는 빨강 (포커스 중에도) */
 export const controlFrame = (invalid: boolean, disabled: boolean) =>
   [
     "rounded-control border bg-input-bg transition-colors",
     invalid
       ? "border-point-red focus-within:ring-1 focus-within:ring-point-red"
-      : "border-input-border hover:border-line-strong focus-within:border-primary focus-within:ring-1 focus-within:ring-primary",
+      : "border-input-border hover:border-line-strong focus-within:border-transparent focus-within:ring-2 focus-within:ring-primary",
     disabled ? "opacity-50 cursor-not-allowed" : "",
   ].join(" ");
+
+/** 드롭다운 · 목록이 열려 있는 동안 — 포커스와 같은 그림 */
+export const controlOpen = "border-transparent ring-2 ring-primary";
 
 /** 컨트롤 높이 */
 export const controlHeight = {
