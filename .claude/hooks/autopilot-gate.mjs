@@ -589,6 +589,7 @@ export const CHAIN_SKILLS = [
   "Skill(verify)",
   "Skill(test)",
   "Skill(artifact-design)",
+  "Skill(morning-report)",
   "Artifact",
 ];
 

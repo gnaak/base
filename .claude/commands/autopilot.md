@@ -134,8 +134,8 @@ $ARGUMENTS
    - 페이지: https://claude.ai/…  (휴대폰)
    - 아침에 할 것: 🔴 2개 결정 — 가장 급한 것 하나를 한 줄로
    ```
-4. **휴대폰 페이지** — `DECISIONS.md` 를 비공개 Artifact 로 게시한다 (`artifact-design` 스킬). 🔴 · 🧑 · ⛔ · 🔍 를 접어 볼 수 있게,
-   휴대폰 폭에서 읽히게. `DECISIONS.md` 에 이전 run 의 페이지 URL 이 있으면 **같은 URL 을 갱신**한다.
+4. **아침 브리핑 페이지** — `morning-report` 스킬대로 고정 양식에 JSON 만 채워 비공개 Artifact 로 올린다 (디자인을 새로 하지 않는다).
+   `DECISIONS.md` 에 이전 run 의 페이지 URL 이 있으면 **같은 URL 을 갱신**한다.
    Artifact 도구가 없으면 `- 페이지: 없음 — {이유}` 로 적는다 (빈칸이면 게이트가 끝내지 않는다)
 5. `docs: 무인 실행 결과 - run {run id}` 로 커밋
 6. 알림 도구(PushNotification)가 있으면 "무인 실행 끝 — ✅ a · ❌ b · 결정 c개" 한 줄
