@@ -147,7 +147,9 @@ PRD 의 템플릿 적합성 · `모듈` 줄이 이걸 따른다 (예: `−oauth`
 ### `PROJECT.md` — 루트 `CLAUDE.md` "phase 관리" 양식
 
 - **phase 0 "준비"** 를 맨 앞에 둔다 — PRD 6장 크리티컬 패스와 7장 "사람이 할 것"(사업자·심사 신청·약관 등).
-  개발 phase 가 아니라 사람이 할 일 목록이다. 무인 개발은 phase 0 을 건너뛰고 테스트 키로 진행한다
+  개발 phase 가 아니라 사람이 할 일 목록이다. 무인 개발은 phase 0 을 건너뛰고 테스트 키로 진행한다.
+  **배포 준비 중 기다려야 하는 것도 넣는다** — 도메인 구매 · 네임서버 변경(반영까지 몇 분~하루) · AWS 계정 · (cloudflare 면) Cloudflare 가입.
+  배포 실행은 넣지 않는다 — 준비가 끝나면 사람이 "배포해줘" 라고 하고 deploy 스킬이 진행한다
 - **phase 1 "디자인 기반"** 을 개발 맨 앞에 둔다 — `04_DESIGN.md` 를 실제로 적용한다. 고객 화면 킷(`component/client/ui` · `layout`,
   `DESIGN.md` 8장)은 이미 있으니 **토큰과 프로젝트 전용 컴포넌트만** 한다 — 킷 컴포넌트(버튼 · 입력 · 모달 …)를 다시 만들지 않는다:
   `index.css` 에 **테마 전부**(`.theme-client[data-theme="x"]` · `.dark .theme-client[data-theme="x"]` — 색 + 모양 `--radius-*` · `--control-h-*` + `--font-client`),
