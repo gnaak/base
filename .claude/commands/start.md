@@ -52,25 +52,22 @@ $ARGUMENTS
 | `backend/.env` 가 없다 | **막 받은 템플릿 — 새 프로젝트다** | 묻지 않고 아래 "git 바로 끊기" → 1 부터 |
 | `backend/.env` 가 있고 커밋이 여럿 · 브리프 없음 | 셋업해 둔 템플릿 원본일 수 있다 | AskUserQuestion: "여기를 새 프로젝트로 바꿀까요? (설정 · 이름 · git 기록이 바뀌어요)" [새 프로젝트로 / 아니요 — 멈추기] |
 
-**git 바로 끊기** — 새 프로젝트로 정해지면 아이디어보다 먼저 한다 (base 를 가리키는 원격으로 실수로 푸시하지 않게):
-
-| 지금 | 할 일 |
-| --- | --- |
-| git 저장소가 아니다 (ZIP 으로 받음) | `git init -b main` → 첫 커밋 |
-| 커밋이 하나뿐 (GitHub "Use this template" 으로 만든 내 저장소) | 그대로 — 원격은 이미 내 저장소다 |
-| 커밋이 여럿 (base 를 그대로 받음) | base 원격과 기록을 떼고 새로 시작 ↓ |
+**git 바로 끊기** — 새 프로젝트로 정해지면 아이디어보다 먼저 한다 (base 를 가리키는 원격으로 실수로 푸시하지 않게). 명령 하나:
 
 ```bash
-git remote remove origin
-git checkout --orphan start
-git add -A
-git commit -m "init: base 템플릿에서 시작"
-git branch -M start main
+node scripts/fresh-git.mjs
 ```
 
-- `rm -rf .git` 은 쓰지 않는다 (위 방법이면 지울 것 없이 새 기록이 된다)
-- 커밋 전에 `git config user.name` · `git config user.email` 이 비어 있으면(처음 쓰는 PC) 이 폴더에만 임시로 정한다 —
-  `git config user.name "me"` · `git config user.email "me@localhost"`. GitHub 에 올릴 때(05) 본인 것으로 바꾸자고 마지막 보고에서 말한다
+| 지금 | 스크립트가 하는 일 |
+| --- | --- |
+| git 저장소가 아니다 (ZIP 으로 받음) | `git init` (main) → 첫 커밋 |
+| 커밋이 하나뿐 (GitHub "Use this template" 으로 만든 내 저장소) | 그대로 — 원격은 이미 내 저장소다 |
+| 커밋이 여럿 (base 를 그대로 받음) | origin 을 떼고, 지금 파일 그대로 커밋 하나인 main 으로 (임시 브랜치 없이) |
+
+- **git 명령을 하나씩 부르지 않는다** — 새로 받은 폴더(아직 신뢰 전)에서는 `git remote` · `git branch` 마다 확인 창이 뜬다
+- `rm -rf .git` 은 쓰지 않는다 — 옛 기록은 브랜치에서 떨어질 뿐 지우지 않는다
+- git 사용자 이름 · 이메일이 비어 있으면(처음 쓰는 PC) 스크립트가 이 폴더에만 임시로 `me` · `me@localhost` 를 넣고 그렇다고 출력한다 —
+  GitHub 에 올릴 때(05) 본인 것으로 바꾸자고 마지막 보고에서 말한다
 
 4~6 의 각 항목도 이미 된 것(`.env` 에 값이 있음, DB 가 있음, 관리자가 있음 …)은 건너뛴다.
 
