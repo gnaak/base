@@ -73,6 +73,10 @@ Tailwind 클래스로 노출한다. **색을 직접 쓰지 말고 항상 토큰�
 - 넣을 곳: `assets/client/brand/app-icon.svg` · `component/client/brand/logo.tsx`(아이콘 · 이름 · 둘 다) · 저장소 루트 `brand/app-icon-600.png`(스토어 · 콘솔 제출용, Playwright 로 SVG 를 그려 저장)
 - 같은 로고를 Claude Design 캔버스(Design 타입 Artifact) 한 장에 올리고 링크를 `DECISIONS.md` 🟡 에 — 사람이 거기서 다듬고 "로고 반영해줘" 하면 SVG 를 다시 뽑아 넣는다
 
+**빈 화면 · 하단 메뉴 (고객)**
+- 화면에 빈 상태(`EmptyState`)만 있으면 **세로 가운데** — `<EmptyState fill …>`, 페이지는 `PageContainer className="flex flex-1 flex-col"`. 위에 제목 · 탭이 있어도 남는 칸의 가운데
+- 하단 메뉴는 **4개**가 기본이다. 3개면 비어 보인다 — 기능이 적으면 앱의 성격을 보여 줄 화면(랭킹 · 같이하기 등)을 하나 더 정한다
+
 **시작 · 로그인 화면 (고객)**
 - 소개(그림 · 이름 · 한 줄)는 위, **로그인 버튼과 약관 링크는 화면 아래쪽** — 엄지가 닿는 곳. 버튼 바로 밑에 약관 링크
 - 대표 그림은 작게 — 폭 160px 이하

@@ -240,6 +240,8 @@ nginx 가 443 을 듣는지가 갈린다.
 
 `/start` 가 이 표의 로컬 부분(시크릿 · DB 이름 · Redis 번호 · `index.html`)을 처리한다.
 
+**개발 서버가 바뀐 걸 못 읽을 때가 있다** — `tailwind.config.js` 를 고쳤거나 라우터 파일을 새로 만들었는데 화면 · API 에 안 보이면 `node scripts/dev.mjs stop && node scripts/dev.mjs` 로 다시 띄운다.
+
 **로컬**: 프론트 · 백엔드 호스트를 통일한다 (`localhost` 끼리 · `127.0.0.1` 끼리). 섞으면 cross-site 라 `SameSite=Lax` 쿠키가 안 실려 로그인은 되는데 세션이 안 잡힌다.
 MySQL · Redis 는 `docker compose up -d` (DB 3개 자동 생성, 값은 `backend/.env.example` 과 맞춰져 있다). 직접 설치한 것도 되지만
 `local_*` 를 맞출 것 — 기동 시 연결을 검증하고, 실패하면 원인을 로그에 남기고 종료한다.
