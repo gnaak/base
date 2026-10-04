@@ -41,8 +41,9 @@ $ARGUMENTS
 2. **브랜치** — `main`·`master` 면 `git switch -c auto/{YYYYMMDD-HHMM}`. 무인 실행은 브랜치에서만 한다
 3. **작업 트리를 깨끗하게** — `/plan` 산출물(`PRD/` · `PROJECT.md` · `PROGRESS.md` · `DECISIONS.md`)이 커밋 안 됐으면
    `docs: 기획 — /plan 산출물` 로 커밋한다. 그 밖의 변경이 있으면 멈추고 보고한다 (남의 작업일 수 있다)
-4. **기준선** — 루트 `CLAUDE.md` 의 검증 명령을 한 번 돌린다. 이미 깨진 것이 있으면 `DECISIONS.md` ⛔ 에
-   "시작 전부터 깨져 있음" 으로 적는다 — 나중에 phase 가 깬 것과 구분하려고
+4. **기준선** — 루트 `CLAUDE.md` 의 검증 명령을 한 번 돌린다 (`/start` 는 테스트를 돌리지 않고 여기에 맡긴다).
+   **설정 문제**(DB 이름 · Redis 번호 · E2E 포트 — 3100 · 8100 이 쓰이고 있으면 `E2E_WEB_PORT=… E2E_API_PORT=…`)면 고치고 다시 (최대 2번).
+   코드 문제로 이미 깨진 것은 고치지 말고 `DECISIONS.md` ⛔ 에 "시작 전부터 깨져 있음" 으로 적는다 — 나중에 phase 가 깬 것과 구분하려고
 5. `node .claude/hooks/autopilot-gate.mjs start` — 출력의 **run id** 를 기억한다 (마무리 요약에 쓴다).
    거부되면(브랜치·변경·PROJECT.md) 그 이유를 고치고 다시
 6. **화면 띄우기** — `node scripts/dev.mjs --open` 을 **포그라운드로** (`run_in_background` 금지 — 스스로 띄우고 2분 안에 끝난다. 백그라운드면 확인 창이 떠서 멈춘다). 3000 · 8000 이 쓰이고 있으면 +1 씩 빈 번호로 백엔드(--reload) · 프론트(HMR)를

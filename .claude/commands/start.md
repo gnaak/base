@@ -240,16 +240,9 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
 7. **화면 쪽** — `npm --prefix frontend install`, 이어서 `npm --prefix frontend exec -- playwright install chromium`(자동 확인용 브라우저, 처음 한 번 · 수백 MB)
 8. **이름 입히기** — `frontend/index.html` 의 `BASE`(제목 · og:title · og:site_name · JSON-LD name) → 표시명,
    "프로젝트 한 줄 소개" 두 곳 → 한 줄 소개. `example.com`(도메인)은 그대로 — 운영 도메인을 정할 때 `/setup` ②
-9. **돌아가는지 확인** — 아래가 전부 통과하면 "로그인 · 세션 · 관리자 화면까지 브라우저로 확인됐다" 는 뜻이다
-   ```bash
-   uv --directory backend run pytest -q
-   npm --prefix frontend run check:types
-   npm --prefix frontend test
-   npm --prefix frontend run e2e
-   ```
-   E2E 는 3100 · 8100 포트를 쓴다 — 다른 프로그램이 쓰고 있으면 빈 포트를 골라 `E2E_WEB_PORT=… E2E_API_PORT=… npm --prefix frontend run e2e`.
-   실패하면 설정 문제(DB 이름 · Redis 번호 등)를 찾아 고치고 다시. 두 번 실패하면 멈추고
-   무엇이 실패했는지 쉬운 말로 보고한다 (코드를 고치지 않는다 — 템플릿 그대로는 통과해야 정상이다)
+9. **테스트는 여기서 돌리지 않는다** — `/autopilot` 이 phase 1 전에 "기준선" 으로 전부(pytest · 화면 테스트 · E2E) 돌리고,
+   설정 문제면 거기서 고친다. 여기서 또 돌리면 몇 분 늦게 기획에 들어갈 뿐이다. DB · Redis 연결은 4 의 `check` 와 5 의 `alembic` 이 이미 봤다.
+   "기획만" 이면(autopilot 을 안 부를 때) `/plan` 끝에서 `uv --directory backend run pytest -q` 한 번
 
 ## 6. 셋업 결과 커밋
 
@@ -264,7 +257,7 @@ git 은 0 에서 이미 새 기록으로 시작했다. 여기서는 브리프 ·
 | 이름 | 표시명 · slug |
 | DB · Redis | `db_{slug}` · `_test` · `_e2e` — 이미 있던 MySQL 인지, Docker 로 띄웠는지 / Redis — 이미 있던 것(번호) 또는 메모리 |
 | 관리자 | `admin` / `1234` · 고객은 소셜 로그인 버튼(키가 없으면 테스트 고객 `test` 로). 화면: `node scripts/dev.mjs --open` 이 띄운 주소의 `/admin` (3000 이 쓰이고 있으면 3001 …) |
-| 확인 | pytest · 화면 테스트 · E2E 통과 여부 |
+| 확인 | DB · Redis 연결 · 테이블 생성 (테스트 전체는 개발 시작 전 기준선에서) |
 | git | 새 기록 · 원격 |
 
 그리고 **묻지 않고 바로 기획을 시작한다** — 한 줄로 알린다: "이어서 기획과 개발까지 사람 없이 돌아요. 기획(리서치 → 기획서 → 화면 목록 →
