@@ -123,6 +123,11 @@ Windows 확인 창이 뜨면 '예' 만 눌러 주세요. (준비 30분 안팎, �
 고정 조건 · 아직 모르는 것) + **"이름은 ○○(slug)로 할게요"**(2단계) + "맞나요?" [맞아요 / 고칠 게 있어요(직접 입력)].
 요약을 질문 밖에만 두지 않는다. 이 확인 한 번으로 내용과 이름이 같이 정해진다. "그냥 알아서 해" 면 아는 것만으로 간다.
 
+같은 AskUserQuestion 에 두 번째 질문으로 **GitHub 저장소를 어디에 만들지** 매번 묻는다 (비공개로 만든다 — 개인인지 조직인지는 프로젝트마다 다르다):
+- `gh auth status` 가 되면 `gh api user --jq .login` · `gh api user/orgs --jq '.[].login'` 으로 선택지를 만든다 — [`gnaak` (개인) / `조직A` / … / 아직 안 만들기]
+- `gh` 가 없거나 로그인 전이면 [개인 계정 / 조직(이름은 직접 입력) / 아직 안 만들기]
+- 고른 값은 브리프 머리 줄에 `github: {owner 또는 "개인" 또는 "안 함"}` 으로 적는다 — 6 에서 쓴다
+
 ## 2. 이름 — 묻지 않고 정한다
 
 - **표시명**(화면 · 제목에 쓴다, 한글 가능)과 **slug**(영문 소문자 · 숫자 · `_`, DB · 서버 이름에 쓴다)를 아이디어에서 하나 골라
@@ -135,7 +140,7 @@ Windows 확인 창이 뜨면 '예' 만 눌러 주세요. (준비 30분 안팎, �
 
 ```markdown
 # 브리프: [표시명]
-> /start 인터뷰 · 작성일: YYYY-MM-DD · 표시명: [표시명] · slug: [slug] · 한 줄 소개: [한 줄]
+> /start 인터뷰 · 작성일: YYYY-MM-DD · 표시명: [표시명] · slug: [slug] · 한 줄 소개: [한 줄] · github: [owner · 개인 · 안 함]
 
 ## 자료 (있을 때)
 - PRD/sources/계약서.pdf — 표준 용역 계약 (2026-09-30 체결) · 원본은 git 에 없음
@@ -159,6 +164,7 @@ Windows 확인 창이 뜨면 '예' 만 눌러 주세요. (준비 30분 안팎, �
 | uv | `uv --version` | **파이썬을 대신 받아 온다** — 파이썬은 설치하지 않는다 | `winget install --id astral-sh.uv -e` (확인 창 없음) | `brew install uv`, brew 가 없으면 `02-tools.html` |
 | Node.js 20+ | `node --version` | 화면(프론트) | `winget install --id OpenJS.NodeJS.LTS -e` ("예" 한 번) | `brew install node`, 없으면 `02-tools.html` |
 | Git | `git --version` | 기록 · GitHub | `winget install --id Git.Git -e` ("예" 한 번) | macOS 는 `git` 을 치면 설치 창이 뜬다 |
+| GitHub CLI | `gh --version` | 저장소 만들기 — 브리프 `github:` 가 "안 함" 이면 건너뛴다 | `winget install --id GitHub.cli -e` (설치 직후엔 `C:\Program Files\GitHub CLI\gh.exe` 로 부른다) | `brew install gh` |
 
 - winget 은 **항상** `--accept-package-agreements --accept-source-agreements` 를 붙인다 — 안 붙이면 처음 쓸 때 동의를 묻느라 멈춘다
 - 설치를 시작하기 전에 한 줄: "Node.js 를 설치할게요 — 확인 창이 뜨면 '예' 를 눌러 주세요"
@@ -249,7 +255,17 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
 
 git 은 0 에서 이미 새 기록으로 시작했다. 여기서는 브리프 · 이름 바꾸기 · 설정 파일 변경을 커밋만 한다 —
 `git status` 로 `.env` · `PRD/sources/` 가 안 들어가는지 보고 `git commit -m "chore: {표시명} - /start 셋업"`.
-내 GitHub 에 올리고 싶으면 `docs/guides/05-github.html` (저장소 만들기 → `git remote add origin …` → `git push -u origin main`).
+
+**GitHub 연결** — 브리프의 `github:` 가 "안 함" 이 아니면:
+1. `gh auth status` 가 실패하면 로그인 창을 띄운다 — Windows
+   `Start-Process powershell -WorkingDirectory $env:USERPROFILE -ArgumentList '-NoExit','-Command','gh auth login --web -h github.com -p https'`
+   (터미널 화면에 일회용 코드가 보이고 브라우저가 열린다 — Claude 의 셸에서 돌리면 코드가 사람에게 안 보인다).
+   AskUserQuestion "새로 열린 창의 코드를 브라우저에 넣고 GitHub 로그인을 마쳐 주세요" [다 했어요 / 나중에 할게요] → 다시 `gh auth status`
+2. `gh repo create {owner}/{slug} --private --source . --remote origin --push` — owner 가 "개인" 이면 `gh api user --jq .login`.
+   이름이 이미 있으면 `{slug}-2`. 조직에 만들 권한이 없다고 나오면 개인 계정에 만들고 한 줄로 알린다
+3. "나중에 할게요" 면 건너뛰고 보고에 `docs/guides/05-github.html` 을 적는다
+
+이 push 는 사람이 고른 일이라 한다 — 무인 실행(`/autopilot`)은 그 뒤로 push 하지 않는다 (훅이 막는다).
 
 ## 7. 보고 → 기획으로
 
@@ -259,7 +275,7 @@ git 은 0 에서 이미 새 기록으로 시작했다. 여기서는 브리프 ·
 | DB · Redis | `db_{slug}` · `_test` · `_e2e` — 이미 있던 MySQL 인지, Docker 로 띄웠는지 / Redis — 이미 있던 것(번호) 또는 메모리 |
 | 관리자 | `admin` / `1234` · 고객은 소셜 로그인 버튼(키가 없으면 테스트 고객 `test` 로). 화면: `node scripts/dev.mjs --open` 이 띄운 주소의 `/admin` (3000 이 쓰이고 있으면 3001 …) |
 | 확인 | DB · Redis 연결 · 테이블 생성 (테스트 전체는 개발 시작 전 기준선에서) |
-| git | 새 기록 · 원격 |
+| git | 새 기록 · GitHub 저장소 주소 (또는 "아직 안 만듦") |
 
 그리고 **묻지 않고 바로 기획을 시작한다** — 한 줄로 알린다: "이어서 기획과 개발까지 사람 없이 돌아요. 기획(리서치 → 기획서 → 화면 목록 →
 디자인 → 개발 계획) 1시간에서 2시간, 이어서 개발이 몇 시간이에요. 자리를 비우거나 주무셔도 돼요 — 결과는 `DECISIONS.md` 에 모여요.
