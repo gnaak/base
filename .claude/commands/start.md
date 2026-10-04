@@ -229,8 +229,7 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
      4. 켜지면 저장소 루트에서 `docker compose up -d mysql` → `docker compose ps` 가 healthy 가 될 때까지 기다림 → 다시 `check` →
         `databases` (위와 같이). Redis 는 위에서 정한 대로 둔다
 5. **테이블** — `uv --directory backend run alembic upgrade head`
-6. **로컬 관리자** — `PP admin`. 이메일은 `admin@example.com`, 비밀번호는 `backend/admin-password.local`(git 에 안 올라간다)에만 적힌다.
-   비밀번호를 화면이나 대화에 옮기지 않는다 — 마지막에 그 파일을 메모장으로 열어 준다
+6. **로컬 관리자** — `PP admin`. 아이디 `admin` · 비밀번호 `1234` 고정 (로컬 전용 약속이라 비밀값이 아니다 — 운영에서는 명령이 거부한다)
 7. **화면 쪽** — `npm --prefix frontend install`, 이어서 `npm --prefix frontend exec -- playwright install chromium`(자동 확인용 브라우저, 처음 한 번 · 수백 MB)
 8. **이름 입히기** — `frontend/index.html` 의 `BASE`(제목 · og:title · og:site_name · JSON-LD name) → 표시명,
    "프로젝트 한 줄 소개" 두 곳 → 한 줄 소개. `example.com`(도메인)은 그대로 — 운영 도메인을 정할 때 `/setup` ②
@@ -257,7 +256,7 @@ git 은 0 에서 이미 새 기록으로 시작했다. 여기서는 브리프 ·
 | --- | --- |
 | 이름 | 표시명 · slug |
 | DB · Redis | `db_{slug}` · `_test` · `_e2e` — 이미 있던 MySQL 인지, Docker 로 띄웠는지 / Redis — 이미 있던 것(번호) 또는 메모리 |
-| 관리자 | `admin@example.com` — 비밀번호는 `backend/admin-password.local` (메모장으로 열어 준다). 화면: `node scripts/dev.mjs --open` 이 띄운 주소의 `/admin` (3000 이 쓰이고 있으면 3001 …) |
+| 관리자 | `admin` / `1234`. 화면: `node scripts/dev.mjs --open` 이 띄운 주소의 `/admin` (3000 이 쓰이고 있으면 3001 …) |
 | 확인 | pytest · 화면 테스트 · E2E 통과 여부 |
 | git | 새 기록 · 원격 |
 

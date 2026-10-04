@@ -6,7 +6,7 @@
 
 **비밀값은 출력하지 않는다** — 화면에 찍히면 Claude 의 대화 기록에 남는다.
 그래서 Claude 가 `.env` 를 읽지 않아도 되게:
-`secrets` 는 `.env` 에 바로 쓰고, `set` 은 비밀이 아닌 값만 바꾸고, `admin` 은 비밀번호를 파일에만 적고,
+`secrets` 는 `.env` 에 바로 쓰고, `set` 은 비밀이 아닌 값만 바꾸고,
 `line` 은 줄 번호만 알려 준다(사람이 메모장으로 열어 직접 적게).
 
     uv --directory backend run python -m scripts.prepare_local <명령>
@@ -16,7 +16,7 @@
     set local_redis_host memory   Redis 설치 없이 — 로컬 전용 메모리 Redis
     unset vendor_client_id   그 키의 줄을 지운다 (값은 보지 않는다 — 모듈을 뺀 뒤 남은 키는 기동 거부)
     line · unset 에 --file frontend/.env 를 주면 그 파일 (기본 backend/.env)
-    admin                    로컬 관리자 — 비밀번호는 backend/admin-password.local 에만
+    admin                    로컬 관리자 admin / 1234 (운영이면 거부)
     line local_mysql_password  그 키의 줄 번호
     check                    MySQL · Redis 에 붙는지
     databases db_x db_x_test db_x_e2e
@@ -35,7 +35,9 @@ import pymysql
 import redis
 
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
-ADMIN_FILE = ENV_FILE.parent / "admin-password.local"  # .gitignore 의 *.local
+# 로컬 전용 고정 관리자 — 비밀값이 아니라 약속이다 (운영에서는 make_admin 이 거부한다)
+LOCAL_ADMIN_ID = "admin"
+LOCAL_ADMIN_PASSWORD = "1234"
 SECRET_KEYS = ("jwt_secret", "hash_key")
 SECRET_HINT = re.compile(r"password|secret|token|api_key|hash_key|client_secret", re.I)
 REDIS_MEMORY = "memory"  # settings.REDIS_MEMORY — 여기서 settings 를 불러오면 막 받은 .env 에서 검증에 걸린다
@@ -126,23 +128,22 @@ def unset_value(key: str, env_file: Path = ENV_FILE) -> int:
     return 0
 
 
-def make_admin(email: str = "admin@example.com", out: Path = ADMIN_FILE) -> int:
-    """로컬 관리자를 만든다. 비밀번호는 화면에 찍지 않고 out 파일에만 적는다 (사람이 편집기로 열어 본다)."""
+def make_admin() -> int:
+    """로컬 관리자 `admin` / `1234` 를 만든다 — 외우기 쉬우라고 고정이다. 운영 DB 를 가리키면 거부한다
+    (운영 관리자는 `create_admin` 으로 따로, 비밀번호는 프롬프트로)."""
     import asyncio
 
+    from app.core.config.settings import settings
     from scripts.create_admin import create_admin
 
-    password = token.token_urlsafe(12)
-    result = asyncio.run(create_admin(email, password, reset=False))
+    if settings.env == "prod":
+        print("운영(APP_ENV=prod)에서는 고정 비밀번호 관리자를 만들지 않는다 — scripts.create_admin 을 쓸 것")
+        return 1
+    result = asyncio.run(create_admin(LOCAL_ADMIN_ID, LOCAL_ADMIN_PASSWORD, reset=False))
     if result == "exists":
-        print(f"이미 있는 관리자: {email} — 비밀번호는 그대로 (바꾸려면 create_admin --reset)")
+        print(f"이미 있는 관리자: {LOCAL_ADMIN_ID} — 비밀번호는 그대로 (바꾸려면 create_admin --reset)")
         return 0
-    out.write_text(
-        f"로컬 관리자\n이메일: {email}\n비밀번호: {password}\n\n"
-        "이 파일은 git 에 올라가지 않는다 (*.local). 다른 곳에 옮겨 적었으면 지워도 된다.\n",
-        encoding="utf-8",
-    )
-    print(f"관리자 {email} — 비밀번호는 {out.name} 에 적었다 (화면에는 찍지 않는다)")
+    print(f"로컬 관리자: {LOCAL_ADMIN_ID} / {LOCAL_ADMIN_PASSWORD}")
     return 0
 
 
@@ -269,7 +270,7 @@ def main() -> None:
     unsetter = sub.add_parser("unset", help="그 키의 줄을 지운다 (값은 보지 않는다)")
     unsetter.add_argument("key")
     unsetter.add_argument("--file", help="저장소 안의 다른 .env (예: frontend/.env)")
-    sub.add_parser("admin", help="로컬 관리자 — 비밀번호는 admin-password.local 에만")
+    sub.add_parser("admin", help="로컬 관리자 admin / 1234 (운영이면 거부)")
     line = sub.add_parser("line", help="backend/.env 에서 그 키의 줄 번호")
     line.add_argument("key")
     line.add_argument("--file", help="저장소 안의 다른 .env (예: frontend/.env)")

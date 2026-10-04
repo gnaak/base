@@ -176,19 +176,29 @@ def test_file_은_저장소_안의_env_만_받는다():
     assert prepare_local._repo_env("backend/app/main.py") is None  # .env 가 아닌 파일
 
 
-def test_관리자_비밀번호는_파일에만_적고_화면에_찍지_않는다(tmp_path, monkeypatch, capsys):
+def test_로컬_관리자는_admin_1234_고정이다(monkeypatch):
     import scripts.create_admin as create_admin_module
 
     made = {}
 
     async def fake_create_admin(email, password, *, reset):
-        made["password"] = password
+        made.update(email=email, password=password)
         return "created"
 
     monkeypatch.setattr(create_admin_module, "create_admin", fake_create_admin)
-    out_file = tmp_path / "admin-password.local"
 
-    assert prepare_local.make_admin("admin@example.com", out_file) == 0
+    assert prepare_local.make_admin() == 0
+    assert made == {"email": "admin", "password": "1234"}
 
-    assert made["password"] in out_file.read_text(encoding="utf-8")
-    assert made["password"] not in capsys.readouterr().out
+
+def test_운영에서는_고정_관리자를_만들지_않는다(monkeypatch):
+    import scripts.create_admin as create_admin_module
+    from app.core.config.settings import settings
+
+    async def fake_create_admin(email, password, *, reset):
+        raise AssertionError("운영 DB 에 고정 비밀번호 관리자를 만들면 안 된다")
+
+    monkeypatch.setattr(create_admin_module, "create_admin", fake_create_admin)
+    monkeypatch.setattr(settings, "env", "prod")
+
+    assert prepare_local.make_admin() == 1
