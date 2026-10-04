@@ -87,7 +87,7 @@ const AdminMain = () => {
     <div className="mx-auto w-full max-w-6xl px-6 py-8 flex flex-col gap-8">
       {/* 페이지 헤더 */}
       <header className="flex flex-col gap-1">
-        <h1 className="text-[18px] font-semibold tracking-title text-text-main">
+        <h1 className="text-[16px] font-semibold tracking-title text-text-main">
           대시보드
         </h1>
         <p className="text-[13px] text-text-sub">
