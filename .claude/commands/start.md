@@ -23,7 +23,7 @@ $ARGUMENTS
   Remote Control 로 휴대폰에서 볼 때 선택지 창이어야 **알림이 간다**. 비개발자에게도 버튼이 쉽다.
   자유롭게 말할 것(아이디어 · 비밀번호 · 이름)도 선택지 + 직접 입력(Other)으로 받는다. 한 번에 4개까지 묶을 수 있다
 - **추천이 분명한 선택은 묻지 않고 그걸로 진행한다** — "(추천)" 을 붙일 선택지라면 그건 질문이 아니다. 무엇을 했는지 한 줄로 알리고 간다.
-  묻는 건 사람만 답할 수 있는 것뿐 — 아이디어 · 자료, 자료끼리 어긋나는 것, 요약 확인, 사람 손이 필요한 일(설치 확인 · 약관), 비밀번호(메모장)
+  묻는 건 사람만 답할 수 있는 것뿐 — 아이디어 · 자료, 자료끼리 어긋나는 것, 요약 확인, 사람 손이 필요한 일(설치 확인 · 약관), 비밀번호(메모장 — MySQL 은 Docker 를 못 켤 때만)
 - **확인받을 내용은 질문 본문에 그대로 넣는다** — "이렇게 이해했어요, 맞나요?" 라면 그 요약 문단을 질문 글 안에 쓴다.
   생각(thinking) 안에서만 정리하거나 질문 밖에 따로 쓰면 사람이 못 보고 "맞아요" 를 누르게 된다 (실제로 그랬다).
   휴대폰 알림에도 질문 본문만 보인다
@@ -208,15 +208,16 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
        `uv --directory backend run alembic current` 가 이 저장소의 리비전을 보이면 앞의 셋업이 만든 것이니 그대로 간다.
        아니면 **묻지 않고** slug 뒤에 `_2`(있으면 `_3`)를 붙여 세 이름을 함께 바꾸고(`.env` 두 키 · `frontend/e2e/env.ts` · `init.sql`)
        다시 `databases` — 한 줄로 알린다. **남의 DB 를 지우지 않는다** — 사람이 따로 지우라고 할 때만 (그때도 이름 · 테이블 수를 보여 주고)
-   - **비밀번호가 필요하다**("Access denied") — **대화로 묻지 않는다** (답이 대화 기록에 남고 서버로 간다).
-     **다른 프로젝트 폴더의 `.env` 에서 가져오지도 않는다.** 사람이 메모장으로 직접 적게 한다:
-     1. `PP line local_mysql_password` 로 줄 번호를 얻는다
+   - **비밀번호가 필요하다**("Access denied") — 이미 깔린 MySQL 의 비밀번호다. **묻지 않고** 이 프로젝트 전용 MySQL 을
+     Docker 로 3307 에 띄운다 — `.env.example` 그대로(비밀번호 없음, `127.0.0.1` 에만 열림)라 사람이 적을 게 없다.
+     저장소 루트 `.env` 에 `MYSQL_PORT=3307`, `PP set mysql_port 3307`, `PP set local_mysql_password ""` → 아래 "접속 안 됨" 의 Docker 절차.
+     한 줄로 알린다. 대화로 묻지도, **다른 프로젝트 폴더의 `.env` 에서 가져오지도 않는다**.
+     Docker 를 끝내 못 켤 때만 사람이 메모장으로 적게 한다:
+     1. `PP line local_mysql_password` 로 줄 번호를 얻고 `PP set mysql_port 3306` 으로 되돌린다
      2. 메모장으로 연다 — Windows `start "" notepad "backend\.env"`(Git Bash) / `Start-Process notepad "backend\.env"`(PowerShell) ·
         macOS `open -t backend/.env` · Linux `xdg-open backend/.env`. 끝날 때까지 기다리는 형태로 열지 않는다
      3. AskUserQuestion — "메모장의 ○번째 줄 `local_mysql_password=` 뒤에 MySQL 비밀번호를 적고 저장해 주세요 (사용자가 root 가 아니면 바로 위 `local_mysql_user` 도)"
-        [다 적었어요 / 모르겠어요 → 이 프로젝트 전용으로 Docker 에 새로 띄우기]
-     4. "다 적었어요" 면 다시 check (값은 보지 않는다). "모르겠어요" 면 아래 Docker — 이미 3306 을 쓰고 있으니 저장소 루트 `.env` 에
-        `MYSQL_PORT=3307`, `PP set mysql_port 3307`, 비밀번호 줄은 `PP set local_mysql_password ""` 로 비운다
+        [다 적었어요 / 막혔어요] → 다시 check (값은 보지 않는다)
    - **접속 안 됨** — Docker 로 MySQL 만 띄운다. 할 수 있는 건 다 알아서:
      1. `docker` 가 없으면 설치 — Windows `winget install --id Docker.DockerDesktop -e --accept-package-agreements --accept-source-agreements`
         ("예" 한 번). WSL 이 없다고 나오면 `wsl --install --no-distribution`(PowerShell, "예" 한 번). 둘 다 **재부팅이 필요할 수 있다** —
