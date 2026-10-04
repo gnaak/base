@@ -518,6 +518,9 @@ test("무인 중 확인 창에서 멈추는 호출은 거부한다 — .claude �
   assert.equal(unattendedStopReason(at(".claudeignore"), root), null);
   assert.ok(unattendedStopReason({ tool_name: "Agent", tool_input: { run_in_background: true } }, root));
   assert.equal(unattendedStopReason({ tool_name: "Agent", tool_input: { run_in_background: false } }, root), null);
+  assert.match(unattendedStopReason({ tool_name: "Bash", tool_input: { command: "node scripts/dev.mjs --open", run_in_background: true } }, root), /timeout/);
+  assert.ok(unattendedStopReason({ tool_name: "PowerShell", tool_input: { command: "npm run e2e", run_in_background: true } }, root));
+  assert.equal(unattendedStopReason({ tool_name: "Bash", tool_input: { command: "node scripts/dev.mjs --open" } }, root), null);
 
   const repo = started(t);
   const { json } = repo.run("pre-tool", { tool_name: "Edit", tool_input: { file_path: join(repo.dir, ".claude", "agents", "a.md") } });

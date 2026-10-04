@@ -388,6 +388,13 @@ export const unattendedStopReason = (input, root = ROOT) => {
       "같은 호출을 run_in_background: false 로 다시 하라."
     );
   }
+  // 백그라운드 셸도 같다 — 게다가 test3 에서 `node scripts/dev.mjs --open` 을 백그라운드로 부르자 확인 창이 떠서 멈췄다
+  if ((tool === "Bash" || tool === "PowerShell") && args.run_in_background === true) {
+    return (
+      "[autopilot] 무인 실행 중에는 셸 명령을 run_in_background 없이 부른다 — 확인 창이 떠서 멈춘다. " +
+      "dev.mjs 처럼 스스로 띄우고 끝나는 명령은 그대로, 오래 걸리는 명령은 timeout 을 늘려서 같은 호출을 다시 하라."
+    );
+  }
   return null;
 };
 
