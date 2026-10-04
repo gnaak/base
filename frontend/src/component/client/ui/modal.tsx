@@ -22,6 +22,8 @@ interface ModalProps {
   onPrimary?: () => void;
   onSecondary?: () => void;
   closeOnOverlay?: boolean;
+  /** 휴대폰에서도 바텀시트가 아니라 가운데 창으로 (짧은 고르기 목록 등) */
+  center?: boolean;
   className?: string;
   bodyClassName?: string;
   icon?: ReactNode;
@@ -65,6 +67,7 @@ const Modal = ({
   onPrimary,
   onSecondary,
   closeOnOverlay = true,
+  center = false,
   className = "",
   bodyClassName = "",
   icon,
@@ -85,19 +88,24 @@ const Modal = ({
     <DialogShell
       onClose={onClose}
       closeOnOverlay={closeOnOverlay}
+      center={center}
       labelledBy={titleId}
       describedBy={description ? descId : undefined}
       widthClass={sizeMap[size]}
       className={className}
     >
-      <div className="flex items-start gap-3 px-5 pt-4 sm:pt-6">
+      {/* 닫기(X)는 오른쪽 위에 띄운다 — 자리를 차지하지 않아 설명이 창 끝까지 간다. 제목만 X 자리를 비운다 */}
+      <div className="relative flex items-start gap-3 px-5 pt-4 sm:pt-6">
         {icon && (
           <div className="mt-0.5 w-10 h-10 shrink-0 rounded-full bg-bg-sub flex items-center justify-center text-text-sub [&_svg]:w-5 [&_svg]:h-5">
             {icon}
           </div>
         )}
         <div className="flex-1 min-w-0 pt-1.5">
-          <h2 id={titleId} className="text-[16px] font-semibold leading-snug tracking-tight text-text-main">
+          <h2
+            id={titleId}
+            className={["text-[16px] font-semibold leading-snug tracking-tight text-text-main", onClose ? "pr-8" : ""].join(" ")}
+          >
             {title}
           </h2>
           {description && (
@@ -106,7 +114,9 @@ const Modal = ({
             </div>
           )}
         </div>
-        {onClose && <IconButton icon={<X />} label="닫기" size="md" className="-mr-2 shrink-0" onClick={onClose} />}
+        {onClose && (
+          <IconButton icon={<X />} label="닫기" size="md" className="absolute right-3 top-3 sm:top-5" onClick={onClose} />
+        )}
       </div>
 
       {children && <div className={["px-5 pt-4", bodyClassName].join(" ")}>{children}</div>}
