@@ -1,170 +1,157 @@
-# Base — FastAPI + React 풀스택 템플릿
+# Base — 아이디어 한 줄에서 돌아가는 웹앱까지
 
-새 프로젝트마다 다시 만드는 것 — 쿠키 JWT 인증 · OAuth · 계층 구조 · 응답 규약 · 로깅 · 마이그레이션 · 배포 — 을
-한 번 제대로 만들어 둔 템플릿. 받아서 셋업하면 **로그인이 되는 상태**에서 도메인 기능부터 시작한다.
-Claude Code 로 쓰면 아이디어 → 기획 → 개발 → 검증까지 이어진다.
+FastAPI + React 풀스택 템플릿에 **Claude Code 무인 파이프라인**을 얹은 것.
+만들고 싶은 걸 말하고 자러 가면, 아침에는 기획서 · 화면 · API · 테스트가 브랜치에 커밋돼 있고 사람이 정할 것만 `DECISIONS.md` 에 모여 있다.
 
-## 1. 들어 있는 것
+로그인 · 세션 · 관리자 화면 · 배포처럼 매번 다시 만드는 건 템플릿에 이미 들어 있다. 무인 개발은 도메인 기능부터 시작한다.
 
-| | 포함 | 없음 |
-|---|---|---|
-| 인증 | 로그인 · 로그아웃 · refresh 로테이션 + 재사용 탐지 · 세션 무효화 · 계정 비활성화 · 회원가입 API · Google · Kakao OAuth · user/admin 이중 세션 | 회원가입 화면 · 비밀번호 재설정 · 이메일 인증 |
-| 백엔드 | 계층 구조 · DI · 응답 규약 · 에러코드 · 로깅 · Alembic · 페이지네이션 · 업로드 · 레이트리밋 | 도메인 로직 |
-| 프론트 | 디자인 토큰(라이트 · 다크) · 관리자 레이아웃 · UI 킷(폼 · 표 · 모달 · 토스트 · 지표) · 고객 첫 화면 · 라우트 가드 | 도메인 화면 |
-| 테스트 | pytest · vitest · Playwright E2E · CI 마이그레이션 검사 | 부하 테스트 |
-| 인프라 | docker-compose(MySQL · Redis) · nginx · systemd · GitHub Actions · Terraform 자동 배포 + 롤백 | 컨테이너 배포 · SSR |
-| Claude Code | `/start` · `/plan` · `/autopilot` · `/verify` · 단계별 에이전트 · 보안 · 배포 · SEO 스킬 | |
+## 1. 진행 방식
 
-**설계에서 지킨 것**
+```
+말하기 ──▶ /start ──▶ /plan ──▶ /autopilot ──▶ 아침 확인
+ (사람)     준비 30분   기획 1~2시간   phase 마다 ~30분      (사람)
+```
 
-- `router → service → repository` 를 폴더가 아니라 타입으로 고정한다 — `p: UserProvider` 하나에 DI 와 인증.
-  서비스끼리 import 하지 않는다 ([chatbot_kt](https://github.com/gnaak/chatbot_kt) 의 Spring 계층을 FastAPI 로 옮긴 것)
-- 설정 실수는 기동 시점에 잡는다 — DB · Redis 연결 fail-fast, 쿠키가 조용히 깨지는 조합은 경고
-- 프론트 · 백엔드 인증 계약은 타입으로 맞춘다 — 백엔드 `SessionOut` ↔ 프론트 `UserInfo` 1:1
+**사람이 하는 건 처음과 끝뿐이다.** 셋은 묻지 않고 이어진다.
 
-## 2. 기술 스택
+| 단계 | 하는 일 | 사람 |
+| --- | --- | --- |
+| **말하기** | Claude 패널에 만들 것을 말한다 — 한 줄, 고객과 나눈 대화, 계약서 파일(docx · hwpx · pdf) 무엇이든 | ✋ |
+| **`/start`** | 대화로 범위를 정한다 → 도구 설치(uv · Node · 필요하면 Docker) → DB · 시크릿 · 이름 · git → 테스트 통과 확인 | 설치 확인 창 "예" 정도 |
+| **`/plan`** | 리서치 5종(경쟁 · UX · 디자인 · 외부 연동 · 규제, 출처 URL 필수) → PRD → 페이지 맵 → 고객 화면 테마 후보 → phase 계획(`PROJECT.md`) | — |
+| **`/autopilot`** | phase 1 부터 끝까지: 구현 → E2E → 테스트 → `/verify` → 커밋. 막히면 ❌ 로 적고 다음 phase. 끝나면 전체 보안 검토 | — |
+| **아침 확인** | `DECISIONS.md` 를 읽고, 화면을 보고, 결정을 바꾼다 | ✋ |
 
-| 계층 | 기술 |
-|---|---|
-| Frontend | React 19 + TypeScript + Vite 6 + TanStack Query v5 + Tailwind CSS v3 + React Router v7 |
-| Backend | FastAPI + SQLAlchemy 2.0 (async) + Pydantic v2 |
-| DB · 캐시 | MySQL 8 (aiomysql) + Alembic · Redis 7 |
-| 인증 | PyJWT (HS256) + HttpOnly 쿠키 + Argon2 + OAuth (Google, Kakao) |
-| 테스트 | pytest + httpx + fakeredis · vitest · Playwright |
-| 도구 | uv · ruff · GitHub Actions · Terraform |
+### 사람 없이 도는 동안 지켜 주는 것
 
-## 3. 시작하기
+| 장치 | |
+| --- | --- |
+| 결정은 멈추지 않고 기록 | 되돌리기 쉬운 것(디자인 등)은 기본값으로. 돈 · 법 · 범위는 **안전한 쪽 기본값 + 설정값**으로 구현하고 `DECISIONS.md` 에 올린다 — 아침에 바꾸는 건 코드가 아니라 값 하나 |
+| 넘지 않는 선 | push · merge · 배포 · 실제 결제 키 — 훅이 막는다. 작업은 `auto/…` 브랜치와 로컬 DB 까지만 |
+| 근거로 진행 | ✅ 라고 적어도 커밋과 검증 줄이 없으면 다음으로 안 넘어간다. 진전 없이 3번 멈추면 그 phase 는 ❌ |
+| 잠자기 · 사용 한도 | `/start` 부터 끝날 때까지 PC 가 잠들지 않는다. 5시간 사용 한도에 걸리면 풀린 뒤 알아서 이어 간다 |
+| 화면 띄우기 | 프론트 작업이 시작되면 빈 포트(3000 · 8000, 쓰이고 있으면 +1)로 서버를 띄우고 브라우저를 연다 |
+
+### 아침에 볼 것
+
+1. **`DECISIONS.md` 맨 위 "🌙 무인 실행 결과"** — phase 별 ✅ / ❌, 최종 검증, 🔴 사람이 정할 결정. 휴대폰용 페이지 링크도 있다
+2. **화면** — `node scripts/dev.mjs --open`. 관리자는 `/admin` 에서 **`admin` / `1234`** (로컬 전용)
+3. **테마** — 고객 화면은 후보 테마가 전부 들어 있다. 고객 레이아웃의 `data-theme` 값만 바꿔 보며 고른다
+4. **고칠 게 있으면** 그냥 말한다. "표는 가운데 정렬" 처럼 다음 프로젝트에도 적용할 취향이면 [`DESIGN.md`](DESIGN.md) 0장 "사람이 정한 취향" 에 쌓인다
+5. **마음에 들면** push · merge 를 요청한다 (무인 실행은 하지 않는다)
+
+### 손으로 부를 때
+
+| 커맨드 | 언제 |
+| --- | --- |
+| `/feature` `/design` `/fullstack` `/fix` | 기능 하나 · 화면 하나 · 버그 하나 |
+| `/test {도메인}` | 라우터 하나를 끝낸 뒤 엣지 케이스까지 |
+| `/verify` | phase 끝 · 푸시 전 — 검증 명령 + 보안 + 의존성 + 완료 기준 대조 |
+| `/autopilot status` · `stop` | 무인 실행 상태 보기 · 끄기 |
+| `/setup` · `/seo_check` | 하나씩 확인하며 고칠 때 · 배포 설정 / 푸시 전 SEO |
+
+## 2. 시작하기
 
 ### Claude Code 로 — 개발 도구가 없어도 된다
 
 1. VS Code + Claude Code 설치 — [`docs/guides/00-claude-code.html`](docs/guides/00-claude-code.html)
 2. GitHub 의 **Use this template** 로 받아 VS Code 로 연다 — [`01-get-template.html`](docs/guides/01-get-template.html)
-3. Claude 패널에 만들고 싶은 것을 말한다 — 한 줄도, 고객과 나눈 대화도, 계약서 파일(docx · hwpx · pdf)도 된다
+3. Claude 패널에 만들고 싶은 걸 말한다 — 처음 연 폴더면 `/start` 로 이어진다
 
-처음 연 폴더면 시작 훅이 `/start` 로 이어 준다. 만들 것을 대화로 정하고 → 도구(uv · Node · MySQL 이 없을 때만 Docker) 설치 →
-DB · 시크릿 · 이름 · git 셋업 → 테스트 통과 → `/plan`. 사람이 직접 할 일(설치 확인 창 · 비밀번호)은 안내 페이지와 메모장을 띄운다.
+로컬 기본값은 묻지 않고 정한다.
+
+| | 기본값 |
+| --- | --- |
+| MySQL | 이미 떠 있으면 거기에 프로젝트 이름으로 DB 3개(개발 · pytest · E2E). 비밀번호가 필요하면 이 프로젝트 전용 MySQL 을 Docker 로 3307 에 |
+| Redis | 이미 떠 있으면 빈 번호. 없으면 메모리 Redis (로컬 전용 · 운영 서버는 진짜 Redis) |
+| 관리자 | `admin` / `1234` (운영에서는 만들지 않는다) |
+| 시크릿 | `jwt_secret` · `hash_key` 새로 생성 — 화면에 찍지 않는다 |
 
 ### 손으로
 
-필요한 것: [uv](https://docs.astral.sh/uv/)(파이썬은 uv 가 받는다) · Node 20+ · MySQL 8 (없으면 Docker 로).
-Redis 는 없어도 된다 — `backend/.env` 에 `local_redis_host=memory` (로컬 전용. 운영 서버는 진짜 Redis 를 쓴다)
+필요한 것: [uv](https://docs.astral.sh/uv/)(파이썬은 uv 가 받는다) · Node 20+ · MySQL 8 (없으면 Docker)
 
 ```bash
 docker compose up -d                       # MySQL 8 + Redis 7, DB 3개 생성
 cp backend/.env.example backend/.env       # 키마다 주석이 있다
 cp frontend/.env.example frontend/.env
-uv --directory backend run python -m scripts.prepare_local secrets   # jwt_secret · hash_key 생성
-
-uv --directory backend run alembic upgrade head && npm --prefix frontend install
-node scripts/dev.mjs --open    # 백엔드 :8000 + 프론트 :3000 을 한 번에 (쓰이고 있으면 +1 씩) · 끄기: node scripts/dev.mjs stop
+uv --directory backend run python -m scripts.prepare_local secrets   # jwt_secret · hash_key
+uv --directory backend run alembic upgrade head
+uv --directory backend run python -m scripts.prepare_local admin     # admin / 1234
+npm --prefix frontend install
+node scripts/dev.mjs --open    # 백엔드 + 프론트 한 번에 · 끄기: node scripts/dev.mjs stop
 ```
 
 - 프론트 · 백엔드 호스트를 섞지 말 것 (`localhost` ↔ `127.0.0.1`) — 쿠키가 안 실려 "로그인은 200인데 세션 없음"
-- 첫 실행에 `migrate.sh` 를 쓰지 말 것 — 리비전을 **새로 만드는** 스크립트다. 모델을 바꾼 뒤에 쓴다
-- MySQL · Redis 가 이미 떠 있으면 그걸 써도 된다 (`backend/.env` 의 `local_*` 를 맞추고 DB 를 만든다).
-  compose 와 같이 띄우려면 루트 `.env` 에 `MYSQL_PORT=3307` · `REDIS_PORT=6380`
-- 기동 로그 첫 줄 `설정: env=local … cookie(…)` 에서 인식된 환경과 쿠키를 확인한다
-- Docker 는 로컬 MySQL · Redis 에만 쓴다. 앱을 컨테이너에서 개발하지 말 것 (Windows 바인드 마운트는 `--reload` · HMR 이 안 된다)
+- 첫 실행에 `migrate.sh` 를 쓰지 말 것 — 리비전을 **새로 만드는** 스크립트다
+- Redis 없이: `backend/.env` 에 `local_redis_host=memory`
+- 기동 로그 첫 줄 `설정: env=local … cookie(…)` 에서 인식된 환경을 확인한다
 - OAuth 키를 비워 두면 소셜 로그인만 꺼지고 서버는 뜬다
+
+## 3. 들어 있는 것
+
+| | 포함 | 없음 |
+| --- | --- | --- |
+| 인증 | 로그인 · refresh 로테이션 + 재사용 탐지 · 세션 무효화 · Google · Kakao OAuth · user / admin 이중 세션 | 회원가입 화면 · 비밀번호 재설정 · 이메일 인증 |
+| 백엔드 | 계층 구조 · DI · 응답 규약 · 에러코드 · 로깅 · Alembic · 페이지네이션 · 업로드 · 레이트리밋 | 도메인 로직 |
+| 프론트 | 디자인 토큰(라이트 · 다크) · 관리자 UI 킷 · **고객 UI 킷**(`/dev/ui` 미리보기) · 라우트 가드 | 도메인 화면 |
+| 모듈 | 넣기: 스케줄러 · AI(Claude · OpenAI · Gemini) / 빼기: OAuth · WebSocket · 업로드 · Docker — `/plan` 이 골라 phase 에 넣는다 | |
+| 테스트 | pytest · vitest · Playwright E2E · CI 마이그레이션 검사 | 부하 테스트 |
+| 인프라 | nginx · systemd · GitHub Actions · Terraform 자동 배포 + 롤백 | 컨테이너 배포 · SSR |
+
+| 계층 | 기술 |
+| --- | --- |
+| Frontend | React 19 · TypeScript · Vite 6 · TanStack Query v5 · Tailwind CSS v3 · React Router v7 |
+| Backend | FastAPI · SQLAlchemy 2.0 (async) · Pydantic v2 · MySQL 8 · Redis 7 |
+| 인증 | PyJWT · HttpOnly 쿠키 · Argon2 · OAuth |
+| 도구 | uv · ruff · GitHub Actions · Terraform |
+
+**설계에서 지킨 것**
+
+- `router → service → repository` 를 타입으로 고정한다 — `p: UserProvider` 하나에 DI 와 인증
+- 설정 실수는 기동 시점에 잡는다 — DB · Redis 연결 fail-fast, 쿠키가 조용히 깨지는 조합은 경고
+- 인증 계약은 타입으로 맞춘다 — 백엔드 `SessionOut` ↔ 프론트 `UserInfo` 1:1
 
 ## 4. 구조
 
 ```
-backend/      FastAPI — app/core(설정 · DB · 인증 · 미들웨어 · 로깅) · app/module(도메인마다 router → service → repository)
-frontend/     React — container(페이지) · component(UI) · hooks(useAPI · 인증) · context
-deploy/       nginx · systemd 설정 (자동 배포가 자리표시만 바꿔 깐다)
-infra/        Terraform · 서버 배포 스크립트 (deploy.sh · rollback.sh)
-docker/       로컬 MySQL 초기화
+backend/      FastAPI — app/core(설정 · DB · 인증 · 로깅) · app/module(도메인마다 router → service → repository)
+frontend/     React — container(페이지) · component(admin · client UI 킷) · hooks · context
+deploy/       nginx · systemd (자동 배포가 자리표시만 바꿔 깐다)
+infra/        Terraform · deploy.sh · rollback.sh
 docs/guides/  처음 쓰는 사람용 안내 페이지
-scripts/      dev.mjs — 백엔드 · 프론트를 빈 포트로 한 번에 (3000 · 8000 이 쓰이고 있으면 +1)
-.claude/      커맨드 · 에이전트 · 훅 · 스킬
+scripts/      dev.mjs — 개발 서버를 빈 포트로
+.claude/      commands · agents(plan · dev · verify) · hooks · skills(security · deploy · modules · seo)
 ```
 
-폴더 단위 설명은 [`backend/CLAUDE.md`](backend/CLAUDE.md) · [`frontend/CLAUDE.md`](frontend/CLAUDE.md).
-
-## 5. API
-
-| 메서드 | 경로 | 인증 | |
-|---|---|---|---|
-| `GET` | `/api/health` | — | liveness |
-| `POST` | `/api/auth/signup` | — | 회원가입 → 201. 세션은 만들지 않는다. 5회/분 |
-| `POST` | `/api/auth/login` | — | `{ email, password, type: "user" \| "admin" }` → 쿠키 4종 + `data: SessionOut`. IP 10회/분 · 계정 5회 실패/10분 |
-| `POST` | `/api/auth/logout` · `/logout_admin` | user · admin | 쿠키 만료 |
-| `POST` | `/api/auth/refresh_token` · `_admin` | refresh 쿠키 | 세션 갱신 (로테이션) |
-| `POST` | `/api/auth/google` · `/kakao` | — | OAuth 콜백 코드 → 쿠키 4종. 10회/분 |
-| `GET` | `/api/user/me` | user | 내 정보 |
-| `POST` | `/api/upload/image` | user | 이미지 → `data: {url}`. 10MB · 확장자 · 내용 검사. 20회/분 |
-| `WS` | `/api/ws/` | — | WebSocket |
-
-전체 스펙은 `http://localhost:8000/docs`. `/api/admin` 은 라우터만 있다 — 채울 자리.
-
-## 6. 더 자세히
+## 5. 더 자세히
 
 | 무엇 | 어디 |
-|---|---|
-| 인증 계약(쿠키 4종) · 무한 새로고침 · 작업 원칙 · 검증 명령 · 배포 주의 | [`CLAUDE.md`](CLAUDE.md) |
-| 라우터 패턴 · DI · 응답 규약 · 레이트리밋 · 세션 무효화 · 도메인 설정 · 로깅 · 마이그레이션 · 테스트 | [`backend/CLAUDE.md`](backend/CLAUDE.md) |
-| useAPI · 인증 상태 · 라우트 가드 · 관리자 메뉴 · E2E | [`frontend/CLAUDE.md`](frontend/CLAUDE.md) |
-| 색 · 간격 · 깊이 토큰, 컴포넌트 규칙 | [`DESIGN.md`](DESIGN.md) |
-| 환경 변수 | `backend/.env.example` · `frontend/.env.example` |
-| 자동 배포 — Terraform · CI · 롤백 | [`infra/README.md`](infra/README.md) |
-| 손 배포 — nginx · systemd | [`deploy/README.md`](deploy/README.md) |
+| --- | --- |
+| 인증 계약 · 무한 새로고침 · 작업 원칙 · phase 양식 · 검증 명령 · 배포 주의 | [`CLAUDE.md`](CLAUDE.md) |
+| 라우터 패턴 · 응답 규약 · 레이트리밋 · 세션 무효화 · 마이그레이션 · 테스트 | [`backend/CLAUDE.md`](backend/CLAUDE.md) |
+| useAPI · 인증 상태 · 라우트 가드 · E2E | [`frontend/CLAUDE.md`](frontend/CLAUDE.md) |
+| 사람이 정한 취향 · 토큰 · UI 킷 규칙 | [`DESIGN.md`](DESIGN.md) |
+| API 전체 | `http://localhost:8000/docs` |
+| 자동 배포 (Terraform · CI · 롤백) / 손 배포 | [`infra/README.md`](infra/README.md) / [`deploy/README.md`](deploy/README.md) |
+| 지금 상태 · 남은 것 / 바꾼 이유 · 함정 | [`need.md`](need.md) / [`CHANGELOG.md`](CHANGELOG.md) |
 
-## 7. 새 프로젝트로 가져갈 때
+## 6. 배포
 
-**Claude Code** — Use this template → `/start` → `/plan` → `/autopilot` (한 줄 말하면 셋이 묻지 않고 이어진다 — 자는 동안 기획에서 개발까지)
+무인 실행은 배포하지 않는다. 결과를 확인한 뒤 [`infra/README.md`](infra/README.md) 대로 한 번 연결하면
+main 에 푸시할 때마다 테스트 → 빌드 → 서버 배포 → 헬스체크, 실패하면 이전 릴리스로 자동 복귀한다.
+앞단은 Cloudflare(기본, 무료) 또는 AWS ALB. 키는 내 PC 의 `infra/.env` 에만 있고 운영 `.env` 는 SSM 에서 만들어진다.
 
-- `/start` — 아래 체크리스트의 로컬 부분을 기본값으로 처리한다
-- `/plan` — 인터뷰 → 리서치(경쟁 · UX · 디자인 · 연동 · 규제) → PRD → 페이지 맵 · 테마 → `PROJECT.md`(phase 계획) · `DECISIONS.md`.
-  사람이 붙는 건 인터뷰뿐이다. 돈 · 법 결정은 기본값으로 진행하고 `DECISIONS.md` 에 모은다
-- `/autopilot` — phase 1 부터 끝까지 무인. 구현 → E2E → `/verify` → 커밋, 막히면 ❌ 로 적고 다음. push · merge · 배포는 하지 않는다
-- `/setup` — 하나씩 확인하며 고칠 때 · 배포 설정
-
-**체크리스트** — 바꿀 위치 표는 [`CLAUDE.md`](CLAUDE.md) "새 프로젝트로 가져갈 때"
-
-- [ ] Use this template(또는 clone 뒤 `.git` 새로) → 새 저장소. CI 는 첫 푸시부터 돌고, 배포 잡은 AWS 연결 전까지 건너뛴다
-- [ ] `jwt_secret` · `hash_key` 새로 생성 — 템플릿 값이면 다른 프로젝트 토큰이 통과한다
-- [ ] DB 이름 3개(개발 · pytest · E2E)를 프로젝트 이름으로, 서로 다르게 — `backend/.env` · `frontend/e2e/env.ts` · `docker/mysql/init.sql`.
-      개발 DB 는 실제로 있어야 서버가 뜬다
-- [ ] Redis — `local_redis_password` 를 실제 Redis 와 맞춘다. 다른 프로젝트와 같이 쓰면 `redis_db` 를 나눈다
-- [ ] `frontend/index.html` · `public/`(robots · sitemap · llms.txt)의 `BASE` · `example.com`, `google-site-verification`(남의 값이면 지운다), `public/image.png`
-- [ ] 브랜드 색(`src/index.css` 변수 — `DESIGN.md` 먼저) · `adminMenu` · `SAMPLE_USERS` 대시보드
-- [ ] 결정 — alembic 리비전 유지/초기화(`sh migrate.sh "init"`) · 토큰 수명(`.env.example` 권장값) ·
-      OAuth 콘솔에 `http://localhost:3000/{google,kakao}/login` · 검색 노출(`/seo_check`) · `need.md` · `CHANGELOG.md` 는 지워도 된다
-- [ ] 배포 — [`infra/README.md`](infra/README.md): `edge` 고르기 → AWS 키 · `infra/.env` · `terraform.tfvars` → `./infra/tf.ps1 apply` →
-      GitHub Variables 3개 → Parameter Store 에 OAuth 키 → main 푸시. 운영 `.env` 는 만들지 않는다 (배포마다 SSM 에서)
-
-## 8. `.claude/`
-
-| | |
-|---|---|
-| `commands/` | `/start`(처음 한 번) → `/plan` → `/feature` `/design` `/fullstack` `/fix` `/test` → `/verify`(phase 끝 · 푸시 전) · `/autopilot`(무인) · `/setup` · `/seo_check` |
-| `agents/` | `plan/`(리서치 · PRD · 페이지 맵 · 디자인) · `dev/backend/`(외부 연동 포함) · `dev/frontend/` · `verify/`(테스트 · 보안 · 완료 기준) |
-| `hooks/` · `settings.json` | 시작 훅(처음 연 폴더 → `/start`) · 무인 게이트(근거로 다음 지시 · push · 배포 차단) · 잠자기 막기(`/start` 부터 끝날 때까지) · 한도에서 멈춘 기록 · 위험 명령 거부 |
-| `skills/` | `security/`(이 템플릿 기준 체크리스트) · `deploy/`(배포 길 찾기 · 장애 진단) · `modules/`(기능 넣고 빼기 — 스케줄러 · AI 넣기 · OAuth · WebSocket · 업로드 · Docker 빼기) · `seo/`([fire-your-seo-agency](https://github.com/leopard627/fire-your-seo-agency), MIT) |
-
-> 프론트는 CSR 이라 `curl` 로 받은 HTML 에 본문이 없다. 검색 노출이 목표면 렌더링 전략(프리렌더 · SSR)부터 정한다.
-> 로그인 뒤에서만 쓰는 도구면 신경 쓸 것 없다.
-
-## 9. 트러블슈팅
+## 7. 트러블슈팅
 
 | 증상 | 확인 |
-|---|---|
-| 로그인은 200인데 세션이 안 잡힘 | DevTools 에서 쿠키가 저장됐는지 → 호스트 섞임(`localhost` ↔ `127.0.0.1`) → `{env}_domain` → `APP_ENV` |
+| --- | --- |
+| 로그인은 200인데 세션이 안 잡힘 | 쿠키가 저장됐는지 → 호스트 섞임(`localhost` ↔ `127.0.0.1`) → `{env}_domain` → `APP_ENV` |
 | 무한 새로고침 · 401 반복 | `user_info` 쿠키가 남았는지 — [`CLAUDE.md`](CLAUDE.md) "무한 새로고침 주의" |
-| 배포 후 쿠키가 안 실림 | 기동 로그 `env=` 가 `local` 이면 `APP_ENV=prod` 누락 |
-| 526 · 52x · 배포 실패 | [`infra/README.md`](infra/README.md) 트러블슈팅 · Claude 에게 "배포 실패" (deploy 스킬) |
-| CORS 차단 | `{env}_domain` 에 포트까지 적었는지 (스킴은 뺀다) |
 | 기동 즉시 종료 | DB · Redis 연결 실패 — 로그에 원인이 찍힌다 |
-| alembic 히스토리 충돌 | 서버에서 autogenerate 했다 — 리비전은 로컬에서만 만든다 |
-| 빌드한 프론트의 env 가 비어 있음 | `.env.production` 이 `.env` 를 키 단위로 덮는다. 빌드 머신에 `.env` 가 없으면 전부 적는다 |
 | 갑자기 429 | 로그인 한도 — IP 10회/분 · 계정 5회 실패/10분 |
-
-## 10. 상태
-
-혼자 쓰려고 만든 템플릿이다. 새 프로젝트마다 부족했던 것을 되먹여 다듬는다.
-
-- [`need.md`](need.md) — 지금 · 남은 것 · 확인 순서
-- [`CHANGELOG.md`](CHANGELOG.md) — 무엇을 왜 바꿨는지 · 함정
+| CORS 차단 | `{env}_domain` 에 포트까지 (스킴은 뺀다) |
+| 526 · 52x · 배포 실패 | [`infra/README.md`](infra/README.md) · Claude 에게 "배포 실패" (deploy 스킬) |
+| 무인 실행이 멈춤 | `/autopilot status` — 다시 `/autopilot` 이면 이어서 돈다 |
 
 시크릿은 `.env` 에만 두고 저장소에 올리지 않는다.
