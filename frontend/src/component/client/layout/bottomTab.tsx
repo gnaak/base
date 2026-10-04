@@ -47,7 +47,7 @@ const BottomTab = ({ items, label = "주요 메뉴", className = "" }: BottomTab
           >
             {({ isActive }) => (
               <>
-                <Icon className="w-6 h-6" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
+                <Icon className="w-5 h-5" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
                 <span className="max-w-full truncate px-1">{itemLabel}</span>
               </>
             )}
