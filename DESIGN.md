@@ -75,6 +75,7 @@ Tailwind 클래스로 노출한다. **색을 직접 쓰지 말고 항상 토큰�
 - 같은 로고를 Claude Design 캔버스(Design 타입 Artifact) 한 장에 올리고 링크를 `DECISIONS.md` 🟡 에 — 사람이 거기서 다듬고 "로고 반영해줘" 하면 SVG 를 다시 뽑아 넣는다
 
 **빈 화면 · 하단 메뉴 (고객)**
+- 페이지 위아래 여백은 **같게 16px** (`PageContainer` 기본) — 화면마다 `pt-8` 같은 걸 더하지 않는다. 하단 메뉴가 있으면 아래만 메뉴 높이만큼
 - 화면에 빈 상태(`EmptyState`)만 있으면 **세로 가운데** — `<EmptyState fill …>`, 페이지는 `PageContainer className="flex flex-1 flex-col"`. 위에 제목 · 탭이 있어도 남는 칸의 가운데
 - 하단 메뉴는 **4개**가 기본이다. 3개면 비어 보인다 — 기능이 적으면 앱의 성격을 보여 줄 화면(랭킹 · 같이하기 등)을 하나 더 정한다
 

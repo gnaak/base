@@ -28,7 +28,8 @@ const PageContainer = ({ children, size = "md", bottomTab = false, as: Tag = "di
   <Tag
     className={[
       "mx-auto w-full px-4 sm:px-6 pt-4 font-client",
-      bottomTab ? "pb-24" : "pb-10",
+      // 위아래 같게 16px — 하단 메뉴가 있으면 떠 있는 메뉴에 가리지 않게 그 높이만큼
+      bottomTab ? "pb-24" : "pb-4",
       sizes[size],
       className,
     ].join(" ")}
