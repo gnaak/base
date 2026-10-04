@@ -25,8 +25,8 @@ export const controlHeight = {
   lg: "h-control-lg",
 } as const;
 
-/** 입력 글자 — 14px, 손가락으로 쓰는 기기만 16px. iOS 사파리는 16px 미만 입력칸에 포커스하면 화면을 확대한다 */
-export const controlText = "text-[14px] [@media(pointer:coarse)]:text-[16px]";
+/** 입력 글자 — 어디서나 14px. 아이폰의 입력칸 확대는 index.html 의 viewport `maximum-scale=1` 이 막는다 */
+export const controlText = "text-[14px]";
 
 /**
  * 누르는 칸 44px — 보이는 크기는 sm(32px) 그대로 두고 투명한 ::after 로 위아래를 넓힌다 (손가락 기준 44px).

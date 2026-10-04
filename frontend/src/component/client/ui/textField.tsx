@@ -29,7 +29,7 @@ interface TextFieldProps extends Omit<ComponentProps<"input">, "onChange" | "siz
  *
  * - 라벨은 `<label htmlFor>` 로, 도움말·오류는 `aria-describedby` 로 입력칸에 연결된다 (id 를 안 주면 useId)
  * - 오류면 `aria-invalid` — 화면 읽기 프로그램이 "잘못됨" 을 읽는다
- * - 글자는 16px 고정 — iOS 사파리가 16px 미만 입력칸에서 화면을 확대한다
+ * - 글자는 14px — 아이폰의 입력칸 확대는 viewport `maximum-scale=1` 이 막는다 (index.html)
  * - 그 밖의 input 속성(name · autoComplete · inputMode · maxLength · ref …)은 그대로 넘어간다
  */
 const TextField = ({
@@ -75,7 +75,7 @@ const TextField = ({
           required={required}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy(inputId, hint, error)}
-          className="flex-1 min-w-0 h-full bg-transparent outline-none text-[14px] [@media(pointer:coarse)]:text-[16px] text-text-main placeholder:text-text-placeholder disabled:cursor-not-allowed"
+          className="flex-1 min-w-0 h-full bg-transparent outline-none text-[14px] text-text-main placeholder:text-text-placeholder disabled:cursor-not-allowed"
           {...props}
         />
         {rightIcon && (
