@@ -95,7 +95,7 @@ $ARGUMENTS
 8. **✅ 기록** — `PROGRESS.md` 의 그 phase:
    ```
    - 상태: ✅ 완료
-   - 완료 시각: YYYY-MM-DD HH:MM
+   - 완료 시각: YYYY-MM-DD HH:MM   ← `date '+%Y-%m-%d %H:%M'` 의 출력 그대로 (짐작해 적지 않는다 — habitat 에서 미래 시각이 적혔다)
    - 수행 내용: (한두 줄)
    - 검증: /verify phase N quick — 기계 ✅ · 완료 기준 충족 5 / 테스트 없음 1 · E2E 3
    ```

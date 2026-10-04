@@ -92,6 +92,14 @@ AskUserQuestion 으로 최대 2라운드, 라운드당 4개까지. 아이디어 
 - regulations: ...
 ```
 
+## 화면 시안이 있으면 — 그게 정답이다
+
+`PRD/sources/` 에 HTML(또는 화면 캡처 · 피그마 내보내기)이 있으면 **화면은 이미 정해진 것**으로 본다 — 예전에 "이 HTML 대로" 하던 것과 같다.
+- 3 리서치: `ux` · `design` 은 부르지 않는다 (경쟁 · 연동 · 규제만)
+- 5 페이지 맵: page-mapper 에게 "시안 파일 하나 = 화면 하나, 시안에 있는 것만" 이라고 넘긴다. 검토(`prd-reviewer`)는 건너뛴다
+- 5 디자인: design-writer 에게 "후보를 만들지 말고 시안에서 색 · 글꼴 · 모서리를 뽑아 테마 하나" 라고 넘긴다. 검토는 건너뛴다
+- `PROJECT.md` 의 화면 phase 에 "시안: PRD/sources/{파일}" 줄을 넣는다 — fe-ui-builder 가 그 파일을 열어 **그대로** 옮긴다 (DESIGN.md 0장보다 시안이 이긴다)
+
 ## 3. 리서치 — `plan-researcher` 5개를 **한 메시지에서 병렬로** (`run_in_background: false`)
 
 부르기 전에 한 줄로 알린다 — "리서치 5개를 동시에 돌려요. 5분 안팎 걸리고 끝나면 한꺼번에 알려 드릴게요."
@@ -111,8 +119,9 @@ PRD 의 템플릿 적합성 · `모듈` 줄이 이걸 따른다 (예: `−oauth`
 
 1. `prd-writer` 호출 → `PRD/02_PRD.md`
 2. `prd-reviewer` 호출. ❌ 블로커가 있으면 펀치리스트를 그대로 `prd-writer` 에 넘겨 다시 쓰게 한다
-3. **재작성은 최대 2회.** 그래도 블로커가 남으면 멈추지 않는다 — 상태를 `블로커 남음` 으로 두고,
-   남은 블로커를 `DECISIONS.md` "막힌 곳"에 그대로 옮긴 뒤 다음 단계로 간다
+3. **재작성은 1회, 재검토는 하지 않는다** — 검토 왕복이 기획 시간의 절반이었다(habitat: PRD 21분 · 페이지 맵 10분).
+   펀치리스트를 반영해 한 번 다시 쓰면 다음 단계로 간다. 반영 못 한 ❌ 는 상태를 `블로커 남음` 으로 두고
+   `DECISIONS.md` "막힌 곳"에 그대로 옮긴다 (개발 중 spec-checker 가 완료 기준으로 다시 본다)
 
 메인이 reviewer 를 건너뛰고 통과시키지 않는다. ⚠️ 권고는 반영하거나, 반영하지 않은 이유를 `DECISIONS.md` 에 적는다.
 (이 규칙은 5단계의 페이지 맵·디자인 문서에도 똑같이 적용된다)
@@ -123,8 +132,8 @@ PRD 의 템플릿 적합성 · `모듈` 줄이 이걸 따른다 (예: `−oauth`
 
 순서대로 (디자인이 페이지의 UI 패턴을 보고 컴포넌트를 정하므로):
 
-1. `page-mapper` → `PRD/03_PAGE.md` → `prd-reviewer`(대상: `03_PAGE.md`) → 블로커면 재작성 (최대 2회)
-2. `design-writer` → `PRD/04_DESIGN.md` → `prd-reviewer`(대상: `04_DESIGN.md`) → 블로커면 재작성 (최대 2회)
+1. `page-mapper` → `PRD/03_PAGE.md` → `prd-reviewer`(대상: `03_PAGE.md`) → 블로커면 재작성 1회 (재검토 없음)
+2. `design-writer` → `PRD/04_DESIGN.md` → `prd-reviewer`(대상: `04_DESIGN.md`) → 블로커면 재작성 1회 (재검토 없음)
 
 메인이 직접 센다 (Grep 도구): must F-ID 가 전부 `03_PAGE.md` 1장이나 4장에 있는지.
 
