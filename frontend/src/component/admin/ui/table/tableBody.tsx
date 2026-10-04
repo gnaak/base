@@ -69,7 +69,7 @@ const TableBody = <Row extends TableRow>({
             {columns.map((col) => (
               <td
                 key={col.key}
-                className="px-3 py-2.5 align-middle bg-bg-card border-b border-line"
+                className="px-4 first:pl-6 last:pr-6 py-2.5 align-middle bg-bg-card border-b border-line"
               >
                 <Skeleton className="h-3 w-full" />
               </td>
@@ -128,7 +128,7 @@ const TableBody = <Row extends TableRow>({
                 <td
                   key={col.key}
                   className={[
-                    "px-3 py-2.5 align-middle text-text-main",
+                    "px-4 first:pl-6 last:pr-6 py-2.5 align-middle text-text-main",
                     alignClass,
                     index < data.length - 1 ? "border-b border-line" : "",
                   ].join(" ")}
@@ -147,7 +147,7 @@ const TableBody = <Row extends TableRow>({
             {columns.map((col) => (
               <td
                 key={col.key}
-                className="px-3 py-2.5 bg-bg-card border-b border-line"
+                className="px-4 first:pl-6 last:pr-6 py-2.5 bg-bg-card border-b border-line"
               >
                 &nbsp;
               </td>

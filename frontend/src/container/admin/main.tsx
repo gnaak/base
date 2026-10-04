@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { ArrowUpRight, Clock, TrendingUp, Users } from "lucide-react";
 
+import Pagination from "@/component/admin/ui/pagination";
 import Table, { type Column } from "@/component/admin/ui/table/table";
 import StatCard from "@/component/admin/ui/statCard";
 
@@ -50,20 +52,23 @@ const planBadge = (plan: RecentUser["plan"]) => (
   </span>
 );
 
+// 정렬은 기본(가운데)에 맡긴다 — 헤더 · 본문 · 날짜 열까지 전부. 맨 앞은 ID (DESIGN.md 0장)
 const columns: Column<RecentUser>[] = [
-  { key: "name", header: "이름", width: "20%" },
+  { key: "id", header: "ID", width: "72px", render: (row) => <span className="tabular-nums text-text-sub">{row.id}</span> },
+  { key: "name", header: "이름", width: "18%" },
   { key: "email", header: "이메일" },
-  { key: "plan", header: "플랜", width: "12%", align: "center", render: (row) => planBadge(row.plan) },
+  { key: "plan", header: "플랜", width: "12%", render: (row) => planBadge(row.plan) },
   {
     key: "joinedAt",
     header: "가입일",
-    width: "18%",
-    align: "right",
+    width: "16%",
     render: (row) => <span className="tabular-nums text-text-sub">{row.joinedAt}</span>,
   },
 ];
 
 const AdminMain = () => {
+  const [page, setPage] = useState(1);
+
   return (
     <div className="mx-auto w-full max-w-6xl px-6 py-8 flex flex-col gap-8">
       {/* 페이지 헤더 */}
@@ -116,6 +121,9 @@ const AdminMain = () => {
         </div>
         <Table columns={columns} data={SAMPLE_USERS} size="md" />
       </section>
+
+      {/* 표가 있으면 한 페이지여도 둔다 — 페이지 맨 바깥에 (기준 상자는 레이아웃) */}
+      <Pagination page={page} total={SAMPLE_USERS.length} onChange={setPage} />
     </div>
   );
 };

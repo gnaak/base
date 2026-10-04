@@ -185,7 +185,7 @@ export default {
         // 브랜드가 정한 고정색 — 토큰이 아니라서 다크모드·테마에서도 바뀌지 않는다.
         // 각 사 로그인 버튼 가이드가 색을 정해 두었기 때문이다. 이 두 묶음 말고는 고정색을 쓰지 않는다.
         kakao: { DEFAULT: "#FEE500", hover: "#FDD835", text: "#191919" },
-        google: { DEFAULT: "#FFFFFF", hover: "#F8F9FA", border: "#747775", text: "#1F1F1F" },
+        google: { DEFAULT: "#FFFFFF", hover: "#F8F9FA", border: "#DADCE0", text: "#1F1F1F" },
       },
     },
   },

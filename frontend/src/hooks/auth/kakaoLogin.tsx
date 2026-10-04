@@ -1,5 +1,6 @@
 import React from "react";
 import kakao from "@/assets/client/login/kakao.svg";
+import { useDevLogin } from "./devLogin";
 import { beginOAuth } from "./oauthState";
 
 interface KakaoLoginBtnProps {
@@ -40,7 +41,10 @@ const KakaoLoginBtn = ({
   redirect_uri = redirect_uri_env,
   scopeParam,
 }: KakaoLoginBtnProps) => {
+  // 개발 서버에서 키가 비어 있으면 로컬 테스트 고객으로 (devLogin.ts)
+  const devLogin = useDevLogin(client_id);
   const kakaoAuth = () => {
+    if (devLogin) return void devLogin();
     // 로그인 뒤 돌아갈 곳. state 에 싣지 않고 sessionStorage 에 둔다 (oauthState.ts)
     const next = new URLSearchParams(window.location.search).get("next");
     const params = new URLSearchParams({

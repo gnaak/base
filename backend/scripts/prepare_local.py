@@ -16,7 +16,7 @@
     set local_redis_host memory   Redis 설치 없이 — 로컬 전용 메모리 Redis
     unset vendor_client_id   그 키의 줄을 지운다 (값은 보지 않는다 — 모듈을 뺀 뒤 남은 키는 기동 거부)
     line · unset 에 --file frontend/.env 를 주면 그 파일 (기본 backend/.env)
-    admin                    로컬 관리자 admin / 1234 (운영이면 거부)
+    admin                    로컬 관리자 admin / 1234 + 테스트 고객 test / 1234 (운영이면 거부)
     line local_mysql_password  그 키의 줄 번호
     check                    MySQL · Redis 에 붙는지
     databases db_x db_x_test db_x_e2e
@@ -38,6 +38,7 @@ ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 # 로컬 전용 고정 관리자 — 비밀값이 아니라 약속이다 (운영에서는 make_admin 이 거부한다)
 LOCAL_ADMIN_ID = "admin"
 LOCAL_ADMIN_PASSWORD = "1234"
+LOCAL_USER_ID = "test"  # 고객 — 비밀번호는 같은 1234. 프론트 hooks/auth/devLogin.ts 와 맞춘다
 SECRET_KEYS = ("jwt_secret", "hash_key")
 SECRET_HINT = re.compile(r"password|secret|token|api_key|hash_key|client_secret", re.I)
 REDIS_MEMORY = "memory"  # settings.REDIS_MEMORY — 여기서 settings 를 불러오면 막 받은 .env 에서 검증에 걸린다
@@ -142,9 +143,32 @@ def make_admin() -> int:
     result = asyncio.run(create_admin(LOCAL_ADMIN_ID, LOCAL_ADMIN_PASSWORD, reset=False))
     if result == "exists":
         print(f"이미 있는 관리자: {LOCAL_ADMIN_ID} — 비밀번호는 그대로 (바꾸려면 create_admin --reset)")
-        return 0
-    print(f"로컬 관리자: {LOCAL_ADMIN_ID} / {LOCAL_ADMIN_PASSWORD}")
+    else:
+        print(f"로컬 관리자: {LOCAL_ADMIN_ID} / {LOCAL_ADMIN_PASSWORD}")
+    made = asyncio.run(create_local_user())
+    note = " (이미 있음)" if made == "exists" else ""
+    print(f"로컬 테스트 고객: {LOCAL_USER_ID} / {LOCAL_ADMIN_PASSWORD}{note}")
     return 0
+
+
+async def create_local_user() -> str:
+    """OAuth 키가 없어도 고객 화면을 볼 수 있게 — 개발 서버의 소셜 로그인 버튼이
+    이 계정으로 들어간다 (`hooks/auth/devLogin.ts`)."""
+    from sqlalchemy import select
+
+    from app.core.database.base import SessionLocal, engine
+    from app.module.auth.auth_service import hash_password
+    from app.module.user.user import User
+
+    async with SessionLocal() as db:
+        if (await db.execute(select(User).where(User.email == LOCAL_USER_ID))).scalar_one_or_none():
+            result = "exists"
+        else:
+            db.add(User(email=LOCAL_USER_ID, password=hash_password(LOCAL_ADMIN_PASSWORD), name="테스트"))
+            await db.commit()
+            result = "created"
+    await engine.dispose()
+    return result
 
 
 def env_line(key: str, env_file: Path = ENV_FILE) -> int:

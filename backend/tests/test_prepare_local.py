@@ -185,10 +185,17 @@ def test_로컬_관리자는_admin_1234_고정이다(monkeypatch):
         made.update(email=email, password=password)
         return "created"
 
+    async def fake_create_local_user():
+        made["user"] = True
+        return "created"
+
     monkeypatch.setattr(create_admin_module, "create_admin", fake_create_admin)
+    monkeypatch.setattr(prepare_local, "create_local_user", fake_create_local_user)
 
     assert prepare_local.make_admin() == 0
-    assert made == {"email": "admin", "password": "1234"}
+    assert made == {"email": "admin", "password": "1234", "user": True}
+    # 프론트 hooks/auth/devLogin.ts 의 DEV_USER 와 같은 값이어야 키 없이 소셜 버튼으로 들어간다
+    assert (prepare_local.LOCAL_USER_ID, prepare_local.LOCAL_ADMIN_PASSWORD) == ("test", "1234")
 
 
 def test_운영에서는_고정_관리자를_만들지_않는다(monkeypatch):

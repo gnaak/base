@@ -44,7 +44,7 @@ const TableHeader = ({ columns, rowSizeClass }: TableHeaderProps) => {
           return (
             <th
               key={col.key}
-              className="px-3 py-2 text-[12px] font-semibold uppercase tracking-tight text-text-sub"
+              className="px-4 first:pl-6 last:pr-6 py-2 text-[12px] font-semibold uppercase tracking-tight text-text-sub"
               style={col.width ? { width: col.width } : undefined}
             >
               <div className={`flex items-center gap-1 ${alignClass}`}>
