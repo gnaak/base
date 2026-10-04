@@ -581,8 +581,16 @@ export const autoContinueOn = (file = join(process.env.CLAUDE_CONFIG_DIR || join
   return `켰다 — ${file} 의 autoContinueAtUsageLimit · ${CHAIN_SKILLS.join(" ")}`;
 };
 
-/** /start → /plan → /autopilot 이 서로를 부르는 커맨드 — 무인으로 넘어가다 확인 창에서 멈추지 않게 */
-export const CHAIN_SKILLS = ["Skill(start)", "Skill(plan)", "Skill(autopilot)", "Skill(verify)", "Skill(test)"];
+/** 무인으로 넘어가다 확인 창에서 멈추지 않게 — /start → /plan → /autopilot 이 서로를 부르는 커맨드 + 마무리의 휴대폰 페이지(비공개 Artifact) */
+export const CHAIN_SKILLS = [
+  "Skill(start)",
+  "Skill(plan)",
+  "Skill(autopilot)",
+  "Skill(verify)",
+  "Skill(test)",
+  "Skill(artifact-design)",
+  "Artifact",
+];
 
 // ── StopFailure 훅 — 사용 한도 · API 오류로 턴이 끝났을 때 ─────
 // 막을 수는 없다(이미 실패했다). 언제 무엇으로 멈췄는지 상태에 남겨 status · 아침 요약에 보이게 한다.

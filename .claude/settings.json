@@ -11,7 +11,9 @@
       "Skill(plan)",
       "Skill(autopilot)",
       "Skill(verify)",
-      "Skill(test)"
+      "Skill(test)",
+      "Skill(artifact-design)",
+      "Artifact"
     ],
     "deny": [
       "Bash(rm -rf *)",
