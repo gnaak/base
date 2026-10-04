@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "검증을 한 번에 — 기계 검사(린트·타입·테스트·빌드·디자인 린트) + 보안 검토(sec-reviewer) + 의존성 취약점 + 완료 기준 대조(spec-checker). phase 를 끝낼 때, 푸시 전에, 무인 개발의 각 phase 끝에 사용. 인자: 없음(main 대비 변경분) · full(전체) · phase N · phase N quick(보안 · 의존성 빼고 — 무인 실행의 phase 끝)."
+description: "검증을 한 번에 — 기계 검사(린트·타입·테스트·빌드·디자인 린트) + 보안 검토(sec-reviewer) + 의존성 취약점 + 완료 기준 대조(spec-checker). phase 를 끝낼 때, 푸시 전에, 무인 개발의 각 phase 끝에 사용. 인자: 없음(main 대비 변경분) · full(전체) · phase N · phase N quick(무인 실행의 phase 끝 — 린트 · 타입 · 단위 테스트 · 그 phase E2E · 완료 기준만)."
 allowed-tools: Bash PowerShell Skill WebSearch WebFetch Read Write Edit Glob Grep
 ---
 
@@ -15,7 +15,7 @@ $ARGUMENTS
 | (없음) | `git diff --name-only main...HEAD` + 아직 커밋 안 된 변경 (`git status --short`) |
 | `full` | 저장소 전체 |
 | `phase N` | 변경분 + PROJECT.md 의 phase N 완료 기준 대조 |
-| `phase N quick` | `phase N` 에서 **보안 검토(2) · 의존성(3)을 뺀다** — 기계 검사 + 완료 기준만. 무인 실행이 phase 마다 쓰고, 보안은 마무리의 `full` 에서 전체 코드로 한 번 본다 |
+| `phase N quick` | 무인 실행의 phase 끝. 가벼운 기계 검사(아래) + 완료 기준만 — **보안 검토(2) · 의존성(3) · 빌드 · E2E 전체는 마무리의 `full` 에서 한 번** |
 
 변경분이 비어 있으면 그렇게 보고하고 끝낸다 (`full` 을 권한다).
 
@@ -29,6 +29,9 @@ cd frontend && npm run check:types && npm run lint && npm test && npm run build
 cd frontend && npm run e2e                             # 화면·인증·세션 흐름이 바뀌었거나 full 이면 (브라우저 E2E)
 ./infra/.bin/<버전>/terraform -chdir=infra test        # infra/ 가 바뀌었으면
 ```
+
+**`quick` 이면** — 빌드는 빼고, E2E 는 그 phase 파일만 (`npm run e2e -- e2e/phase-N.spec.ts`, 없으면 건너뜀).
+phase 가 쌓일수록 E2E 전체가 길어지는데 앞 phase 를 매번 다시 돌릴 이유는 적다 — 앞을 깬 건 마무리의 `full` 이 잡는다.
 
 `npm run e2e` 는 E2E 전용 DB(`db_base_e2e`)가 있어야 돈다 — 없으면 `frontend/CLAUDE.md` "E2E" 의 처음 한 번을 안내하고 이 줄만 건너뛴다.
 
