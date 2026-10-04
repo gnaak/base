@@ -19,6 +19,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * ghost 는 고객 화면에만 있다 ("다음에 할게요" 같은 글자 버튼 — 날 `<button>` 을 쓰지 않게)
    */
   variant?: ButtonVariant;
+  /** 안 주면 sm, `full` 이면 md — 꽉 찬 버튼은 한 단계 두툼하게 (DESIGN.md 0장) */
   size?: ButtonSize;
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
@@ -59,7 +60,7 @@ const iconSizes: Record<ButtonSize, string> = {
 const Button = ({
   children,
   variant = "main",
-  size = "sm",
+  size: sizeProp,
   leftIcon = null,
   rightIcon = null,
   full = false,
@@ -69,6 +70,7 @@ const Button = ({
   type = "button",
   ...props
 }: ButtonProps) => {
+  const size: ButtonSize = sizeProp ?? (full ? "md" : "sm");
   const renderIcon = (icon: ReactNode) => {
     if (!icon || !isValidElement(icon)) return null;
     const element = icon as ReactElement<{ className?: string }>;

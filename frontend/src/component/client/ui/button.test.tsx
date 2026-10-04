@@ -41,4 +41,17 @@ describe("Button (고객)", () => {
     fireEvent.click(button);
     expect(handleClick).not.toHaveBeenCalled();
   });
+
+  it("크기를 안 주면 sm, full 이면 md — 적어 준 크기가 이긴다", () => {
+    render(
+      <>
+        <Button>작게</Button>
+        <Button full>꽉 차게</Button>
+        <Button full size="sm">꽉 차도 작게</Button>
+      </>,
+    );
+    expect(screen.getByRole("button", { name: "작게" }).className).toContain("min-h-control-sm");
+    expect(screen.getByRole("button", { name: "꽉 차게" }).className).toContain("min-h-control-md");
+    expect(screen.getByRole("button", { name: "꽉 차도 작게" }).className).toContain("min-h-control-sm");
+  });
 });
