@@ -565,11 +565,25 @@ export const autoContinueOn = (file = join(process.env.CLAUDE_CONFIG_DIR || join
   } catch (err) {
     if (err?.code !== "ENOENT") return `${file} 를 읽지 못해 그대로 둔다 — /config 에서 "Continue automatically at usage limit" 를 켠다`;
   }
-  if (settings.autoContinueAtUsageLimit === true) return "이미 켜져 있다 (autoContinueAtUsageLimit)";
+  // 커맨드 사이를 잇는 Skill 호출(/plan → /autopilot)은 프로젝트 허용("Skill")이 있어도 "Use skill /autopilot?" 를 물었다
+  // (test3 · habitat) — 새 폴더는 프로젝트 설정을 아직 안 믿고, 커맨드의 allowed-tools 는 그 턴에서 끝난다. 사용자 설정에 이름째 허용한다
+  const allow = settings.permissions?.allow ?? [];
+  const missing = CHAIN_SKILLS.filter((rule) => !allow.includes(rule));
+  if (settings.autoContinueAtUsageLimit === true && !missing.length) {
+    return "이미 켜져 있다 (autoContinueAtUsageLimit · 커맨드 잇기 허용)";
+  }
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify({ ...settings, autoContinueAtUsageLimit: true }, null, 2) + "\n", "utf8");
-  return `켰다 — ${file} 의 autoContinueAtUsageLimit`;
+  const next = {
+    ...settings,
+    autoContinueAtUsageLimit: true,
+    permissions: { ...settings.permissions, allow: [...allow, ...missing] },
+  };
+  writeFileSync(file, JSON.stringify(next, null, 2) + "\n", "utf8");
+  return `켰다 — ${file} 의 autoContinueAtUsageLimit · ${CHAIN_SKILLS.join(" ")}`;
 };
+
+/** /start → /plan → /autopilot 이 서로를 부르는 커맨드 — 무인으로 넘어가다 확인 창에서 멈추지 않게 */
+export const CHAIN_SKILLS = ["Skill(start)", "Skill(plan)", "Skill(autopilot)", "Skill(verify)", "Skill(test)"];
 
 // ── StopFailure 훅 — 사용 한도 · API 오류로 턴이 끝났을 때 ─────
 // 막을 수는 없다(이미 실패했다). 언제 무엇으로 멈췄는지 상태에 남겨 status · 아침 요약에 보이게 한다.

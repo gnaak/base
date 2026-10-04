@@ -6,7 +6,12 @@
       "PowerShell",
       "WebSearch",
       "WebFetch",
-      "Skill"
+      "Skill",
+      "Skill(start)",
+      "Skill(plan)",
+      "Skill(autopilot)",
+      "Skill(verify)",
+      "Skill(test)"
     ],
     "deny": [
       "Bash(rm -rf *)",

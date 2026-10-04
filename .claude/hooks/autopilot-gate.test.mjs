@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { autoContinueOn, forbiddenReason, keepAwakeCommand, parsePhases, parseProgress, unattendedStopReason } from "./autopilot-gate.mjs";
+import { CHAIN_SKILLS, autoContinueOn, forbiddenReason, keepAwakeCommand, parsePhases, parseProgress, unattendedStopReason } from "./autopilot-gate.mjs";
 
 const GATE = join(dirname(fileURLToPath(import.meta.url)), "autopilot-gate.mjs");
 
@@ -494,13 +494,23 @@ test("auto-continue — 사용자 설정에 한 줄만 더하고, 깨진 파일�
   const file = join(dir, "settings.json");
 
   assert.match(autoContinueOn(file), /켰다/); // 없으면 만든다
-  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { autoContinueAtUsageLimit: true });
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {
+    autoContinueAtUsageLimit: true,
+    permissions: { allow: CHAIN_SKILLS },
+  });
 
-  writeFileSync(file, JSON.stringify({ model: "opus", permissions: { allow: ["Bash"] } }));
+  // 커맨드 잇기 허용 — "Use skill /autopilot?" 에서 밤새 멈추지 않게. 남의 규칙은 그대로 두고 빠진 것만 더한다
+  writeFileSync(
+    file,
+    JSON.stringify({ model: "opus", permissions: { allow: ["Bash", "Skill(plan)"], deny: ["Bash(rm -rf *)"] } }),
+  );
   autoContinueOn(file);
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {
     model: "opus",
-    permissions: { allow: ["Bash"] },
+    permissions: {
+      allow: ["Bash", "Skill(plan)", ...CHAIN_SKILLS.filter((r) => r !== "Skill(plan)")],
+      deny: ["Bash(rm -rf *)"],
+    },
     autoContinueAtUsageLimit: true,
   });
   assert.match(autoContinueOn(file), /이미 켜져/);
