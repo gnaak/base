@@ -38,7 +38,7 @@ $ARGUMENTS
 ## 2. 시작
 
 1. `PROJECT.md` 가 없으면 멈추고 `/plan` 을 먼저 하라고 보고한다
-2. **브랜치** — `main`·`master` 면 `git switch -c auto/{YYYYMMDD-HHMM}`. 무인 실행은 브랜치에서만 한다
+2. **브랜치** — 지금 브랜치(보통 `main`) 그대로. 새 브랜치를 만들지 않는다 — 게이트가 시작 지점에 태그 `before-autopilot-{run id}` 를 남긴다
 3. **작업 트리를 깨끗하게** — `/plan` 산출물(`PRD/` · `PROJECT.md` · `PROGRESS.md` · `DECISIONS.md`)이 커밋 안 됐으면
    `docs: 기획 - /plan 산출물` 로 커밋한다. 그 밖의 변경이 있으면 멈추고 보고한다 (남의 작업일 수 있다)
 4. **기준선** — 루트 `CLAUDE.md` 의 검증 명령을 한 번 돌린다 (`/start` 는 테스트를 돌리지 않고 여기에 맡긴다).
@@ -95,7 +95,7 @@ $ARGUMENTS
 8. **✅ 기록** — `PROGRESS.md` 의 그 phase:
    ```
    - 상태: ✅ 완료
-   - 완료 시각: YYYY-MM-DD HH:MM   ← `date '+%Y-%m-%d %H:%M'` 의 출력 그대로 (짐작해 적지 않는다 — habitat 에서 미래 시각이 적혔다)
+   - 완료 시각: YYYY-MM-DD HH:MM   ← `date '+%Y-%m-%d %H:%M'` 의 출력 그대로 (짐작해 적지 않는다)
    - 수행 내용: (한두 줄)
    - 검증: /verify phase N quick — 기계 ✅ · 완료 기준 충족 5 / 테스트 없음 1 · E2E 3
    ```
@@ -128,7 +128,7 @@ $ARGUMENTS
 3. `DECISIONS.md` 맨 위(제목 바로 아래)에 이번 run 의 절을 넣고 "마지막 갱신" 줄을 고친다:
    ```markdown
    ## 🌙 무인 실행 결과 — run {run id}
-   - 브랜치: auto/… · {시작} → {끝}
+   - 되돌릴 자리: before-autopilot-{run id} · {시작} → {끝}
    - phase: ✅ 1, 2, 4 · ❌ 3 (이유는 ⛔)
    - 최종 검증: /verify full — 기계 ✅ · 보안 ❌0 ⚠️2 · 완료 기준 충족 18 / 테스트 없음 2 / 미충족 1 · E2E 14
    - 페이지: https://claude.ai/…  (휴대폰)

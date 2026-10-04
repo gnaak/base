@@ -70,7 +70,7 @@ const alive = (pid) => {
 };
 
 // Windows 는 PowerShell 의 Start-Process -WindowStyle Hidden 으로 cmd 를 띄우고 PowerShell 은 바로 끝난다.
-// node 의 detached 는 콘솔 없는 cmd 를 만들어서, 그 아래 uv · npm 이 저마다 **보이는 콘솔 창**을 새로 연다 (test3 에서 확인).
+// node 의 detached 는 콘솔 없는 cmd 를 만들어서, 그 아래 uv · npm 이 저마다 보이는 콘솔 창을 새로 연다.
 // 숨긴 창의 콘솔을 자식들이 물려받으니 창이 하나도 안 뜨고, 이 스크립트(와 Claude Code 의 셸 명령)가 끝난 뒤에도 산다
 const launch = (command, env, logFile) => {
   if (WIN) {

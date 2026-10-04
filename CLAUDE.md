@@ -132,7 +132,8 @@ CI(`.github/workflows/ci.yml`)가 돌리는 것과 같다. terraform 은 `./infr
 - **그래서 결정 지점은 설정값으로 구현한다.** 수수료율·마감 시각·실패 허용 횟수처럼 PRD 의 U\* 에 걸린 값은
   하드코딩하지 말고 기본값을 가진 설정(`RawEnv` 필드 → 운영은 SSM `/<project>/backend/*`)으로 둔다 —
   아침의 결정이 코드 수정이 아니라 값 하나가 되게. 데이터 구조가 갈리는 "구조" U 만 다시 개발이 필요하다
-- **무인으로 넘지 않는 선**: 실제 결제 키, 운영 배포, main merge. 무인 개발은 브랜치·테스트 키·로컬 DB 까지만 간다
+- **무인으로 넘지 않는 선**: 실제 결제 키, push, 운영 배포. 무인 개발은 로컬 `main` 커밋 · 테스트 키 · 로컬 DB 까지만 간다
+  (시작 지점에 태그 `before-autopilot-{run id}` — 통째로 버릴 때 `git reset --hard` 그 태그)
 - **`/autopilot` 이 phase 를 돈다** — phase 마다 구현 → E2E(`frontend/e2e/phase-N.spec.ts`, 테스트 이름이 완료 기준 ID) →
   `/test` → `/verify` → 커밋(제목에 `phase N`). 턴을 끝내려 하면 Stop 훅이 `PROGRESS.md` · git 을 **근거로** 보고 다음 지시를 준다 —
   ✅ 라고 적어도 커밋과 `- 검증:` 줄이 없으면 안 넘어가고, 진전 없이 3번 멈추면 그 phase 를 ❌ 로 넘긴다.

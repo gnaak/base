@@ -371,7 +371,7 @@ const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 export const unattendedStopReason = (input, root = ROOT) => {
   const tool = input?.tool_name;
   const args = input?.tool_input ?? {};
-  // .claude/ 아래 편집은 편집 자동 승인에서도 파일마다 묻는다 (test2 에서 확인) — 밤새 거기서 멈춘다
+  // .claude/ 아래 편집은 편집 자동 승인에서도 파일마다 묻는다 — 밤새 거기서 멈춘다
   if (EDIT_TOOLS.has(tool) && args.file_path) {
     const rel = relative(resolve(root), resolve(root, args.file_path)).replace(/\\/g, "/");
     if (rel === ".claude" || rel.startsWith(".claude/")) {
@@ -388,7 +388,7 @@ export const unattendedStopReason = (input, root = ROOT) => {
       "같은 호출을 run_in_background: false 로 다시 하라."
     );
   }
-  // 백그라운드 셸도 같다 — 게다가 test3 에서 `node scripts/dev.mjs --open` 을 백그라운드로 부르자 확인 창이 떠서 멈췄다
+  // 백그라운드 셸도 같다 — 확인 창이 떠서 멈춘다
   if ((tool === "Bash" || tool === "PowerShell") && args.run_in_background === true) {
     return (
       "[autopilot] 무인 실행 중에는 셸 명령을 run_in_background 없이 부른다 — 확인 창이 떠서 멈춘다. " +
@@ -480,8 +480,7 @@ export const keepAwakeCommand = (platform = process.platform, file = AWAKE_FILE)
   if (platform === "win32") {
     const encoded = Buffer.from(windowsScript(file), "utf16le").toString("base64");
     // 바깥 PowerShell 이 Start-Process -WindowStyle Hidden 으로 안쪽을 띄우고 pid 만 찍고 끝난다 (scripts/dev.mjs 와 같은 방식).
-    // 예전엔 cmd 를 떼어(detached) 띄웠는데, 콘솔 없는 cmd 아래 powershell 이 "powershell.exe -NoProfile …" 창을 새로 띄웠고
-    // 현재 폴더로 프로젝트를 물어 폴더를 지울 수 없었다 (habitat · eojeboda 에서 확인) — 그래서 창은 숨기고 현재 폴더는 홈으로
+    // 창은 숨기고, 현재 폴더는 홈으로 (프로젝트 폴더를 물면 그 폴더를 지울 수 없다)
     const launcher =
       "$p = Start-Process powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand'," +
       `'${encoded}' -WindowStyle Hidden -WorkingDirectory $env:USERPROFILE -PassThru; $p.Id`;
@@ -565,8 +564,8 @@ export const autoContinueOn = (file = join(process.env.CLAUDE_CONFIG_DIR || join
   } catch (err) {
     if (err?.code !== "ENOENT") return `${file} 를 읽지 못해 그대로 둔다 — /config 에서 "Continue automatically at usage limit" 를 켠다`;
   }
-  // 커맨드 사이를 잇는 Skill 호출(/plan → /autopilot)은 프로젝트 허용("Skill")이 있어도 "Use skill /autopilot?" 를 물었다
-  // (test3 · habitat) — 새 폴더는 프로젝트 설정을 아직 안 믿고, 커맨드의 allowed-tools 는 그 턴에서 끝난다. 사용자 설정에 이름째 허용한다
+  // 커맨드 사이를 잇는 Skill 호출(/plan → /autopilot)은 프로젝트 허용("Skill")으로는 확인 창이 뜬다 — 새 폴더는 프로젝트 설정을
+  // 아직 안 믿고, 커맨드의 allowed-tools 는 그 턴에서 끝난다. 그래서 사용자 설정에 이름째 허용한다
   const allow = settings.permissions?.allow ?? [];
   const missing = CHAIN_SKILLS.filter((rule) => !allow.includes(rule));
   if (settings.autoContinueAtUsageLimit === true && !missing.length) {
@@ -612,11 +611,9 @@ export const start = () => {
     console.log("PROJECT.md 가 없거나 phase(## phase N: 이름)가 없다 — /plan 을 먼저 돌린다.");
     return 1;
   }
+  // main 에서 바로 한다 — 로컬 커밋은 배포가 아니다 (넘지 않는 선은 push · 배포, PreToolUse 가 막는다).
+  // 통째로 버릴 때를 위해 시작 지점에 태그를 남긴다: git reset --hard before-autopilot-{run id}
   const branch = git("rev-parse", "--abbrev-ref", "HEAD");
-  if (["main", "master"].includes(branch)) {
-    console.log(`지금 브랜치가 ${branch} 다. 무인 실행은 브랜치에서만 — \`git switch -c auto/${runId()}\` 하고 다시 시작한다.`);
-    return 1;
-  }
   const dirty = porcelain();
   if (dirty.length) {
     console.log(
@@ -647,9 +644,11 @@ export const start = () => {
     totalTurns: 0,
     fp: null,
   };
+  state.startTag = `before-autopilot-${state.runId}`;
+  git("tag", "-f", state.startTag);
   saveState(state);
   console.log(
-    `autopilot 켬 — run ${state.runId} · 브랜치 ${branch}\n${phaseTable()}\n` +
+    `autopilot 켬 — run ${state.runId} · 브랜치 ${branch} · 되돌릴 자리 ${state.startTag}\n${phaseTable()}\n` +
       `상한: 진전 없이 ${CAPS.stall}번 · phase 당 ${CAPS.phaseTurns}턴 · 마무리 ${CAPS.finishTurns}턴 · 전체 ${CAPS.totalTurns}턴`,
   );
   return 0;

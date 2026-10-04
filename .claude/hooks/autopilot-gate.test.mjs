@@ -147,12 +147,16 @@ test("꺼져 있으면 Stop 도 도구도 건드리지 않는다", (t) => {
 
 // ── start ──────────────────────────────────────────────────
 
-test("start: main 에서는 시작하지 않는다", (t) => {
+test("start: main 에서 바로 하고, 되돌릴 자리를 태그로 남긴다", (t) => {
   const repo = makeRepo(t, { branch: "main" });
+  repo.write("PROJECT.md", "## phase 1: 회원\n");
+  repo.commit("docs: 기획");
   const r = repo.run("start");
-  assert.equal(r.code, 1);
-  assert.match(r.stdout, /git switch -c auto\//);
-  assert.equal(repo.state(), null);
+  assert.equal(r.code, 0, r.stdout);
+  const state = repo.state();
+  assert.equal(state.branch, "main");
+  assert.match(state.startTag, /^before-autopilot-/);
+  assert.equal(repo.git("rev-parse", state.startTag).trim(), repo.git("rev-parse", "HEAD").trim());
 });
 
 test("start: 커밋 안 된 변경이 있으면 시작하지 않는다", (t) => {
@@ -473,7 +477,7 @@ test("StopFailure — 켜져 있을 때만 멈춘 시각 · 종류를 남기고 
 test("잠자기 막기 명령 — 플랫폼마다 관리자 권한 없이", () => {
   const [win, winArgs] = keepAwakeCommand("win32", "C:/repo/.claude/autopilot/awake.json");
   assert.equal(win, "powershell.exe");
-  // 창은 숨기고(창이 떠서 거슬렸다) 현재 폴더는 홈으로(프로젝트 폴더를 물면 지울 수 없다)
+  // 창은 숨기고, 현재 폴더는 홈으로 (프로젝트 폴더를 물면 지울 수 없다)
   assert.match(winArgs.at(-1), /-WindowStyle Hidden -WorkingDirectory \$env:USERPROFILE -PassThru/);
   const script = Buffer.from(winArgs.at(-1).match(/'([A-Za-z0-9+/=]{40,})'/)[1], "base64").toString("utf16le");
   assert.match(script, /SetThreadExecutionState\(\[uint32\]2147483649\)/); // ES_CONTINUOUS | ES_SYSTEM_REQUIRED

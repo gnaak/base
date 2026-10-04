@@ -6,8 +6,7 @@ type PaginationSize = "sm" | "md";
  * 페이지 맨 아래 가운데에 붙는다 — **항상** 기준 상자의 bottom 15px (absolute). **표가 있는 화면엔 늘 둔다** — 한 페이지여도, 데이터가 없어도 "1" 로.
  * 기준 상자는 관리자 레이아웃의 본문(`container/admin/layout.tsx` — relative · min-h-full · 아래 여백)이다.
  * 그래서 카드처럼 relative 인 상자 안에 넣지 말고 **페이지의 맨 바깥**에 둔다.
- * 표 길이에 따라 위치가 들썩이지 않게 한 것이다 (사람이 정했다 · DESIGN.md "사람이 정한 취향").
- * 예전의 `variant="flow"`(흐름에 두기)는 없앴다 — 무인 개발이 그걸 골라 페이지마다 위치가 달랐다.
+ * 표 길이에 따라 위치가 들썩이지 않게 — DESIGN.md 0장.
  */
 
 interface Props {
@@ -30,7 +29,7 @@ const Pagination = ({
 
   className = "",
 }: Props) => {
-  // 데이터가 없거나 한 페이지여도 그린다 — 표가 있는 화면은 늘 같은 자리에 "1" 이 보이게 (사람이 정했다)
+  // 데이터가 없거나 한 페이지여도 그린다 — 표가 있는 화면은 늘 같은 자리에 "1" 이 보이게
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   const count = Math.max(1, Math.min(visibleCount, totalPages));

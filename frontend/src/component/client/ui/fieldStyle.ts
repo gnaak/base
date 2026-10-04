@@ -30,7 +30,7 @@ export const controlText = "text-[14px] [@media(pointer:coarse)]:text-[16px]";
 
 /**
  * 누르는 칸 44px — 보이는 크기는 sm(32px) 그대로 두고 투명한 ::after 로 위아래를 넓힌다 (손가락 기준 44px).
- * 사람이 sm 을 골랐고(DESIGN.md 0장) 접근성은 44px 를 요구한다 — 버튼을 키우지 않고 둘 다 지킨다.
+ * 기본 크기는 sm(DESIGN.md 0장), 손가락은 44px — 버튼을 키우지 않고 둘 다 지킨다.
  * `relative` 는 className 에 absolute · fixed · sticky 가 없을 때만 (있으면 그게 이미 기준 상자다).
  * `wide` 면 가로도 44px (아이콘 버튼처럼 폭이 좁을 때).
  */

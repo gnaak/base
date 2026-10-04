@@ -44,7 +44,7 @@ const ClientHeader = ({
   >
     <div className="flex min-w-0 items-center">
       {onBack ? <IconButton icon={<ChevronLeft />} label={backLabel} onClick={onBack} /> : left}
-      {/* 뒤로 가기가 있으면 제목은 그 바로 옆 — "< 개인정보처리방침" (사람이 정했다 · DESIGN.md 0장) */}
+      {/* 뒤로 가기가 있으면 제목은 그 바로 옆 */}
       {onBack && title && (
         <h1 className="min-w-0 truncate text-[15px] font-semibold tracking-tight text-text-main">{title}</h1>
       )}
