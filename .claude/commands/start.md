@@ -247,7 +247,7 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
 ## 6. 셋업 결과 커밋
 
 git 은 0 에서 이미 새 기록으로 시작했다. 여기서는 브리프 · 이름 바꾸기 · 설정 파일 변경을 커밋만 한다 —
-`git status` 로 `.env` · `PRD/sources/` 가 안 들어가는지 보고 `git commit -m "chore: {표시명} — /start 셋업"`.
+`git status` 로 `.env` · `PRD/sources/` 가 안 들어가는지 보고 `git commit -m "chore: {표시명} - /start 셋업"`.
 내 GitHub 에 올리고 싶으면 `docs/guides/05-github.html` (저장소 만들기 → `git remote add origin …` → `git push -u origin main`).
 
 ## 7. 보고 → 기획으로

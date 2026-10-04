@@ -208,7 +208,7 @@ export const decide = (state) => {
         phase,
         text:
           `phase ${phase.n} 「${phase.name}」 이 ✅ 인데 근거가 없다: ${missing.join(", ")}. ` +
-          `/verify phase ${phase.n} quick 결과를 PROGRESS.md 의 \`- 검증:\` 줄에 적고 \`feat: phase ${phase.n} — ${phase.name}\` 으로 커밋하라. ` +
+          `/verify phase ${phase.n} quick 결과를 PROGRESS.md 의 \`- 검증:\` 줄에 적고 \`feat: phase ${phase.n}: ${phase.name}\` 으로 커밋하라. ` +
           `실제로 끝나지 않았으면 🔄 로 되돌리고 이어서 한다. ${RULES}`,
       };
     }
@@ -224,7 +224,7 @@ export const decide = (state) => {
       text:
         `phase ${current.n}/${last} 「${current.name}」 을 ${started ? "이어서 한다" : "시작한다"}. ` +
         "`.claude/commands/autopilot.md` 의 \"phase 하나\" 순서대로: PROGRESS 🔄 → 구현(탐색 없이 · 백엔드 + 화면 병렬 · 테스트) → phase E2E → " +
-        `/verify phase ${current.n} quick → ❌ 고치기 → PROGRESS ✅ + \`- 검증:\` 줄 → 커밋 \`feat: phase ${current.n} — ${current.name}\`. ${RULES}`,
+        `/verify phase ${current.n} quick → ❌ 고치기 → PROGRESS ✅ + \`- 검증:\` 줄 → 커밋 \`feat: phase ${current.n}: ${current.name}\`. ${RULES}`,
     };
   }
 
@@ -335,7 +335,7 @@ export const stopHook = () => {
     return block(
       `[autopilot] phase ${failedPhase.n} 「${failedPhase.name}」 을 ❌ 로 넘겼다 — ${why}. PROGRESS.md 와 DECISIONS.md ⛔ 에 적어 두었다. ` +
         `그 phase 의 변경은 \`git stash push -u -m "autopilot phase ${failedPhase.n}" -- . ":(exclude)PROGRESS.md" ":(exclude)DECISIONS.md"\` 로 치우고 ` +
-        `(지우지 말 것 — 사람이 본다) PROGRESS.md · DECISIONS.md 를 \`docs: phase ${failedPhase.n} ❌ — ${why}\` 로 커밋해서 ` +
+        `(지우지 말 것 — 사람이 본다) PROGRESS.md · DECISIONS.md 를 \`docs: phase ${failedPhase.n} ❌: ${why}\` 로 커밋해서 ` +
         `다음 phase 가 마지막 커밋 위에서 시작하게 하라. 그다음: ${decision.text}`,
     );
   }

@@ -27,16 +27,18 @@ interface RecentUser extends Record<string, unknown> {
   name: string;
   email: string;
   plan: "free" | "pro";
+  active: boolean;
   joinedAt: string;
+  lastLoginAt: string | null;
 }
 
-// 백엔드를 붙이기 전까지 화면을 확인하기 위한 예시 데이터.
+// 백엔드를 붙이기 전까지 화면을 확인하기 위한 예시 데이터. 상태 · 마지막 로그인은 tb_users 의 active · last_login_at
 const SAMPLE_USERS: RecentUser[] = [
-  { id: 1, name: "김하늘", email: "haneul@example.com", plan: "pro", joinedAt: "2026-09-19" },
-  { id: 2, name: "이도윤", email: "doyun@example.com", plan: "free", joinedAt: "2026-09-18" },
-  { id: 3, name: "박서준", email: "seojun@example.com", plan: "pro", joinedAt: "2026-09-18" },
-  { id: 4, name: "최유나", email: "yuna@example.com", plan: "free", joinedAt: "2026-09-17" },
-  { id: 5, name: "정민서", email: "minseo@example.com", plan: "free", joinedAt: "2026-09-16" },
+  { id: 1, name: "김하늘", email: "haneul@example.com", plan: "pro", active: true, joinedAt: "2026-09-19", lastLoginAt: "2026-10-04 09:12" },
+  { id: 2, name: "이도윤", email: "doyun@example.com", plan: "free", active: true, joinedAt: "2026-09-18", lastLoginAt: "2026-10-03 21:40" },
+  { id: 3, name: "박서준", email: "seojun@example.com", plan: "pro", active: false, joinedAt: "2026-09-18", lastLoginAt: "2026-09-25 14:03" },
+  { id: 4, name: "최유나", email: "yuna@example.com", plan: "free", active: true, joinedAt: "2026-09-17", lastLoginAt: null },
+  { id: 5, name: "정민서", email: "minseo@example.com", plan: "free", active: true, joinedAt: "2026-09-16", lastLoginAt: "2026-10-01 08:55" },
 ];
 
 const planBadge = (plan: RecentUser["plan"]) => (
@@ -52,18 +54,30 @@ const planBadge = (plan: RecentUser["plan"]) => (
   </span>
 );
 
-// 정렬은 기본(가운데)에 맡긴다 — 헤더 · 본문 · 날짜 열까지 전부. 맨 앞은 ID (DESIGN.md 0장)
+const statusBadge = (active: boolean) => (
+  <span
+    className={[
+      "inline-flex items-center rounded-subtle px-1.5 py-0.5 text-[11px] font-medium",
+      active ? "bg-success-bg text-point-green" : "bg-error-bg text-point-red",
+    ].join(" ")}
+  >
+    {active ? "활성" : "정지"}
+  </span>
+);
+
+const dim = (value: string | null) => <span className="whitespace-nowrap tabular-nums text-text-sub">{value ?? "-"}</span>;
+
+// 정렬은 기본(가운데)에 맡긴다 — 헤더 · 본문 · 날짜 열까지 전부. 맨 앞은 ID, 순서는 무엇 → 상태 → 날짜 (DESIGN.md 0장)
+// 폭은 모든 열을 px 로 — 합이 본문 폭(약 1100px)에 가깝게. 남는 폭은 열마다 조금씩 나뉜다
+// (% 로 나누면 열 사이가 휑하고, 한 열에 몰아주면 그 열만 길어진다)
 const columns: Column<RecentUser>[] = [
-  { key: "id", header: "ID", width: "72px", render: (row) => <span className="tabular-nums text-text-sub">{row.id}</span> },
-  { key: "name", header: "이름", width: "18%" },
-  { key: "email", header: "이메일" },
-  { key: "plan", header: "플랜", width: "12%", render: (row) => planBadge(row.plan) },
-  {
-    key: "joinedAt",
-    header: "가입일",
-    width: "16%",
-    render: (row) => <span className="tabular-nums text-text-sub">{row.joinedAt}</span>,
-  },
+  { key: "id", header: "ID", width: "72px", render: (row) => dim(String(row.id)) },
+  { key: "name", header: "이름", width: "140px" },
+  { key: "email", header: "이메일", width: "260px" },
+  { key: "plan", header: "플랜", width: "100px", render: (row) => planBadge(row.plan) },
+  { key: "active", header: "상태", width: "100px", render: (row) => statusBadge(row.active) },
+  { key: "joinedAt", header: "가입일", width: "140px", render: (row) => dim(row.joinedAt) },
+  { key: "lastLoginAt", header: "마지막 로그인", width: "200px", render: (row) => dim(row.lastLoginAt) },
 ];
 
 const AdminMain = () => {
@@ -73,7 +87,7 @@ const AdminMain = () => {
     <div className="mx-auto w-full max-w-6xl px-6 py-8 flex flex-col gap-8">
       {/* 페이지 헤더 */}
       <header className="flex flex-col gap-1">
-        <h1 className="text-[22px] font-semibold tracking-title text-text-main">
+        <h1 className="text-[20px] font-semibold tracking-title text-text-main">
           대시보드
         </h1>
         <p className="text-[13px] text-text-sub">

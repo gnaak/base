@@ -27,3 +27,16 @@ export const controlHeight = {
 
 /** 입력 글자 — 14px, 손가락으로 쓰는 기기만 16px. iOS 사파리는 16px 미만 입력칸에 포커스하면 화면을 확대한다 */
 export const controlText = "text-[14px] [@media(pointer:coarse)]:text-[16px]";
+
+/**
+ * 누르는 칸 44px — 보이는 크기는 sm(32px) 그대로 두고 투명한 ::after 로 위아래를 넓힌다 (손가락 기준 44px).
+ * 사람이 sm 을 골랐고(DESIGN.md 0장) 접근성은 44px 를 요구한다 — 버튼을 키우지 않고 둘 다 지킨다.
+ * `relative` 는 className 에 absolute · fixed · sticky 가 없을 때만 (있으면 그게 이미 기준 상자다).
+ * `wide` 면 가로도 44px (아이콘 버튼처럼 폭이 좁을 때).
+ */
+export const hitArea = (className = "", wide = false) =>
+  [
+    /\b(absolute|fixed|sticky)\b/.test(className) ? "" : "relative",
+    "after:absolute after:top-1/2 after:h-11 after:min-h-full after:-translate-y-1/2 after:content-['']",
+    wide ? "after:left-1/2 after:w-11 after:min-w-full after:-translate-x-1/2" : "after:inset-x-0",
+  ].join(" ");

@@ -6,6 +6,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { hitArea } from "./fieldStyle";
 import Spinner from "./spinner";
 
 export type ButtonVariant = "main" | "sub1" | "sub2" | "danger" | "ghost";
@@ -86,6 +87,7 @@ const Button = ({
         "rounded-control font-client font-medium tracking-tight select-none transition-colors",
         "focus-visible:outline-none focus-visible:shadow-focus",
         full ? "w-full" : "w-max min-w-fit",
+        hitArea(className),
         variants[variant],
         sizes[size],
         loading ? "cursor-wait opacity-80" : "disabled:cursor-not-allowed disabled:opacity-50",

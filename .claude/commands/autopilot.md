@@ -40,7 +40,7 @@ $ARGUMENTS
 1. `PROJECT.md` 가 없으면 멈추고 `/plan` 을 먼저 하라고 보고한다
 2. **브랜치** — `main`·`master` 면 `git switch -c auto/{YYYYMMDD-HHMM}`. 무인 실행은 브랜치에서만 한다
 3. **작업 트리를 깨끗하게** — `/plan` 산출물(`PRD/` · `PROJECT.md` · `PROGRESS.md` · `DECISIONS.md`)이 커밋 안 됐으면
-   `docs: 기획 — /plan 산출물` 로 커밋한다. 그 밖의 변경이 있으면 멈추고 보고한다 (남의 작업일 수 있다)
+   `docs: 기획 - /plan 산출물` 로 커밋한다. 그 밖의 변경이 있으면 멈추고 보고한다 (남의 작업일 수 있다)
 4. **기준선** — 루트 `CLAUDE.md` 의 검증 명령을 한 번 돌린다 (`/start` 는 테스트를 돌리지 않고 여기에 맡긴다).
    **설정 문제**(DB 이름 · Redis 번호 · E2E 포트 — 3100 · 8100 이 쓰이고 있으면 `E2E_WEB_PORT=… E2E_API_PORT=…`)면 고치고 다시 (최대 2번).
    코드 문제로 이미 깨진 것은 고치지 말고 `DECISIONS.md` ⛔ 에 "시작 전부터 깨져 있음" 으로 적는다 — 나중에 phase 가 깬 것과 구분하려고
@@ -91,7 +91,7 @@ $ARGUMENTS
      ① `git stash push -u -m "autopilot phase {N}" -- . ":(exclude)PROGRESS.md" ":(exclude)DECISIONS.md"` 로
         이 phase 의 변경을 치운다 (지우지 않는다 — 사람이 본다. 두 파일을 빼는 건 그 기록까지 치워지지 않게)
      ② `PROGRESS.md` 를 `- 상태: ❌ 실패 — {이유 한 줄}` ③ `DECISIONS.md` ⛔ 에 무엇이 막혔고 stash 이름이 무엇인지
-     ④ `docs: phase {N} ❌ — {이유}` 로 커밋. 깨진 코드를 커밋해서 다음 phase 가 그 위에 쌓이게 하지 않는다
+     ④ `docs: phase {N} ❌: {이유}` 로 커밋. 깨진 코드를 커밋해서 다음 phase 가 그 위에 쌓이게 하지 않는다
 8. **✅ 기록** — `PROGRESS.md` 의 그 phase:
    ```
    - 상태: ✅ 완료
@@ -99,7 +99,7 @@ $ARGUMENTS
    - 수행 내용: (한두 줄)
    - 검증: /verify phase N quick — 기계 ✅ · 완료 기준 충족 5 / 테스트 없음 1 · E2E 3
    ```
-9. **커밋** — `feat: phase {N} — {이름}`. **제목에 `phase {N}` 이 있어야 한다** — 게이트가 이걸 근거로 본다
+9. **커밋** — `feat: phase {N}: {이름}`. **제목에 `phase {N}` 이 있어야 한다** — 게이트가 이걸 근거로 본다
 10. 바로 다음 phase 로 간다. 멈출 필요 없다 (멈추면 게이트가 다음 지시를 준다)
 
 ## 4. 결정이 필요할 때 — 묻지 않는다
@@ -124,7 +124,7 @@ $ARGUMENTS
 
 1. 커밋 안 된 변경을 정리한다 (phase 의 것이면 커밋, 아니면 stash)
 2. **`/verify full`** — 빌드 · E2E 전체 · 보안 · 의존성은 여기서 한 번이다. ❌ 는 고치고 다시 (최대 2라운드) —
-   뒤 phase 가 앞 phase 의 E2E 를 깼으면 앱을 고친다 (`fix: phase {N} 회귀 — {요약}`). 보안은 `fix: 보안 — {요약}`. 그래도 남으면 `DECISIONS.md` 🔍 에 파일:줄과 함께
+   뒤 phase 가 앞 phase 의 E2E 를 깼으면 앱을 고친다 (`fix: phase {N} 회귀: {요약}`). 보안은 `fix: 보안: {요약}`. 그래도 남으면 `DECISIONS.md` 🔍 에 파일:줄과 함께
 3. `DECISIONS.md` 맨 위(제목 바로 아래)에 이번 run 의 절을 넣고 "마지막 갱신" 줄을 고친다:
    ```markdown
    ## 🌙 무인 실행 결과 — run {run id}
@@ -137,7 +137,7 @@ $ARGUMENTS
 4. **휴대폰 페이지** — `DECISIONS.md` 를 비공개 Artifact 로 게시한다 (`artifact-design` 스킬). 🔴 · 🧑 · ⛔ · 🔍 를 접어 볼 수 있게,
    휴대폰 폭에서 읽히게. `DECISIONS.md` 에 이전 run 의 페이지 URL 이 있으면 **같은 URL 을 갱신**한다.
    Artifact 도구가 없으면 `- 페이지: 없음 — {이유}` 로 적는다 (빈칸이면 게이트가 끝내지 않는다)
-5. `docs: 무인 실행 결과 — run {run id}` 로 커밋
+5. `docs: 무인 실행 결과 - run {run id}` 로 커밋
 6. 알림 도구(PushNotification)가 있으면 "무인 실행 끝 — ✅ a · ❌ b · 결정 c개" 한 줄
 7. 멈춘다 — 게이트가 요약(이번 run id · 최종 검증 · 페이지 줄)과 깨끗한 작업 트리를 확인하고 autopilot 을 끈다
 

@@ -130,7 +130,7 @@ const started = (t, options) => {
 
 const finishPhases = (repo) => {
   repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "/verify phase 1 — 통과", p2: "✅ 완료", v2: "/verify phase 2 — 통과" }));
-  repo.commit("feat: phase 1 — 회원");
+  repo.commit("feat: phase 1: 회원");
   repo.commit("feat: phase 2 — 주문");
 };
 
@@ -185,7 +185,7 @@ test("phase 0(준비)은 건너뛰고 phase 1 부터 지시한다", (t) => {
   const { json } = repo.run("stop-hook");
   assert.equal(json.decision, "block");
   assert.match(json.reason, /phase 1\/2 「회원」 을 시작한다/);
-  assert.match(json.reason, /feat: phase 1 — 회원/);
+  assert.match(json.reason, /feat: phase 1: 회원/);
 });
 
 test("🔄 이면 이어서 한다고 지시한다", (t) => {
@@ -207,7 +207,7 @@ test("✅ 라고 적었어도 phase 커밋과 검증 줄이 없으면 넘어가�
 test("phase 커밋과 검증 줄이 있으면 다음 phase 로 간다", (t) => {
   const repo = started(t);
   repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "/verify phase 1 — 기계 ✅ · 보안 ❌0 · 완료 기준 3/3" }));
-  repo.commit("feat: phase 1 — 회원");
+  repo.commit("feat: phase 1: 회원");
   assert.match(repo.run("stop-hook").json.reason, /phase 2\/2 「주문」 을 시작한다/);
 });
 
@@ -265,7 +265,7 @@ test("파일이 바뀌고 있으면 진전으로 보지만, phase 턴 상한을 
 test("마지막 phase 까지 ❌ 가 되면 마무리로 넘어간다", (t) => {
   const repo = started(t);
   repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "통과", p2: "🔄 진행중" }));
-  repo.commit("feat: phase 1 — 회원");
+  repo.commit("feat: phase 1: 회원");
   for (let i = 0; i < 3; i += 1) repo.run("stop-hook");
   assert.match(repo.run("stop-hook").json.reason, /❌ 로 넘겼다.*phase 가 전부 끝났다 \(✅ 1 · ❌ 1\)/s);
 });
