@@ -435,6 +435,9 @@ class ExampleRepository:
         return result.scalar_one_or_none()
 ```
 
+**bytes 를 DB 에 넣지 못한다** — aiomysql 0.3 + PyMySQL 1.2 조합은 `bytes` 를 SQL 인자로 바꾸지 못해 `TypeError: 'str' object is not callable` 로 500 이 난다
+(PyMySQL 이 `escape_bytes_prefixed` 를 지웠다). 이미지 같은 작은 이진 값은 base64 문자열(`Text`)로 두고, 큰 파일은 업로드 폴더(`core/utils/upload.py`)로.
+
 ## 테스트 — 라우터 하나 끝나면 바로
 
 의존성·ruff·pytest 설정이 전부 `pyproject.toml` 하나에 있다 ([의존성 관리](#의존성-관리--uv) 참고).
