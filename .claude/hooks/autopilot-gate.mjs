@@ -601,7 +601,9 @@ export const stopFailureHook = (input) => {
   heartbeat();
   const state = loadState();
   if (!state?.active) return;
-  const failures = [...(state.failures ?? []), { at: now(), type: input?.error_type ?? "unknown" }].slice(-20);
+  // 종류를 못 받으면 무엇이 왔는지라도 남긴다 — 사용 한도인지 다른 오류인지 나중에 가려 보게
+  const detail = String(input?.error_message ?? input?.message ?? Object.keys(input ?? {}).join(",")).slice(0, 160);
+  const failures = [...(state.failures ?? []), { at: now(), type: input?.error_type ?? "unknown", detail }].slice(-20);
   saveState({ ...state, failures });
 };
 
