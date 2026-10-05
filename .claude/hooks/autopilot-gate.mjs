@@ -6,7 +6,8 @@
 //   node .claude/hooks/autopilot-gate.mjs off        끄기 (/autopilot stop)
 //   node .claude/hooks/autopilot-gate.mjs stop-hook  Stop 훅 — 남은 phase 가 있으면 멈추지 못하게 하고 다음 지시를 준다
 //   node .claude/hooks/autopilot-gate.mjs pre-tool   PreToolUse 훅 — 무인 중 push · merge · 배포 명령을 막는다
-//   node .claude/hooks/autopilot-gate.mjs stop-failure  StopFailure 훅 — 사용 한도 · API 오류로 멈춘 시각을 남긴다
+//   node .claude/hooks/autopilot-gate.mjs stop-failure  StopFailure 훅 — 사용 한도 · API 오류로 멈춘 시각을 남기고, 풀리는 시각에 다시 이어 가기를 건다
+//   node .claude/hooks/autopilot-gate.mjs resume     그 시각에 작업 스케줄러가 부른다 — 아무도 안 이어 갔으면 Claude 를 보이지 않게 띄워 /autopilot 이어서
 //   node .claude/hooks/autopilot-gate.mjs awake on|off  잠자기 막기 — /start · /plan 이 켜고 autopilot 이 끝나면 꺼진다
 //   node .claude/hooks/autopilot-gate.mjs auto-continue 사용 한도가 풀리면 알아서 이어 가게 (사용자 설정 한 줄)
 //
@@ -18,9 +19,9 @@
 
 import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = process.env.AUTOPILOT_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -595,16 +596,152 @@ export const CHAIN_SKILLS = [
 
 // ── StopFailure 훅 — 사용 한도 · API 오류로 턴이 끝났을 때 ─────
 // 막을 수는 없다(이미 실패했다). 언제 무엇으로 멈췄는지 상태에 남겨 status · 아침 요약에 보이게 한다.
-// 다시 이어 가는 건 Claude Code 의 "Continue automatically at usage limit" 설정이 한다 — 그동안 깨어 있게 heartbeat.
+// 이어 가기는 둘이 맡는다: Claude Code 의 "Continue automatically at usage limit" 설정, 그리고 그게 못 이을 때를 위해
+// (하위 에이전트가 일하던 중에 한도에 걸리면 메인 턴이 오류로 끝나 이어지지 않는다) 풀리는 시각에 `resume` 을 걸어 둔다.
 
-export const stopFailureHook = (input) => {
+// 다시 걸지 않는 오류 — 시간이 지나도 풀리지 않는다
+const NO_RESUME = new Set(["authentication_failed", "billing_error", "account_on_hold", "invalid_request"]);
+const RESUME_MAX_PER_DAY = 10;
+const RESUME_BUFFER_MIN = 3; // 풀리는 시각 바로는 아직 막혀 있을 수 있다
+const RESUME_RETRY_MIN = 60; // 풀리는 시각을 못 읽으면 — 아직이면 다시 실패하고 또 건다
+const RESUME_QUIET_MIN = 10; // 이 안에 훅이 다녀갔으면 누가 이미 이어 가는 중
+
+export const RESUME_PROMPT =
+  "/autopilot 이어서 — 사용 한도로 멈췄던 무인 실행을 다시 잇는다. 게이트는 이미 켜져 있으니 2(시작)를 건너뛰고 3 부터, " +
+  "작업 트리에 남은 커밋 안 된 변경은 멈춘 phase 의 것이니 그대로 이어서 그 phase 를 끝낸다.";
+
+/** "resets 5:50am" · "resets 11pm" → 그다음 그 시각(이 PC 의 시간대). 못 읽으면 null */
+export const parseReset = (text, from = new Date()) => {
+  const m = /resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(text ?? "");
+  if (!m) return null;
+  const at = new Date(from);
+  at.setHours((Number(m[1]) % 12) + (m[3].toLowerCase() === "pm" ? 12 : 0), Number(m[2] ?? 0), 0, 0);
+  if (at <= from) at.setDate(at.getDate() + 1);
+  return at;
+};
+
+/** 언제 다시 이어 갈지 — 풀리는 시각 + 3분, 못 읽으면 1시간 뒤 */
+export const resumeTime = (input, from = new Date()) => {
+  const reset = parseReset(`${input?.error_message ?? ""} ${input?.message ?? ""}`, from);
+  return new Date((reset ?? from).getTime() + (reset ? RESUME_BUFFER_MIN : RESUME_RETRY_MIN) * 60000);
+};
+
+const localStamp = (d) => {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+
+export const resumeTaskName = (root = ROOT) => `claude-autopilot-${basename(root).replace(/[^\w.-]/g, "_")}`;
+
+/** 작업 스케줄러에 한 번 도는 작업을 거는 [명령, 인자] (같은 이름이면 덮어쓴다). Windows 가 아니면 null — 테스트가 모양을 본다 */
+export const scheduleResumeCommand = (at, platform = process.platform, root = ROOT, node = process.execPath) => {
+  if (platform !== "win32") return null;
+  const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
+  // 깨어난 작업은 보이지 않는 PowerShell 로 `node 게이트 resume` 만 부른다 — 따옴표가 겹치지 않게 안쪽은 EncodedCommand
+  const inner = `& ${q(node)} ${q(join(root, ".claude", "hooks", "autopilot-gate.mjs"))} resume`;
+  const encoded = Buffer.from(inner, "utf16le").toString("base64");
+  const script = [
+    `$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ${encoded}' -WorkingDirectory ${q(root)}`,
+    `$t = New-ScheduledTaskTrigger -Once -At ([datetime]::ParseExact(${q(localStamp(at))}, 'yyyy-MM-ddTHH:mm:ss', $null))`,
+    "$s = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries",
+    `Register-ScheduledTask -TaskName ${q(resumeTaskName(root))} -Action $a -Trigger $t -Settings $s -Description 'autopilot - 사용 한도가 풀리면 이어 가기' -Force | Out-Null`,
+  ].join("; ");
+  return ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script]];
+};
+
+const scheduleResume = (at) => {
+  if (process.env.AUTOPILOT_NO_SCHEDULE) return true;
+  const cmd = scheduleResumeCommand(at);
+  if (!cmd) return false;
+  try {
+    execFileSync(cmd[0], cmd[1], { cwd: homedir(), windowsHide: true, stdio: "ignore", timeout: 30000 });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const unscheduleResume = () => {
+  if (process.env.AUTOPILOT_NO_SCHEDULE || process.platform !== "win32") return;
+  try {
+    execFileSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", `Unregister-ScheduledTask -TaskName '${resumeTaskName()}' -Confirm:$false -ErrorAction SilentlyContinue`],
+      { cwd: homedir(), windowsHide: true, stdio: "ignore", timeout: 30000 },
+    );
+  } catch {
+    /* 없으면 그만 */
+  }
+};
+
+export const stopFailureHook = (input, from = new Date()) => {
   heartbeat();
   const state = loadState();
   if (!state?.active) return;
   // 종류를 못 받으면 무엇이 왔는지라도 남긴다 — 사용 한도인지 다른 오류인지 나중에 가려 보게
   const detail = String(input?.error_message ?? input?.message ?? Object.keys(input ?? {}).join(",")).slice(0, 160);
   const failures = [...(state.failures ?? []), { at: now(), type: input?.error_type ?? "unknown", detail }].slice(-20);
-  saveState({ ...state, failures });
+  const next = { ...state, failures };
+  const recent = (state.resumes ?? []).filter((t) => from.getTime() - Date.parse(t) < 24 * 3600 * 1000);
+  if (!NO_RESUME.has(input?.error_type) && recent.length < RESUME_MAX_PER_DAY) {
+    const at = resumeTime(input, from);
+    if (scheduleResume(at)) {
+      Object.assign(next, {
+        resumeAt: localStamp(at).replace("T", " ").slice(0, 16),
+        resumes: [...recent, from.toISOString()],
+        // 깨어난 작업이 띄울 Claude — 훅은 그 실행 파일 경로를 받는다 (VS Code 확장은 PATH 에 claude 가 없다)
+        claudePath: process.env.CLAUDE_CODE_EXECPATH || state.claudePath || null,
+      });
+    }
+  }
+  saveState(next);
+};
+
+/** 띄울 Claude 실행 파일 — 걸어 둘 때 받은 경로 → VS Code 확장 중 가장 새것 → PATH 의 claude */
+const findClaude = (saved) => {
+  if (saved && existsSync(saved)) return saved;
+  const extDir = join(homedir(), ".vscode", "extensions");
+  try {
+    const exe = process.platform === "win32" ? "claude.exe" : "claude";
+    const found = readdirSync(extDir)
+      .filter((d) => d.startsWith("anthropic.claude-code-"))
+      .map((d) => join(extDir, d, "resources", "native-binary", exe))
+      .filter((p) => existsSync(p))
+      .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+    if (found.length) return found[0];
+  } catch {
+    /* 확장이 없다 */
+  }
+  return "claude";
+};
+
+/** 작업 스케줄러가 부른다. 꺼져 있거나 누가 이미 이어 가면 아무것도 안 한다. 무엇을 했는지 resume.log 에 한 줄 */
+export const resume = (from = new Date()) => {
+  const say = (line) => {
+    mkdirSync(STATE_DIR, { recursive: true });
+    writeFileSync(join(STATE_DIR, "resume.log"), `${now()} ${line}\n`, { flag: "a" });
+    return line;
+  };
+  unscheduleResume(); // 한 번 쓰고 버린다 — 다음에 또 멈추면 그때 다시 건다
+  const state = loadState();
+  if (!state?.active) return say("autopilot 이 꺼져 있다 — 이어 갈 것 없음");
+  const seen = loadAwake()?.seen ?? 0;
+  if (Math.floor(from.getTime() / 1000) - seen < RESUME_QUIET_MIN * 60) return say("훅이 방금 다녀갔다 — 누가 이미 이어 가는 중");
+  const log = join(STATE_DIR, `resume-${runId()}.log`);
+  mkdirSync(STATE_DIR, { recursive: true });
+  const out = openSync(log, "a");
+  const args = [
+    "-p", RESUME_PROMPT,
+    "--output-format", "text",
+    "--permission-mode", "acceptEdits",
+    "--allowedTools", "Bash PowerShell Skill Artifact Agent WebSearch WebFetch Read Write Edit Glob Grep",
+  ];
+  const child = spawn(findClaude(state.claudePath), args, { cwd: ROOT, detached: true, stdio: ["ignore", out, out], windowsHide: true });
+  child.on("error", () => {});
+  child.unref();
+  awakeOn("resume"); // 보이지 않는 실행이 도는 동안 잠들지 않게
+  saveState({ ...loadState(), resumedAt: now(), resumePid: child.pid ?? null, resumeLog: relative(ROOT, log).replace(/\\/g, "/"), resumeAt: null });
+  return say(`Claude 를 띄웠다 — pid ${child.pid ?? "-"} · 로그 ${relative(ROOT, log)}`);
 };
 
 // ── start · status · off ───────────────────────────────────
@@ -678,6 +815,11 @@ export const status = () => {
       `\n잠자기 막기: ${loadAwake()?.active ? "켜짐" : "꺼짐"}` +
       (state.failures?.length
         ? `\n멈춘 기록(사용 한도 · API 오류): ${state.failures.map((f) => `${f.at} ${f.type}`).join(" · ")}`
+        : "") +
+      (state.resumeAt ? `\n다시 이어 가기 예약: ${state.resumeAt} (작업 스케줄러 ${resumeTaskName()})` : "") +
+      (state.resumedAt
+        ? `\n보이지 않는 창에서 이어 가는 중일 수 있다: ${state.resumedAt} 에 띄움 · pid ${state.resumePid ?? "-"}` +
+          `${alive(state.resumePid) ? " (살아 있음)" : " (끝남)"} · 로그 ${state.resumeLog ?? "-"}`
         : ""),
   );
   return 0;
@@ -687,6 +829,7 @@ export const off = () => {
   const state = loadState();
   if (state?.active) saveState({ ...state, active: false, finishedAt: now(), stage: "off" });
   awakeOff();
+  unscheduleResume();
   console.log(state?.active ? `autopilot 끔 — run ${state.runId}` : "이미 꺼져 있다.");
   return 0;
 };
@@ -711,6 +854,7 @@ if (isMain) {
       stopHook();
     } else if (command === "pre-tool") preToolHook(readStdin());
     else if (command === "stop-failure") stopFailureHook(readStdin());
+    else if (command === "resume") console.log(resume());
     else if (command === "auto-continue") console.log(autoContinueOn());
     else if (command === "awake") {
       if (process.argv[3] === "off") awakeOff();
@@ -720,7 +864,7 @@ if (isMain) {
     else if (command === "status") code = status();
     else if (command === "off") code = off();
     else {
-      console.log("사용법: autopilot-gate.mjs start | status | off | awake [on|off] | auto-continue | stop-hook | pre-tool | stop-failure");
+      console.log("사용법: autopilot-gate.mjs start | status | off | awake [on|off] | auto-continue | stop-hook | pre-tool | stop-failure | resume");
       code = 1;
     }
   } catch (err) {

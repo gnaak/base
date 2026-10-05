@@ -11,7 +11,18 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CHAIN_SKILLS, autoContinueOn, forbiddenReason, keepAwakeCommand, parsePhases, parseProgress, unattendedStopReason } from "./autopilot-gate.mjs";
+import {
+  CHAIN_SKILLS,
+  autoContinueOn,
+  forbiddenReason,
+  keepAwakeCommand,
+  parsePhases,
+  parseProgress,
+  parseReset,
+  resumeTime,
+  scheduleResumeCommand,
+  unattendedStopReason,
+} from "./autopilot-gate.mjs";
 
 const GATE = join(dirname(fileURLToPath(import.meta.url)), "autopilot-gate.mjs");
 
@@ -97,6 +108,7 @@ const makeRepo = (t, { branch = "auto/test", env = {} } = {}) => {
           ...process.env,
           AUTOPILOT_ROOT: dir,
           AUTOPILOT_NO_KEEP_AWAKE: "1", // 진짜 절전 막기 프로세스를 띄우지 않는다 (임시 폴더를 잡아 지우지 못한다)
+          AUTOPILOT_NO_SCHEDULE: "1", // 작업 스케줄러에 진짜 작업을 걸지 않는다
           AUTOPILOT_STALL_CAP: "3",
           AUTOPILOT_PHASE_TURN_CAP: "6",
           AUTOPILOT_FINISH_TURN_CAP: "4",
@@ -472,6 +484,80 @@ test("StopFailure — 켜져 있을 때만 멈춘 시각 · 종류를 남기고 
   repo.run("off");
   repo.run("stop-failure", { error_type: "overloaded" });
   assert.equal(repo.state().failures.length, 1, "꺼진 뒤에는 남기지 않는다");
+});
+
+test("사용 한도 — 풀리는 시각을 읽어 그 3분 뒤에 다시 이어 가기를 걸고 status 에 보인다", (t) => {
+  const repo = started(t);
+  repo.run("stop-failure", { error_type: "rate_limit", error_message: "You've hit your session limit · resets 5:50am (Asia/Seoul)" });
+
+  const state = repo.state();
+  assert.match(state.resumeAt, / 05:53$/);
+  assert.equal(state.resumes.length, 1);
+  assert.match(repo.run("status").stdout, /다시 이어 가기 예약: .* 05:53/);
+});
+
+test("사용 한도 — 인증 · 결제처럼 시간이 지나도 안 풀리는 오류는 다시 걸지 않고, 하루 10번까지만 건다", (t) => {
+  const repo = started(t);
+  repo.run("stop-failure", { error_type: "billing_error", error_message: "billing" });
+  assert.equal(repo.state().resumeAt, undefined);
+
+  for (let i = 0; i < 11; i++) repo.run("stop-failure", { error_type: "unknown" });
+  assert.equal(repo.state().resumes.length, 10);
+});
+
+test("resume — 꺼져 있거나 훅이 방금 다녀갔으면(누가 이미 이어 감) 아무것도 띄우지 않는다", (t) => {
+  const repo = started(t);
+  repo.write(".claude/autopilot/awake.json", JSON.stringify({ active: true, seen: Math.floor(Date.now() / 1000) }));
+  repo.run("resume");
+  assert.match(repo.read(".claude/autopilot/resume.log"), /누가 이미 이어 가는 중/);
+  assert.equal(repo.state().resumedAt, undefined);
+
+  repo.run("off");
+  repo.run("resume");
+  assert.match(repo.read(".claude/autopilot/resume.log"), /꺼져 있다/);
+});
+
+test("resume — 아무도 안 이어 갔으면 Claude 를 띄우고 pid · 로그를 남긴다", (t) => {
+  const repo = started(t);
+  // 진짜 Claude 대신 node — 모르는 옵션이라 바로 끝난다
+  repo.write(".claude/autopilot/state.json", JSON.stringify({ ...repo.state(), claudePath: process.execPath }));
+  repo.write(".claude/autopilot/awake.json", JSON.stringify({ active: true, seen: 1 }));
+  repo.run("resume");
+
+  const state = repo.state();
+  assert.ok(state.resumedAt);
+  assert.match(state.resumeLog, /^\.claude\/autopilot\/resume-.*\.log$/);
+  assert.match(repo.read(".claude/autopilot/resume.log"), /Claude 를 띄웠다/);
+
+  // 띄운 프로세스가 임시 폴더를 현재 폴더로 물고 있으면 지울 수 없다 — 끝날 때까지 기다린다
+  const end = Date.now() + 5000;
+  while (Date.now() < end) {
+    try {
+      process.kill(state.resumePid, 0);
+    } catch {
+      break;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+  }
+});
+
+test("다시 이어 가기 — 시각 읽기와 작업 스케줄러 명령 모양", () => {
+  const from = new Date(2026, 9, 5, 4, 28);
+  assert.equal(parseReset("resets 5:50am (Asia/Seoul)", from).getHours(), 5);
+  assert.equal(parseReset("resets 3am", from).getDate(), 6, "이미 지난 시각이면 다음 날");
+  assert.equal(parseReset("resets 11pm", from).getHours(), 23);
+  assert.equal(parseReset("no time", from), null);
+  assert.equal(resumeTime({}, from).getTime() - from.getTime(), 60 * 60000, "못 읽으면 1시간 뒤");
+
+  const [cmd, args] = scheduleResumeCommand(new Date(2026, 9, 5, 5, 53), "win32", "C:/x/todeul", "C:/node.exe");
+  assert.equal(cmd, "powershell.exe");
+  const script = args.at(-1);
+  assert.match(script, /Register-ScheduledTask -TaskName 'claude-autopilot-todeul'/);
+  assert.match(script, /-WakeToRun/);
+  assert.match(script, /'2026-10-05T05:53:00'/);
+  const inner = Buffer.from(/-EncodedCommand (\S+)'/.exec(script)[1], "base64").toString("utf16le");
+  assert.match(inner, /'C:\/node\.exe' '.*autopilot-gate\.mjs' resume$/);
+  assert.equal(scheduleResumeCommand(new Date(), "linux"), null, "Windows 만");
 });
 
 test("잠자기 막기 명령 — 플랫폼마다 관리자 권한 없이", () => {

@@ -21,6 +21,13 @@ $ARGUMENTS
 | `stop` | `node .claude/hooks/autopilot-gate.mjs off` → 결과를 보고하고 끝 |
 | `status` | `node .claude/hooks/autopilot-gate.mjs status` → 그대로 보여주고 끝 |
 | (없음) | 아래 1 부터. 이미 켜져 있으면 같은 run 을 이어서 한다 |
+| `이어서 …` | 사용 한도 뒤 자동 재개(아래)가 부른다. 게이트가 켜져 있으면 2(시작)를 건너뛰고 3 부터 — 커밋 안 된 변경은 멈춘 phase 의 것이니 이어서 끝낸다 |
+
+**사용 한도로 멈추면 알아서 이어 간다 (Windows).** StopFailure 훅이 "resets 5:50am" 에서 풀리는 시각을 읽어(못 읽으면 1시간 뒤)
+작업 스케줄러에 한 번 도는 작업(`claude-autopilot-{폴더}`)을 건다. 그 시각에 아무도 안 이어 갔으면(훅이 10분 안에 안 다녀감)
+Claude 를 **보이지 않는 창**에서 `/autopilot 이어서` 로 띄운다 — 로그는 `.claude/autopilot/resume-*.log`.
+인증 · 결제 오류는 걸지 않고, 하루 10번까지만. 사람이 손으로 `/autopilot` 하기 전에 `/autopilot status` 로
+"보이지 않는 창에서 이어 가는 중 (살아 있음)" 인지 본다 — 살아 있으면 손으로 또 부르지 않는다 (둘이 같은 저장소를 고친다)
 
 ## 1. 시작 전 — 사람이 있을 때 한 번 보는 것
 
