@@ -69,7 +69,7 @@ const DECISIONS = `# 결정 필요
 
 const makeRepo = (t, { branch = "auto/test", env = {} } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "autopilot-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })); // 띄운 프로세스가 늦게 놓아도
   const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe" });
   git("init", "-q", "-b", branch);
   git("config", "user.email", "autopilot@example.com");
