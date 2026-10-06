@@ -101,8 +101,8 @@ CI(`.github/workflows/ci.yml`)가 돌리는 것과 같다. terraform 은 `./infr
 
 | | |
 | --- | --- |
-| `.claude/skills/` · `.claude/commands/` | **`/start`**(처음 1회 — 아이디어 대화 · 도구 · 로컬 셋업 · git) → `/plan`(기획 1회) → **`/autopilot`**(phase 전부 무인 — `/start` 부터 묻지 않고 이어진다) 또는 `/feature` `/design` `/fullstack` `/fix` `/test` → `/verify`(phase 끝·푸시 전) · `/seo_check`(푸시 전). **미리 허용(`allowed-tools`)이 필요한 것은 `skills/<이름>/SKILL.md`** — 새로 받은 폴더(신뢰 전)에서는 프로젝트 허용도, `commands/` 의 `allowed-tools` 도 안 먹고 스킬의 것만 먹는다. 그래서 start · plan · autopilot · verify · test · setup 은 skills 에 있다 |
-| `.claude/hooks/` · `settings.json` | SessionStart(`session-start.sh`, sh) — 막 받은 템플릿이면 첫 메시지부터 `/start`. UserPromptSubmit(`prompt-submit.sh`, sh) — 준비 · 기획 중에 새 메시지가 오면 `/start` · `/plan` 을 다시 불러 허용을 다시 걸게 한다 (커맨드 허용은 그 턴에만 유효). Stop · PreToolUse(`autopilot-gate.mjs`) — `/autopilot` 이 켜진 동안만: 남은 phase 지시 · 진전 없으면 ❌ · push · merge · 배포 차단 (Node 가 없으면 조용히 넘어간다). StopFailure — 사용 한도 · API 오류로 멈춘 시각 기록 + (Windows) 풀리는 시각에 작업 스케줄러로 보이지 않는 Claude 를 띄워 `/autopilot 이어서`. **잠자기 막기**(`awake on/off`) — `/start` · `/plan` 이 켜고 autopilot 이 끝나거나 훅이 6시간 안 오면 풀린다. 위험 명령 deny |
+| `.claude/skills/` · `.claude/commands/` | **`/start`**(처음 1회 — 아이디어 대화 · 도구 · 로컬 셋업 · git) → `/plan`(기획 1회) → **`/autopilot`**(phase 전부 무인 — `/start` 부터 묻지 않고 이어진다) 또는 `/feature` `/design` `/fullstack` `/fix` `/test` → `/verify`(phase 끝·푸시 전) · `/seo_check`(푸시 전). |
+| `.claude/hooks/` · `settings.json` | SessionStart(`session-start.sh`, sh) — 막 받은 템플릿이면 첫 메시지부터 `/start`. **`.claude/settings.local.json` 이 없으면 `settings.json` 의 허용 목록으로 만든다** — 새로 받은 폴더(신뢰 전)는 `settings.json` 의 허용도 스킬의 `allowed-tools` 도 안 먹어 셸 명령마다 확인 창이 뜨는데, git 에 안 올라가는 local 파일의 허용은 먹는다 (VS Code 확장은 신뢰 창을 띄우지 않는다). Stop · PreToolUse(`autopilot-gate.mjs`) — `/autopilot` 이 켜진 동안만: 남은 phase 지시 · 진전 없으면 ❌ · push · merge · 배포 차단 (Node 가 없으면 조용히 넘어간다). StopFailure — 사용 한도 · API 오류로 멈춘 시각 기록 + (Windows) 풀리는 시각에 작업 스케줄러로 보이지 않는 Claude 를 띄워 `/autopilot 이어서`. **잠자기 막기**(`awake on/off`) — `/start` · `/plan` 이 켜고 autopilot 이 끝나거나 훅이 6시간 안 오면 풀린다. 위험 명령 deny |
 | `.claude/agents/` | 단계별 서브에이전트 — `plan/`(리서치·PRD·페이지 맵·디자인) · `dev/backend/`(탐색·모델·API·**외부 연동**) · `dev/frontend/`(탐색·작성) · `verify/`(테스트 작성·보안 검토·완료 기준 대조) |
 | `.claude/skills/security/` | 이 템플릿 기준 보안 체크리스트 — sec-reviewer·`/verify` 가 쓴다 |
 | `.claude/skills/modules/` | 기능 넣고 빼기 레시피 — 넣기: 스케줄러 · AI · 빼기: OAuth · WebSocket · 업로드. `/plan` 이 고르고 phase 의 "모듈" 줄로 |
@@ -116,8 +116,8 @@ CI(`.github/workflows/ci.yml`)가 돌리는 것과 같다. terraform 은 `./infr
 > 탐색이 틀리면 뒤 단계가 전부 틀린다. 별칭(`opus`/`sonnet`)은 그 계열의 최신 모델을 따라간다.
 > 에이전트 파일은 고친 뒤 **반영까지 몇 분 걸릴 수 있다** (커맨드는 바로 반영된다). 그 사이 호출하면 옛 정의로 돈다 —
 > 도구 제한을 확인하려면 에이전트에게 "지금 가진 도구 목록만 답하라"고 시켜 본다.
-> **커맨드 안에서 부르는 하위 에이전트는 `run_in_background: false`** — 병렬이면 한 메시지에 여러 개. 백그라운드 완료 알림은
-> 사용자 메시지 자리로 들어와 턴을 바꾸고, 스킬의 `allowed-tools` 는 그 턴에서 끝나 이후 셸 명령마다 확인 창이 뜬다.
+> **스킬 · 커맨드 안에서 부르는 하위 에이전트는 `run_in_background: false`** — 병렬이면 한 메시지에 여러 개. 백그라운드 완료 알림은
+> 사용자 메시지 자리로 들어와 턴을 바꿔 흐름이 끊긴다.
 > 세기 · 찾기는 셸 대신 Grep 도구로 (읽기 전용이라 묻지 않는다).
 
 > **SEO** — 프론트가 CSR 이라 `curl` 로 받은 HTML 에 본문이 없다. 검색 노출이 목표면 렌더링 전략(프리렌더 · SSR)부터,

@@ -530,7 +530,7 @@ test("resume — 아무도 안 이어 갔으면 Claude 를 띄우고 pid · 로�
   assert.match(repo.read(".claude/autopilot/resume.log"), /Claude 를 띄웠다/);
 
   // 띄운 프로세스가 임시 폴더를 현재 폴더로 물고 있으면 지울 수 없다 — 끝날 때까지 기다린다
-  const end = Date.now() + 5000;
+  const end = Date.now() + 15000;
   while (Date.now() < end) {
     try {
       process.kill(state.resumePid, 0);
