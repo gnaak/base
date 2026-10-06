@@ -6,6 +6,9 @@
 
 | 날짜 | 커밋 | 영역 | 바뀐 것 | 왜 |
 | --- | --- | --- | --- | --- |
+| 10-06 | `d86100c` | 권한 | SessionStart 훅이 `.claude/settings.local.json` 에 `settings.json` 의 허용 목록을 만든다 · UserPromptSubmit 훅 뺌 · `/start` 는 `PATH` 를 바꾸지 않는다 | 새 폴더(신뢰 전)는 `settings.json` 허용도 스킬 `allowed-tools` 도 안 먹어 셸 명령마다 확인 창 — git 밖 local 파일의 허용만 먹는다 |
+| 10-06 | `749650d` | 권한 | start · plan · autopilot · verify · test · setup 을 `commands/` → `skills/<이름>/SKILL.md` | 문서상 스킬 `allowed-tools` 만 신뢰와 무관 (실제로는 위 local 파일로 해결) |
+| 10-06 | `f887534` | 테스트 | E2E 포트 3100 · 8100 이 쓰이고 있으면 +1 씩 빈 번호 | 여러 프로젝트의 E2E 가 같이 돌아도 겹치지 않게 |
 | 10-06 | `2b84140` | 로컬 | Docker 빼기 — MySQL 이 없으면 `/start` 가 8.4 를 윈도우 서비스로 설치(`scripts/install-mysql.ps1`) · 디스크 여유 4GB 미만이면 설치 없이 기획만 · CI MySQL 8.4 | Docker + WSL 이 수 GB · 공간이 적은 PC 에서 막힘 |
 | 10-06 | `e6be4c4` | /start | `.env` 가 없으면 origin · 커밋 수와 상관없이 새 프로젝트 | 막 받은 폴더에서 "원본 저장소 같다" 고 물음 |
 | 10-05 | `589d548` | 무인 | 사용 한도로 멈추면 풀리는 시각에 작업 스케줄러가 보이지 않는 Claude 로 `/autopilot 이어서` · 멈춘 기록에 받은 내용(`4517b29`) | 하위 에이전트가 일하던 중 한도에 걸리면 자동 계속이 안 됨 |
