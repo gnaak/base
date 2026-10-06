@@ -72,7 +72,7 @@ npm run test:watch
 ## 테스트 — 브라우저 E2E (Playwright, `e2e/`)
 
 ```bash
-npx playwright install chromium   # 처음 한 번 (+ DB: uv --directory ../backend run python -m scripts.prepare_local databases db_base_e2e — compose 면 이미 있다)
+npx playwright install chromium   # 처음 한 번 (+ DB: uv --directory ../backend run python -m scripts.prepare_local databases db_base_e2e — /start 를 거쳤으면 이미 있다)
 npm run e2e       # 마이그레이션 · 관리자 생성(globalSetup) → 백엔드 8100 · 프론트 3100 → 테스트
 ```
 

@@ -17,7 +17,7 @@ FastAPI + React 풀스택 템플릿에 **Claude Code 무인 파이프라인**을
 | 단계 | 하는 일 | 사람 |
 | --- | --- | --- |
 | **말하기** | Claude 패널에 만들 것을 말한다 — 한 줄, 고객과 나눈 대화, 계약서 파일(docx · hwpx · pdf) 무엇이든 | ✋ |
-| **`/start`** | 대화로 범위를 정한다 → 도구 설치(uv · Node · 필요하면 Docker) → DB · 시크릿 · 이름 · git → 테스트 통과 확인 | 설치 확인 창 "예" 정도 |
+| **`/start`** | 대화로 범위를 정한다 → 도구 설치(uv · Node · 필요하면 MySQL) → DB · 시크릿 · 이름 · git → 테스트 통과 확인 | 설치 확인 창 "예" 정도 |
 | **`/plan`** | 리서치 5종(경쟁 · UX · 디자인 · 외부 연동 · 규제, 출처 URL 필수) → PRD → 페이지 맵 → 고객 화면 테마 후보 → phase 계획(`PROJECT.md`) | — |
 | **`/autopilot`** | phase 1 부터 끝까지: 구현 → E2E → 테스트 → `/verify` → 커밋. 막히면 ❌ 로 적고 다음 phase. 끝나면 전체 보안 검토 | — |
 | **아침 확인** | `DECISIONS.md` 를 읽고, 화면을 보고, 결정을 바꾼다 | ✋ |
@@ -62,19 +62,20 @@ FastAPI + React 풀스택 템플릿에 **Claude Code 무인 파이프라인**을
 
 | | 기본값 |
 | --- | --- |
-| MySQL | 이미 떠 있으면 거기에 프로젝트 이름으로 DB 3개(개발 · pytest · E2E). 비밀번호가 필요하면 이 프로젝트 전용 MySQL 을 Docker 로 3307 에 |
+| MySQL | 이미 떠 있으면 거기에 프로젝트 이름으로 DB 3개(개발 · pytest · E2E). 없으면 MySQL 8.4 를 윈도우 서비스로 설치한다 (확인 창 "예" 한 번). 이미 있던 MySQL 의 비밀번호가 다르면 메모장으로 적게 한다 |
 | Redis | 이미 떠 있으면 빈 번호. 없으면 메모리 Redis (로컬 전용 · 운영 서버는 진짜 Redis) |
 | 계정 | 관리자 `admin` / `1234` · 테스트 고객 `test` / `1234` — 키 없이 소셜 로그인 버튼을 누르면 이걸로 (운영에서는 만들지 않는다) |
 | 시크릿 | `jwt_secret` · `hash_key` 새로 생성 — 화면에 찍지 않는다 |
 
 ### 손으로
 
-필요한 것: [uv](https://docs.astral.sh/uv/)(파이썬은 uv 가 받는다) · Node 20+ · MySQL 8 (없으면 Docker)
+필요한 것: [uv](https://docs.astral.sh/uv/)(파이썬은 uv 가 받는다) · Node 20+ · MySQL 8 (없으면 `/start` 가 설치한다. 손으로는 Windows 에서 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-mysql.ps1`)
 
 ```bash
-docker compose up -d                       # MySQL 8 + Redis 7, DB 3개 생성
 cp backend/.env.example backend/.env       # 키마다 주석이 있다
 cp frontend/.env.example frontend/.env
+uv --directory backend run python -m scripts.prepare_local check     # MySQL · Redis 접속 확인
+uv --directory backend run python -m scripts.prepare_local databases db_example db_base_test db_base_e2e   # DB 3개 (개발 · pytest · E2E) — .env 의 이름과 같게
 uv --directory backend run python -m scripts.prepare_local secrets   # jwt_secret · hash_key
 uv --directory backend run alembic upgrade head
 uv --directory backend run python -m scripts.prepare_local admin     # admin / 1234
@@ -95,7 +96,7 @@ node scripts/dev.mjs --open    # 백엔드 + 프론트 한 번에 · 끄기: nod
 | 인증 | 로그인 · refresh 로테이션 + 재사용 탐지 · 세션 무효화 · Google · Kakao OAuth · user / admin 이중 세션 | 회원가입 화면 · 비밀번호 재설정 · 이메일 인증 |
 | 백엔드 | 계층 구조 · DI · 응답 규약 · 에러코드 · 로깅 · Alembic · 페이지네이션 · 업로드 · 레이트리밋 | 도메인 로직 |
 | 프론트 | 디자인 토큰(라이트 · 다크) · 관리자 UI 킷 · **고객 UI 킷**(`/dev/ui` 미리보기) · 라우트 가드 | 도메인 화면 |
-| 모듈 | 넣기: 스케줄러 · AI(Claude · OpenAI · Gemini) / 빼기: OAuth · WebSocket · 업로드 · Docker — `/plan` 이 골라 phase 에 넣는다 | |
+| 모듈 | 넣기: 스케줄러 · AI(Claude · OpenAI · Gemini) / 빼기: OAuth · WebSocket · 업로드 — `/plan` 이 골라 phase 에 넣는다 | |
 | 테스트 | pytest · vitest · Playwright E2E · CI 마이그레이션 검사 | 부하 테스트 |
 | 인프라 | nginx · systemd · GitHub Actions · Terraform 자동 배포 + 롤백 | 컨테이너 배포 · SSR |
 

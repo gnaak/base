@@ -1,7 +1,7 @@
 // 안내 문서 공통 동작 — 사진 자리 · 복사 버튼
 //
-// 사진: <figure class="shot" data-shot="03-docker-2.png" data-what="무엇을 찍으면 되는지">
-//   img/03-docker-2.png 가 있으면 그 사진을 보여 주고, 없으면 "무엇을 찍으면 되는지" 를 점선 상자로 보여 준다.
+// 사진: <figure class="shot" data-shot="04-1.png" data-what="무엇을 찍으면 되는지">
+//   img/04-1.png 가 있으면 그 사진을 보여 주고, 없으면 "무엇을 찍으면 되는지" 를 점선 상자로 보여 준다.
 //   그래서 사진을 넣을 때 HTML 을 고칠 필요가 없다 — 그 이름으로 img/ 에 넣기만 하면 된다.
 document.querySelectorAll("figure.shot[data-shot]").forEach((figure) => {
   const name = figure.dataset.shot;

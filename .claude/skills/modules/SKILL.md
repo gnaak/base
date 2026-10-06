@@ -1,6 +1,6 @@
 ---
 name: modules
-description: "이 템플릿에 기능 모듈을 넣거나 뺀다 — 넣기: 스케줄러(주기 작업 · cron · 매일 새벽 정리 · 마감 시각 처리), AI(Claude · OpenAI · Gemini 채팅 · 요약 · 생성). 빼기: 구글 · 카카오 로그인(OAuth), WebSocket, 파일 업로드, Docker. 흩어진 참조(설정 · Provider · 라우터 · 프론트 · 테스트 · nginx · 인프라 · 문서)를 한 번에 바꾸고 grep 으로 남은 게 없는지 확인한다. '스케줄러 넣어줘', '매일 자동으로', 'cron', '카카오 로그인 빼줘', '웹소켓 안 써', 'Docker 지워', 'AI 채팅 넣어줘', 'Claude API 붙여줘', 'GPT 연동', 'add scheduler', 'remove websocket' 요청과, PROJECT.md phase 의 '모듈' 줄을 구현할 때 사용."
+description: "이 템플릿에 기능 모듈을 넣거나 뺀다 — 넣기: 스케줄러(주기 작업 · cron · 매일 새벽 정리 · 마감 시각 처리), AI(Claude · OpenAI · Gemini 채팅 · 요약 · 생성). 빼기: 구글 · 카카오 로그인(OAuth), WebSocket, 파일 업로드. 흩어진 참조(설정 · Provider · 라우터 · 프론트 · 테스트 · nginx · 인프라 · 문서)를 한 번에 바꾸고 grep 으로 남은 게 없는지 확인한다. '스케줄러 넣어줘', '매일 자동으로', 'cron', '카카오 로그인 빼줘', '웹소켓 안 써', 'AI 채팅 넣어줘', 'Claude API 붙여줘', 'GPT 연동', 'add scheduler', 'remove websocket' 요청과, PROJECT.md phase 의 '모듈' 줄을 구현할 때 사용."
 ---
 
 # modules — 기능 넣고 빼기
@@ -20,7 +20,6 @@ description: "이 템플릿에 기능 모듈을 넣거나 뺀다 — 넣기: 스
 | `oauth` | 빼기 | `references/remove-oauth.md` | 로그인이 이메일(또는 사내 계정)뿐. 구글 · 카카오 중 하나만 뺄 수도 있다 |
 | `websocket` | 빼기 | `references/remove-websocket.md` | 실시간 기능(채팅 · 알림 푸시 · 동시 편집)이 없다 |
 | `upload` | 빼기 | `references/remove-upload.md` | 파일 · 이미지를 받지 않는다 |
-| `docker` | 빼기 | `references/remove-docker.md` | 로컬 MySQL 을 직접 설치해 쓴다 — **사람이 요청할 때만** (운영과 무관 · 처음 쓰는 사람의 셋업 경로) |
 
 **빼면 안 되는 것** — Redis(로그인 한도 · 세션 무효화. 로컬은 `local_redis_host=memory` 로 설치 없이),
 MySQL · Alembic, 인증(쿠키 JWT · 관리자), 로깅, 레이트리밋, `http_client`(외부 API 공통).

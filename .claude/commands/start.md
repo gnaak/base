@@ -24,7 +24,7 @@ $ARGUMENTS
   Remote Control 로 휴대폰에서 볼 때 선택지 창이어야 **알림이 간다**. 비개발자에게도 버튼이 쉽다.
   자유롭게 말할 것(아이디어 · 비밀번호 · 이름)도 선택지 + 직접 입력(Other)으로 받는다. 한 번에 4개까지 묶을 수 있다
 - **추천이 분명한 선택은 묻지 않고 그걸로 진행한다** — "(추천)" 을 붙일 선택지라면 그건 질문이 아니다. 무엇을 했는지 한 줄로 알리고 간다.
-  묻는 건 사람만 답할 수 있는 것뿐 — 아이디어 · 자료, 자료끼리 어긋나는 것, 요약 확인, 사람 손이 필요한 일(설치 확인 · 약관), 비밀번호(메모장 — MySQL 은 Docker 를 못 켤 때만)
+  묻는 건 사람만 답할 수 있는 것뿐 — 아이디어 · 자료, 자료끼리 어긋나는 것, 요약 확인, 사람 손이 필요한 일(설치 확인 · 약관), 비밀번호(메모장 — 이미 깔린 MySQL 의 비밀번호를 사람만 알 때)
 - **확인받을 내용은 질문 본문에 그대로 넣는다** — "이렇게 이해했어요, 맞나요?" 라면 그 요약 문단을 질문 글 안에 쓴다.
   생각(thinking) 안에서만 정리하거나 질문 밖에 따로 쓰면 사람이 못 보고 "맞아요" 를 누르게 된다 (실제로 그랬다).
   휴대폰 알림에도 질문 본문만 보인다
@@ -157,6 +157,12 @@ Windows 확인 창이 뜨면 '예' 만 눌러 주세요. (준비 30분 안팎, �
 
 ## 4. 도구 — 있으면 건너뛰고, 없으면 설치한다
 
+**먼저 디스크** — 설치(도구 · 파이썬 패키지 · 화면 패키지 · MySQL · 테스트 브라우저)에 3–4GB 가 든다.
+시스템 드라이브 여유를 본다 — Windows `"{0:N1}" -f ((Get-PSDrive C).Free / 1GB)`(PowerShell) · macOS · Linux `df -h ~`.
+**4GB 미만이면 묻지 않고 '기획만'** 으로 간다 — 이 표의 uv · Node.js · Git 만 갖추고(작다) 5 는 1(설정 파일)과 잠자기 막기만,
+6 커밋 → 7 에서 Skill 로 `plan` 에 인자 `기획만`. 한 줄로 알린다: "이 PC 는 남은 공간이 {N}GB 라 설치 없이 기획까지만 할게요.
+개발은 공간이 넉넉한 PC 에서 이 폴더(또는 GitHub 저장소)를 받아 `/autopilot` 하면 이어져요." 기획자인지 개발자인지는 묻지 않는다
+
 | 도구 | 확인 | 왜 | 없으면 (Windows — 묻지 않고) | 없으면 (macOS · Linux) |
 | --- | --- | --- | --- | --- |
 | uv | `uv --version` | **파이썬을 대신 받아 온다** — 파이썬은 설치하지 않는다 | `winget install --id astral-sh.uv -e` (확인 창 없음) | `brew install uv`, brew 가 없으면 `02-tools.html` |
@@ -170,7 +176,7 @@ Windows 확인 창이 뜨면 '예' 만 눌러 주세요. (준비 30분 안팎, �
   확인도 그렇게 한다 (Bash 도구는 명령마다 셸이 새로 떠서, 매번 붙여야 한다):
   ```bash
   # Git Bash (Windows) — 설치된 것만 앞에 붙여도 된다
-  export PATH="/c/Program Files/nodejs:/c/Program Files/Git/cmd:$HOME/AppData/Local/Microsoft/WinGet/Links:$HOME/.local/bin:/c/Program Files/Docker/Docker/resources/bin:$PATH"
+  export PATH="/c/Program Files/nodejs:/c/Program Files/Git/cmd:$HOME/AppData/Local/Microsoft/WinGet/Links:$HOME/.local/bin:$PATH"
   ```
   ```powershell
   # PowerShell — 시스템 · 사용자 PATH 를 레지스트리에서 다시 읽는다
@@ -201,8 +207,7 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
    - `PP set local_mysql_db db_{slug}` · `PP set test_mysql_db db_{slug}_test` — 템플릿 기본값일 때만 (새로 복사한 `.env` 면 그렇다)
    - `PP pc` — **이 PC 의 MySQL · Redis 접속값**(`~/.base/local.env` — 저장소 밖, 내 PC 에만)이 있으면 `.env` 로 옮긴다 (값은 안 찍힌다).
      한 번 적어 두면 프로젝트를 새로 받을 때마다 그대로 붙는다. 없으면 `.env.example` 값 그대로 간다
-2. **템플릿 이름 바꾸기** — `frontend/e2e/env.ts` 의 `db_base_e2e` → `db_{slug}_e2e`, `docker/mysql/init.sql` 의 DB 이름 3개,
-   `docker-compose.yml` 의 `container_name`(`base-mysql` · `base-redis` → `{slug}-mysql` · `{slug}-redis`)과 `MYSQL_DATABASE`
+2. **템플릿 이름 바꾸기** — `frontend/e2e/env.ts` 의 `db_base_e2e` → `db_{slug}_e2e` (DB 세 개는 아래 4 의 `databases` 가 만든다)
 3. **파이썬 · 패키지** — `uv --directory backend sync` (파이썬이 없으면 uv 가 받아 온다. 처음엔 몇 분)
 4. **DB · Redis** — `uv --directory backend run python -m scripts.prepare_local check` (MySQL · Redis 를 따로 알려 준다)
 
@@ -216,30 +221,31 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
    - OK → `PP databases db_{slug} db_{slug}_test db_{slug}_e2e`
      - **"DB 이미 있음 … 테이블 N개"(종료 코드 2)** — 같은 이름의 DB 를 다른 프로젝트가 쓰고 있다. 재개 중이고
        `uv --directory backend run alembic current` 가 이 저장소의 리비전을 보이면 앞의 셋업이 만든 것이니 그대로 간다.
-       아니면 **묻지 않고** slug 뒤에 `_2`(있으면 `_3`)를 붙여 세 이름을 함께 바꾸고(`.env` 두 키 · `frontend/e2e/env.ts` · `init.sql`)
+       아니면 **묻지 않고** slug 뒤에 `_2`(있으면 `_3`)를 붙여 세 이름을 함께 바꾸고(`.env` 두 키 · `frontend/e2e/env.ts`)
        다시 `databases` — 한 줄로 알린다. **남의 DB 를 지우지 않는다** — 사람이 따로 지우라고 할 때만 (그때도 이름 · 테이블 수를 보여 주고)
-   - **비밀번호가 필요하다**("Access denied") — 이미 깔린 MySQL 의 비밀번호다 (`PP pc` 의 PC 기본값도 없거나 틀렸다). **묻지 않고** 이 프로젝트 전용 MySQL 을
-     Docker 로 3307 에 띄운다 — `.env.example` 의 비밀번호 그대로(`docker-compose.yml` 과 같은 값, `127.0.0.1` 에만 열림)라 사람이 적을 게 없다.
-     저장소 루트 `.env` 에 `MYSQL_PORT=3307`, `PP set mysql_port 3307` → 아래 "접속 안 됨" 의 Docker 절차.
-     한 줄로 알린다 — "이 PC 의 MySQL 비밀번호가 템플릿 값과 달라서 전용 MySQL 을 따로 띄웠어요. 이 PC 의 MySQL 을 쓰려면 `~/.base/local.env` 에 적어 두세요".
-     대화로 묻지도, **다른 프로젝트 폴더의 `.env` 에서 가져오지도 않는다**.
-     Docker 를 끝내 못 켤 때만 사람이 메모장으로 적게 한다:
-     1. `PP line local_mysql_password` 로 줄 번호를 얻고 `PP set mysql_port 3306` 으로 되돌린다
-     2. 메모장으로 연다 — Windows `Start-Process notepad "$PWDackend\.env" -WorkingDirectory $env:USERPROFILE`(PowerShell — 프로젝트 폴더를 물지 않게) ·
+   - **접속 안 됨** (이 PC 에 MySQL 이 없다) — **묻지 않고 설치한다.** 한 줄: "MySQL 을 설치할게요 — 확인 창이 뜨면 '예' 를 눌러 주세요"
+     - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-mysql.ps1` — MySQL 8.4(운영 RDS · CI 와 같은 버전)를
+       winget 으로 받아 윈도우 서비스(`MySQL84`)로 띄우고 root 비밀번호를 `.env` 값으로 맞춘다. 재부팅해도 알아서 켜진다.
+       **포그라운드로** (timeout 10분 — 받는 데 몇 분). 마지막 줄이 결과다:
+
+       | 결과 | 할 일 |
+       | --- | --- |
+       | `OK` | 다시 `check` → `databases` |
+       | `EXISTS` | MySQL 서비스가 있는데 안 닿는다 — 꺼져 있으면 켠다(`Start-Service <이름>` — 확인 창). 다시 `check`, 비밀번호 오류면 아래 "비밀번호가 필요하다" |
+       | `PORT_BUSY` | 그 포트를 다른 프로그램이 쓴다 — `PP set mysql_port 3307` 하고 스크립트를 다시 (포트는 `.env` 에서 읽는다) |
+       | `NO_SPACE` | 디스크가 모자라다 — 4 의 '기획만' 으로 |
+       | `FAILED …` | `docs/guides/04-mysql-redis.html`(직접 설치)을 열고 AskUserQuestion "열린 안내대로 MySQL 을 설치해 주세요" [다 했어요 / 막혔어요] → 다시 `check` |
+
+     - macOS · Linux: `docs/guides/04-mysql-redis.html` 을 열고 위와 같이 기다린다
+   - **비밀번호가 필요하다**("Access denied") — 이미 깔린 MySQL 의 비밀번호다 (`PP pc` 의 PC 기본값도 없거나 틀렸다).
+     대화로 묻지도, **다른 프로젝트 폴더의 `.env` 에서 가져오지도 않는다** — 사람이 메모장으로 적는다:
+     1. `PP line local_mysql_password` 로 줄 번호를 얻는다
+     2. 메모장으로 연다 — Windows `Start-Process notepad "$PWD\backend\.env" -WorkingDirectory $env:USERPROFILE`(PowerShell — 프로젝트 폴더를 물지 않게) ·
         macOS `open -t backend/.env` · Linux `xdg-open backend/.env`. 끝날 때까지 기다리는 형태로 열지 않는다
      3. AskUserQuestion — "메모장의 ○번째 줄 `local_mysql_password=` 뒤에 MySQL 비밀번호를 적고 저장해 주세요 (사용자가 root 가 아니면 바로 위 `local_mysql_user` 도)"
-        [다 적었어요 / 막혔어요] → 다시 check (값은 보지 않는다)
-   - **접속 안 됨** — Docker 로 MySQL 만 띄운다. 할 수 있는 건 다 알아서:
-     1. `docker` 가 없으면 설치 — Windows `winget install --id Docker.DockerDesktop -e --accept-package-agreements --accept-source-agreements`
-        ("예" 한 번). WSL 이 없다고 나오면 `wsl --install --no-distribution`(PowerShell, "예" 한 번). 둘 다 **재부팅이 필요할 수 있다** —
-        그러면 "PC 를 다시 시작하고 VS Code 를 열어 `/start` 를 쳐 주세요" 로 멈춘다. macOS 는 `brew install --cask docker`, 없으면 `03-docker.html`
-     2. 꺼져 있으면(`docker info` 실패) 켠다 — Windows `Start-Process "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe" -WorkingDirectory $env:USERPROFILE`
-        (**`-WorkingDirectory` 를 꼭** — 없으면 Docker · WSL 이 이 프로젝트 폴더를 현재 폴더로 물고 계속 살아서 폴더를 지울 수 없다), macOS `open -a Docker`.
-        `docker info` 가 될 때까지 10초 간격으로 2분 기다린다 — **포그라운드로** (timeout 을 늘려서. `run_in_background` 면 턴이 바뀌어 확인 창이 뜬다)
-     3. 2분이 지나도 안 켜지면 대개 첫 실행의 약관 화면이다 → `docs/guides/03-docker.html` 을 열고 AskUserQuestion "Docker Desktop 의 약관에 동의(Accept)해 주세요" [다 했어요 / 막혔어요] 로 기다린다.
-        가상화가 꺼져 있다는 메시지면 같은 문서의 "막히면" (BIOS) — 그래도 안 되면 `04-mysql-redis.html`(직접 설치)
-     4. 켜지면 저장소 루트에서 `docker compose up -d mysql` → `docker compose ps` 가 healthy 가 될 때까지 기다림 → 다시 `check` →
-        `databases` (위와 같이). Redis 는 위에서 정한 대로 둔다
+        [다 적었어요 / 비밀번호를 몰라요] → 다시 check (값은 보지 않는다). "몰라요" 면 MySQL 공식 비밀번호 재설정 안내
+        (https://dev.mysql.com/doc/refman/8.4/en/resetting-permissions.html)를 열고 멈춘다 — 사람이 정한다.
+        다음 프로젝트부터 안 묻게 `~/.base/local.env` 에 적어 두라고 한 줄
 5. **테이블** — `uv --directory backend run alembic upgrade head`
 6. **로컬 관리자** — `PP admin`. 관리자 `admin` / `1234` + 테스트 고객 `test` / `1234` 고정 (로컬 전용 약속이라 비밀값이 아니다 — 운영에서는 명령이 거부한다). OAuth 키가 비어 있으면 개발 서버의 소셜 로그인 버튼이 테스트 고객으로 들어간다
 7. **화면 쪽** — `npm --prefix frontend install`, 이어서 `npm --prefix frontend exec -- playwright install chromium`(자동 확인용 브라우저, 처음 한 번 · 수백 MB)
@@ -247,7 +253,7 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
    "프로젝트 한 줄 소개" 두 곳 → 한 줄 소개. `example.com`(도메인)은 그대로 — 운영 도메인을 정할 때 `/setup` ②
 9. **테스트는 여기서 돌리지 않는다** — `/autopilot` 이 phase 1 전에 "기준선" 으로 전부(pytest · 화면 테스트 · E2E) 돌리고,
    설정 문제면 거기서 고친다. 여기서 또 돌리면 몇 분 늦게 기획에 들어갈 뿐이다. DB · Redis 연결은 4 의 `check` 와 5 의 `alembic` 이 이미 봤다.
-   "기획만" 이면(autopilot 을 안 부를 때) `/plan` 끝에서 `uv --directory backend run pytest -q` 한 번
+   "기획만" 이면 테스트도 돌리지 않는다 — 설치를 건너뛰었으면 돌릴 것이 없다
 
 ## 6. 셋업 결과 커밋
 
@@ -270,7 +276,7 @@ git 은 0 에서 이미 새 기록으로 시작했다. 여기서는 브리프 ·
 | 항목 | 결과 |
 | --- | --- |
 | 이름 | 표시명 · slug |
-| DB · Redis | `db_{slug}` · `_test` · `_e2e` — 이미 있던 MySQL 인지, Docker 로 띄웠는지 / Redis — 이미 있던 것(번호) 또는 메모리 |
+| DB · Redis | `db_{slug}` · `_test` · `_e2e` — 이미 있던 MySQL 인지, 이번에 설치했는지(서비스 `MySQL84`) / Redis — 이미 있던 것(번호) 또는 메모리. '기획만' 이면 "설치 안 함 — 공간 {N}GB" |
 | 관리자 | `admin` / `1234` · 고객은 소셜 로그인 버튼(키가 없으면 테스트 고객 `test` 로). 화면: `node scripts/dev.mjs --open` 이 띄운 주소의 `/admin` (3000 이 쓰이고 있으면 3001 …) |
 | 확인 | DB · Redis 연결 · 테이블 생성 (테스트 전체는 개발 시작 전 기준선에서) |
 | git | 새 기록 · GitHub 저장소 주소 (또는 "아직 안 만듦") |
@@ -278,6 +284,7 @@ git 은 0 에서 이미 새 기록으로 시작했다. 여기서는 브리프 ·
 그리고 **묻지 않고 바로 기획을 시작한다** — 한 줄로 알린다: "이어서 기획과 개발까지 사람 없이 돌아요. 기획(리서치 → 기획서 → 화면 목록 →
 디자인 → 개발 계획) 1시간에서 2시간, 이어서 개발이 몇 시간이에요. 자리를 비우거나 주무셔도 돼요 — 결과는 `DECISIONS.md` 에 모여요.
 PC 는 끝날 때까지 잠들지 않게 해 뒀어요 — 노트북은 전원을 꽂고 덮개는 열어 두세요." → Skill 로 `plan` (브리프가 있어 인터뷰를 건너뛰고, 끝나면 `/autopilot` 으로 이어진다).
+'기획만' 이면 알림을 "이어서 기획까지만 해요 (1시간에서 2시간)" 로 바꾸고 Skill 로 `plan` 에 인자 `기획만` — 끝나면 개발로 넘어가지 않는다.
 git 사용자 이름을 임시(`me`)로 정했다면 표에 한 줄 적는다.
 
 ## 하지 말 것

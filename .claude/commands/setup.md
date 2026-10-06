@@ -48,7 +48,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `backend/.env` | `cookie_samesite` | 프론트·백엔드가 같은 사이트면 `lax` 유지 |
 | `frontend/.env` | `VITE_APP_PUBLIC_BASE_URL` | 백엔드 오리진 |
 | `frontend/.env.production` | 전부 | 운영 값. **비어 있으면 빌드가 빈 값으로 굳는다** |
-| `docker/mysql/init.sql` | DB 이름 3개 (개발·pytest·E2E) | `.env` · `frontend/e2e/env.ts` 와 맞출 것 |
+| MySQL | DB 3개 (개발·pytest·E2E) | `PP databases db_{slug} db_{slug}_test db_{slug}_e2e` — 이름은 `.env` · `frontend/e2e/env.ts` 와 같게. `PP` = `uv --directory backend run python -m scripts.prepare_local` |
 | `deploy/nginx.conf` | `CHANGE` 표시 4곳 | 도메인·경로 |
 
 `{env}_domain` 규칙: 스킴 없이, CORS 때문에 포트까지, 서브도메인 공유가 필요할 때만 앞에 점.
@@ -113,8 +113,11 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 승인받고 아래를 순서대로 돌려서 **실제로 뜨는지** 확인한다.
 
+MySQL 이 없으면(`check` 가 접속 안 됨) Windows 는 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-mysql.ps1` 로 설치한다.
+
 ```bash
-docker compose up -d && docker compose ps      # 둘 다 healthy
+uv --directory backend run python -m scripts.prepare_local check      # MySQL · Redis 접속 확인
+uv --directory backend run python -m scripts.prepare_local databases db_{slug} db_{slug}_test db_{slug}_e2e
 cd backend && uv sync && uv run alembic upgrade head   # migrate.sh 는 리비전 생성용 — 첫 실행에 쓰지 않는다
 cd backend && uv run pytest
 cd frontend && npm install && npm run check:types && npm test

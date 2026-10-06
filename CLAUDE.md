@@ -105,7 +105,7 @@ CI(`.github/workflows/ci.yml`)가 돌리는 것과 같다. terraform 은 `./infr
 | `.claude/hooks/` · `settings.json` | SessionStart(`session-start.sh`, sh) — 막 받은 템플릿이면 첫 메시지부터 `/start`. UserPromptSubmit(`prompt-submit.sh`, sh) — 준비 · 기획 중에 새 메시지가 오면 `/start` · `/plan` 을 다시 불러 허용을 다시 걸게 한다 (커맨드 허용은 그 턴에만 유효). Stop · PreToolUse(`autopilot-gate.mjs`) — `/autopilot` 이 켜진 동안만: 남은 phase 지시 · 진전 없으면 ❌ · push · merge · 배포 차단 (Node 가 없으면 조용히 넘어간다). StopFailure — 사용 한도 · API 오류로 멈춘 시각 기록 + (Windows) 풀리는 시각에 작업 스케줄러로 보이지 않는 Claude 를 띄워 `/autopilot 이어서`. **잠자기 막기**(`awake on/off`) — `/start` · `/plan` 이 켜고 autopilot 이 끝나거나 훅이 6시간 안 오면 풀린다. 위험 명령 deny |
 | `.claude/agents/` | 단계별 서브에이전트 — `plan/`(리서치·PRD·페이지 맵·디자인) · `dev/backend/`(탐색·모델·API·**외부 연동**) · `dev/frontend/`(탐색·작성) · `verify/`(테스트 작성·보안 검토·완료 기준 대조) |
 | `.claude/skills/security/` | 이 템플릿 기준 보안 체크리스트 — sec-reviewer·`/verify` 가 쓴다 |
-| `.claude/skills/modules/` | 기능 넣고 빼기 레시피 — 넣기: 스케줄러 · AI · 빼기: OAuth · WebSocket · 업로드 · Docker. `/plan` 이 고르고 phase 의 "모듈" 줄로 |
+| `.claude/skills/modules/` | 기능 넣고 빼기 레시피 — 넣기: 스케줄러 · AI · 빼기: OAuth · WebSocket · 업로드. `/plan` 이 고르고 phase 의 "모듈" 줄로 |
 | `.claude/skills/deploy/` | **"배포해줘" 로 첫 배포를 진행**(된 단계는 건너뜀 · apply 는 확인받고) · 배포 길 찾기·장애 진단 — 앞단(cloudflare·aws)·CI·526/52x·세션·429·롤백. 원문(`infra/README.md`·`deploy/README.md`)을 요약하고 가리킬 뿐 베끼지 않는다 |
 | `.claude/skills/seo/` | SEO·AEO·GEO·LLMO·NEO 진단·구현 ([원본](https://github.com/leopard627/fire-your-seo-agency), MIT) |
 
@@ -233,7 +233,7 @@ nginx 가 443 을 듣는지가 갈린다.
 | 위치                                      | 내용                                                                                                               |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `backend/.env` / `frontend/.env`          | DB·JWT·OAuth 키 전부. **`jwt_secret`·`hash_key`는 프로젝트마다 새로 생성할 것** (로컬용. 운영 값은 SSM — 자동 생성) |
-| DB 이름 3개 · Redis                        | 개발(`local_mysql_db` — **실제로 있어야 뜬다**) · pytest(`test_mysql_db`) · E2E(`frontend/e2e/env.ts`)를 프로젝트 이름으로, `docker/mysql/init.sql` 도. 한 MySQL · Redis 를 여러 프로젝트가 쓰면 이름 · `redis_db` 를 나눈다. `local_redis_password` 는 실제 Redis 와 맞춘다 (비밀번호 없는 Redis 에 값을 주면 AUTH 에러로 기동 실패) |
+| DB 이름 3개 · Redis                        | 개발(`local_mysql_db` — **실제로 있어야 뜬다**) · pytest(`test_mysql_db`) · E2E(`frontend/e2e/env.ts`)를 프로젝트 이름으로. 한 MySQL · Redis 를 여러 프로젝트가 쓰면 이름 · `redis_db` 를 나눈다. `local_redis_password` 는 실제 Redis 와 맞춘다 (비밀번호 없는 Redis 에 값을 주면 AUTH 에러로 기동 실패) |
 | `infra/terraform.tfvars` / `infra/.env`   | 프로젝트명·계정 ID·도메인·저장소 / AWS 키·CF 토큰. `infra/README.md` 의 "1회 준비"                                  |
 | `backend/.env` → `prod_domain`            | 운영 도메인 (`gnaak.com`). CORS 오리진과 쿠키 도메인이 여기서 유도된다                                             |
 | `frontend/.env.production`                | `VITE_APP_PUBLIC_BASE_URL`이 비어 있음                                                                             |
@@ -247,8 +247,9 @@ nginx 가 443 을 듣는지가 갈린다.
 **개발 서버가 바뀐 걸 못 읽을 때가 있다** — `tailwind.config.js` 를 고쳤거나 라우터 파일을 새로 만들었는데 화면 · API 에 안 보이면 `node scripts/dev.mjs stop && node scripts/dev.mjs` 로 다시 띄운다.
 
 **로컬**: 프론트 · 백엔드 호스트를 통일한다 (`localhost` 끼리 · `127.0.0.1` 끼리). 섞으면 cross-site 라 `SameSite=Lax` 쿠키가 안 실려 로그인은 되는데 세션이 안 잡힌다.
-MySQL · Redis 는 `docker compose up -d` (DB 3개 자동 생성, 값은 `backend/.env.example` 과 맞춰져 있다). 직접 설치한 것도 되지만
-`local_*` 를 맞출 것 — 기동 시 연결을 검증하고, 실패하면 원인을 로그에 남기고 종료한다.
+MySQL 은 이 PC 에 떠 있는 것을 쓴다 — 없으면 `/start` 가 MySQL 8.4 를 윈도우 서비스로 설치한다 (`scripts/install-mysql.ps1`).
+DB 3개는 `uv --directory backend run python -m scripts.prepare_local databases …` 로 만든다. `local_*` 를 실제 MySQL 과 맞출 것 —
+기동 시 연결을 검증하고, 실패하면 원인을 로그에 남기고 종료한다.
 Redis 가 없으면 `local_redis_host=memory`(로컬 전용 메모리 Redis — 운영에서는 기동 거부). 운영 서버는 cloud-init 이 깐 진짜 Redis 를 쓴다.
 
 ## 트러블슈팅

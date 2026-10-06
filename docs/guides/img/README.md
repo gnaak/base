@@ -23,13 +23,8 @@
 | `01-8.png` | 템플릿 받기 | "Use skill /start?" 확인 창 — 2번(이 세션 동안 허용)에 표시 |
 | `02-1.png` | uv · Node 설치 | Windows 사용자 계정 컨트롤 창 — "예" |
 | `02-2.png` | uv · Node 설치 | nodejs.org 첫 화면 — LTS 다운로드 버튼 |
-| `03-1.png` | Docker Desktop | 다운로드 페이지 — Download for Windows |
-| `03-2.png` | Docker Desktop | 설치 옵션 — "Use WSL 2 instead of Hyper-V" 체크 |
-| `03-3.png` | Docker Desktop | 첫 실행 약관 · 로그인 — Accept / Skip |
-| `03-4.png` | Docker Desktop | WSL 업데이트 안내 (뜰 때만) |
-| `03-5.png` | Docker Desktop | 왼쪽 아래 초록 "Engine running" |
-| `04-1.png` | MySQL 직접 | MySQL Installer — "Server only" |
-| `04-2.png` | MySQL 직접 | root 비밀번호 정하는 화면 |
+| `04-1.png` | MySQL 직접 | 다운로드 페이지 — 버전 8.4 LTS 와 Windows MSI |
+| `04-2.png` | MySQL 직접 | MySQL Configurator — root 비밀번호 정하는 화면 |
 | `05-1.png` | 내 GitHub 에 올리기 | 새 저장소 — Private, README 체크 꺼짐 |
 | `05-2.png` | 내 GitHub 에 올리기 | 빈 저장소 페이지 — HTTPS 주소와 복사 버튼 |
 | `05-3.png` | 내 GitHub 에 올리기 | 처음 올릴 때 GitHub 로그인 · 승인 창 |

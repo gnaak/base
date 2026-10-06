@@ -24,13 +24,13 @@ jobs:
     name: backend (pytest)
     runs-on: ubuntu-latest
 
-    # docker-compose.yml 과 같은 이미지·같은 healthcheck 를 쓴다.
+    # 테스트용 MySQL · Redis 는 서비스 컨테이너로 띄운다 (CI 전용).
     # ⚠️ mysqladmin ping 은 -h 127.0.0.1 로 TCP 확인을 해야 한다 —
     #    초기화 중 임시 서버는 소켓으로만 응답해서, 소켓 ping 이면
     #    준비되기 전에 healthy 로 잡힌다.
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.4
         env:
           # backend/.env.example 의 local_mysql_password 와 같은 값 (로컬 · CI 전용)
           MYSQL_ROOT_PASSWORD: "!^admin1234^!"
@@ -142,7 +142,7 @@ jobs:
     timeout-minutes: 20
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.4
         env:
           # backend/.env.example 의 local_mysql_password 와 같은 값 (로컬 · CI 전용)
           MYSQL_ROOT_PASSWORD: "!^admin1234^!"

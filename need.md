@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `/start` 처음부터 끝까지 | 🔌 진행 중 | 새 폴더 · 새 VS Code 창에서. 문제 나오면 바로 고친다 |
 | 로컬 메모리 Redis | ✅ | `local_redis_host=memory` — 로컬은 Redis 설치 없이, 운영은 기동 거부 · `/start` 는 Redis 가 없으면 이걸로 |
-| 모듈 레시피 | ✅ | 넣기 스케줄러 · AI(Claude · OpenAI · Gemini) / 빼기 OAuth · WebSocket · 업로드 · Docker → `/plan` 이 고른다. 빼기 4개 · 스케줄러는 별도 작업 폴더에서 그대로 따라 해 검사 통과 (Docker 는 검토만) |
+| 모듈 레시피 | ✅ | 넣기 스케줄러 · AI(Claude · OpenAI · Gemini) / 빼기 OAuth · WebSocket · 업로드 → `/plan` 이 고른다. 빼기 3개 · 스케줄러는 별도 작업 폴더에서 그대로 따라 해 검사 통과 |
 | AI 레시피 실제 적용 | 🔌 | `assets/ai/` 를 막 받은 템플릿에 복사하는 한 바퀴 — 다음 커밋 뒤 시험 |
 | 레시피 assets 는 CI 밖 | ⬜ | 템플릿 공통 코드(rate_limit · useAPI · settings)를 바꾸면 레시피 시험을 다시 (CI 가 assets 를 안 돌린다) |
 
@@ -22,9 +22,9 @@
 | 밤새 돌리기 | 🔌 | 잠자기 막기(Windows 실제 확인 · macOS · Linux 는 명령만) · 한도 자동 재개(`autoContinueAtUsageLimit` — VS Code 확장도 따르는지 시험 필요) |
 | 배포 롤백 실제 서버 | 🔌 | AWS 를 붙인 뒤 첫 배포에서 |
 | 하위 에이전트 권한 | ⬜ | 신뢰 전 폴더면 `/plan` 리서치의 웹 검색에서 물을 수 있다 (커맨드 `allowed-tools` 가 안 넘어간다) |
-| 안내 페이지 사진 39장 | ⬜ | `docs/guides/img/README.md` 의 이름대로 넣기 |
+| 안내 페이지 사진 34장 | ⬜ | `docs/guides/img/README.md` 의 이름대로 넣기 |
 | sec-reviewer 반증 단계 | ⬜ | 찾은 것을 다른 에이전트가 반박해 오탐 거르기 (공식 claude-security 방식) |
-| `nginx -t` | ⬜ | `deploy/` 를 고친 뒤 못 돌렸다 (로컬 Docker 꺼짐) — keepalive map(`0dd969b`)까지 첫 배포 로그로 |
+| `nginx -t` | ⬜ | 로컬에서는 돌리지 않는다 — `deploy/` 를 고친 뒤에는 첫 배포 로그로 확인 (keepalive map `0dd969b` 까지) |
 | 나중에 | ⬜ | fe-test-writer · Playwright MCP · 배포 승인 게이트 · 모니터링 · 알림 |
 | npm dev 의존성 moderate 3 · eslint 경고 1 | — | 운영 번들 무관 · `googleCallback` 1회 실행 의도 |
 
@@ -51,7 +51,8 @@ wsl bash infra/tests/deploy_smoke.sh                            # 16 (Windows �
 | 질문 | 전부 선택지 · 요약은 질문 본문에 |
 | 자료 | 계약서 · 대화 → `PRD/sources/` (git 제외) · 고정 조건 |
 | 비밀번호 | 메모장으로 열고 적게 · 대화로 안 물음 |
-| Redis | 이미 있으면 같이 씀 · 없으면 메모리 (설치 안 함) · Docker 는 MySQL 이 없을 때만 |
+| MySQL | 이미 있으면 같이 씀 (DB 3개만) · 없으면 8.4 를 윈도우 서비스로 설치 (확인 창 "예" 한 번) |
+| Redis | 이미 있으면 같이 씀 · 없으면 메모리 (설치 안 함) |
 | 끝 | pytest · E2E 통과 → `/plan` |
 
 **3. `/autopilot`** — 장난감 `PROJECT.md` 로 한 바퀴 (옆 폴더)
