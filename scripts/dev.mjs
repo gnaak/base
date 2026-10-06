@@ -9,7 +9,7 @@
 // /autopilot 이 개발을 시작할 때 부른다 — 사람이 자다 깨서(또는 옆에서) 화면이 바뀌는 걸 바로 본다.
 // 백엔드는 --reload, 프론트는 Vite HMR 이라 코드가 바뀌면 화면도 바로 바뀐다.
 // 서로의 주소를 맞춰서 띄운다: 프론트 → VITE_APP_PUBLIC_BASE_URL, 백엔드 → LOCAL_DOMAIN(CORS). .env 는 건드리지 않는다.
-// E2E 는 따로 3100 · 8100 을 쓴다 (frontend/e2e/env.ts) — 겹치지 않는다.
+// E2E 는 따로 3100 · 8100 부터 빈 번호를 쓴다 (frontend/e2e/env.ts 가 이 파일의 freePort 로) — 겹치지 않는다.
 
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";

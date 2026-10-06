@@ -73,14 +73,14 @@ npm run test:watch
 
 ```bash
 npx playwright install chromium   # 처음 한 번 (+ DB: uv --directory ../backend run python -m scripts.prepare_local databases db_base_e2e — /start 를 거쳤으면 이미 있다)
-npm run e2e       # 마이그레이션 · 관리자 생성(globalSetup) → 백엔드 8100 · 프론트 3100 → 테스트
+npm run e2e       # 마이그레이션 · 관리자 생성(globalSetup) → 백엔드 8100 · 프론트 3100 (쓰이고 있으면 +1) → 테스트
 ```
 
 | 변수 | 기본값 | |
 |---|---|---|
 | `E2E_MYSQL_DB` | `db_base_e2e` | 백엔드 `LOCAL_MYSQL_DB` 로 넘어간다 (`.env` 는 그대로). 기본값은 `e2e/env.ts` |
 | `E2E_REDIS_DB` | `15` | 한 Redis 를 여러 프로젝트가 같이 써도 키가 섞이지 않게 |
-| `E2E_WEB_PORT` / `E2E_API_PORT` | `3100` / `8100` | 떠 있는 서버를 재사용하지 않는다 (다른 프로젝트 서버를 테스트하는 사고 방지) |
+| `E2E_WEB_PORT` / `E2E_API_PORT` | `3100` / `8100` 부터 +1 씩 빈 번호 | 떠 있는 서버를 재사용하지 않는다 (다른 프로젝트 서버를 테스트하는 사고 방지) — 여러 프로젝트의 E2E 가 같이 돌아도 된다 |
 
 CI 의 `e2e` 잡은 빈 DB 에 마이그레이션을 처음부터 적용하고 `alembic check` 로 모델 · 리비전 어긋남도 본다.
 
