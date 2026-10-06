@@ -224,7 +224,7 @@ export const decide = (state) => {
       phase: current,
       text:
         `phase ${current.n}/${last} 「${current.name}」 을 ${started ? "이어서 한다" : "시작한다"}. ` +
-        "`.claude/commands/autopilot.md` 의 \"phase 하나\" 순서대로: PROGRESS 🔄 → 구현(탐색 없이 · 백엔드 + 화면 병렬 · 테스트) → phase E2E → " +
+        "`.claude/skills/autopilot/SKILL.md` 의 \"phase 하나\" 순서대로: PROGRESS 🔄 → 구현(탐색 없이 · 백엔드 + 화면 병렬 · 테스트) → phase E2E → " +
         `/verify phase ${current.n} quick → ❌ 고치기 → PROGRESS ✅ + \`- 검증:\` 줄 → 커밋 \`feat: phase ${current.n}: ${current.name}\`. ${RULES}`,
     };
   }
@@ -237,7 +237,7 @@ export const decide = (state) => {
     kind: "finish",
     stage: "finish",
     text:
-      `phase 가 전부 끝났다 (✅ ${done} · ❌ ${failed}). \`.claude/commands/autopilot.md\` 의 "마무리" 순서대로 하라. ` +
+      `phase 가 전부 끝났다 (✅ ${done} · ❌ ${failed}). \`.claude/skills/autopilot/SKILL.md\` 의 "마무리" 순서대로 하라. ` +
       `아직 없는 것: ${missing.join(", ")}. ${RULES}`,
   };
 };
@@ -565,8 +565,8 @@ export const autoContinueOn = (file = join(process.env.CLAUDE_CONFIG_DIR || join
   } catch (err) {
     if (err?.code !== "ENOENT") return `${file} 를 읽지 못해 그대로 둔다 — /config 에서 "Continue automatically at usage limit" 를 켠다`;
   }
-  // 커맨드 사이를 잇는 Skill 호출(/plan → /autopilot)은 프로젝트 허용("Skill")으로는 확인 창이 뜬다 — 새 폴더는 프로젝트 설정을
-  // 아직 안 믿고, 커맨드의 allowed-tools 는 그 턴에서 끝난다. 그래서 사용자 설정에 이름째 허용한다
+  // 스킬 사이를 잇는 Skill 호출(/plan → /autopilot)은 프로젝트 허용("Skill")으로는 확인 창이 뜬다 — 새 폴더는 프로젝트 설정을
+  // 아직 안 믿고, 스킬의 allowed-tools 는 그 턴에서 끝난다. 그래서 사용자 설정에 이름째 허용한다
   const allow = settings.permissions?.allow ?? [];
   const missing = CHAIN_SKILLS.filter((rule) => !allow.includes(rule));
   if (settings.autoContinueAtUsageLimit === true && !missing.length) {

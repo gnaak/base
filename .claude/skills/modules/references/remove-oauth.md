@@ -75,14 +75,14 @@ PP unset VITE_APP_PUBLIC_GOOGLE_CLIENT_ID --file frontend/.env ; PP unset VITE_A
 `README.md`(맨 위 소개 · 들어 있는 것 표 — 둘 다 빼면 "없음" 열에 사용자 로그인 화면) · `CLAUDE.md` · `backend/CLAUDE.md` · `frontend/CLAUDE.md` ·
 `docs/guides/index.html`(소셜 로그인 절) + `06-kakao-login.html` · `07-google-login.html` + `img/README.md` 의 06-* · 07-* 행 ·
 `skills/security/SKILL.md`(frontmatter description 의 "OAuth state · 이메일 검증" · 3단계 — 뒤 단계 번호를 당긴다) + `references/oauth.md` 삭제(둘 다일 때) ·
-`skills/deploy/SKILL.md` · `commands/setup.md` · `plan.md`(인터뷰) ·
+`skills/deploy/SKILL.md` · `skills/setup` · `skills/plan`(인터뷰) ·
 에이전트 `plan-researcher` · `prd-writer` · `page-mapper` · `fe-ui-builder` · `fe-api-connector` · `be-external-api` · `be-api-builder`("로그인·OAuth·비번재설정")
 
 ## 남겨 두는 것
 
 - nginx `location /api/auth` · `auth_limit` — 이메일 로그인 · refresh 도 이 한도를 쓴다
 - `frontend/index.html` 의 `google-site-verification` · `deploy/site.conf` 의 "구글이 soft 404" — 검색(SEO) 이야기다
-- `commands/start.md` 의 인터뷰 질문(고객이 어떤 로그인을 원하는지) — 다음 프로젝트를 위한 질문이다
+- `skills/start` 의 인터뷰 질문(고객이 어떤 로그인을 원하는지) — 다음 프로젝트를 위한 질문이다
 - `page-mapper.md` 의 "PG 창 · 카카오 동의" — 화면 흐름의 일반 예시
 - `tb_users.password`(nullable) · `profile_image`
 
@@ -91,7 +91,7 @@ PP unset VITE_APP_PUBLIC_GOOGLE_CLIENT_ID --file frontend/.env ; PP unset VITE_A
 ```bash
 # 둘 다 뺐을 때 — 아무것도 안 나와야 한다 (하나만 뺐으면 그 업체 이름만 남기고)
 git grep --untracked -n -i -E "kakao|google|oauth|카카오|구글|소셜 로그인" -- . ':!CHANGELOG.md' ':!need.md' ':!backend/uv.lock' ':!frontend/package-lock.json' ':!.claude/skills/seo' ':!.claude/skills/modules' \
-  | grep -v -E "google-site-verification|NOAUTH|카카오톡|soft 404|commands/start\.md|PG 창"
+  | grep -v -E "google-site-verification|NOAUTH|카카오톡|soft 404|skills/start/SKILL\.md|PG 창"
 git ls-files --others --cached --exclude-standard backend/app frontend/src | grep -i -E "google|kakao|oauth"
 PP line kakao_client_id ; PP line google_client_id   # "줄이 없습니다" 여야 한다 — 빈 값으로 남은 키는 기동 거부가 안 나서 놓친다
 # lazy property 가 지운 모듈을 가리키지 않는지 — 전부 한 번씩 불러 본다

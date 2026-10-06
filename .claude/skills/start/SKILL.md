@@ -14,9 +14,12 @@ $ARGUMENTS
 - 쉬운 말로. 명령어 · 파일 경로는 필요할 때만 보여 주고, 무엇을 하는지 한 줄로 먼저 말한다 ("DB 를 만들게요")
 - **처음부터 끝까지 사용자의 언어(한국어)로** — 진행 보고도. 도구 출력 · 에이전트 보고가 영어여도 따라가지 않는다
   (지난 시험에서 셋업 중간부터 영어로 바뀌었다)
-- **명령마다 "허용할까요?" 가 뜨지 않게** — 이 커맨드의 `allowed-tools` 가 셸 · 스킬 · 웹 · 파일을 미리 허용한다.
-  새로 받은 폴더는 아직 신뢰 전이라 `.claude/settings.json` 의 허용 규칙이 안 먹는데, 커맨드의 `allowed-tools` 는 신뢰와 상관없이 먹는다
-  (금지 목록은 그대로 막는다). 대신 **이 커맨드를 부른 한 턴 동안만** 유효하다 — 사용자가 새 메시지를 보내면 풀린다.
+- **명령마다 "허용할까요?" 가 뜨지 않게** — 이 스킬의 `allowed-tools` 가 셸 · 스킬 · 웹 · 파일을 미리 허용한다.
+  새로 받은 폴더는 아직 신뢰 전이라 `.claude/settings.json` 의 허용 규칙이 안 먹는데, **스킬**(`.claude/skills/*/SKILL.md`)의 `allowed-tools` 는
+  신뢰와 상관없이 먹는다 — `.claude/commands/` 에 두면 안 먹는다 (금지 목록은 그대로 막는다). 파일을 Read 로 읽고 따라 하면 안 걸린다 — Skill 로 부를 것.
+  대신 **이 스킬을 부른 한 턴 동안만** 유효하다 — 사용자가 새 메시지를 보내면 풀린다.
+- **셸 명령에서 `PATH` 를 바꾸지 않는다** (`export PATH=…` · `$env:Path = …`) — `PATH` 같은 특수 변수를 건드리는 명령은 허용이 있어도 확인 창이 뜬다.
+  설치 직후 새 경로가 필요하면 프로그램을 전체 경로로 부른다 (4 단계)
   그래서 끝까지 AskUserQuestion 으로 이어 가고(답은 새 메시지가 아니라 같은 턴이다), 사용자가 선택지 밖에서 새 메시지를 보냈다면
   **다른 도구보다 먼저** Skill 로 `start` 를 다시 불러 허용을 다시 건다 (0 단계가 어디까지 했는지 보고 이어서 한다).
   새 메시지마다 `UserPromptSubmit` 훅(`.claude/hooks/prompt-submit.sh`)이 이걸 다시 알려 준다
@@ -162,17 +165,11 @@ GitHub 은 여기서 묻지 않는다 — 저장소는 배포할 때("배포해�
 
 - winget 은 **항상** `--accept-package-agreements --accept-source-agreements` 를 붙인다 — 안 붙이면 처음 쓸 때 동의를 묻느라 멈춘다
 - 설치를 시작하기 전에 한 줄: "Node.js 를 설치할게요 — 확인 창이 뜨면 '예' 를 눌러 주세요"
-- **설치 직후에도 VS Code 를 껐다 켜지 않는다** — 지금 세션은 옛 PATH 를 갖고 있으니 명령마다 새 경로를 앞에 붙여 쓴다.
-  확인도 그렇게 한다 (Bash 도구는 명령마다 셸이 새로 떠서, 매번 붙여야 한다):
-  ```bash
-  # Git Bash (Windows) — 설치된 것만 앞에 붙여도 된다
-  export PATH="/c/Program Files/nodejs:/c/Program Files/Git/cmd:$HOME/AppData/Local/Microsoft/WinGet/Links:$HOME/.local/bin:$PATH"
-  ```
-  ```powershell
-  # PowerShell — 시스템 · 사용자 PATH 를 레지스트리에서 다시 읽는다
-  $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
-  ```
-  그래도 못 찾을 때만 "VS Code 를 껐다 켜고 `/start` 를 다시 쳐 주세요" 로 멈춘다
+- **확인은 그냥 부른다** (`uv --version; node --version; git --version`) — 이미 있는 PC 가 대부분이다. `PATH` 를 앞에 붙이지 않는다 (확인 창이 뜬다)
+- **설치 직후에도 VS Code 를 껐다 켜지 않는다** — 지금 세션은 옛 PATH 를 갖고 있어 방금 설치한 것을 이름으로 못 찾는다.
+  그 도구만 **전체 경로로** 부른다 (Git Bash 기준): Node `"/c/Program Files/nodejs/node.exe"` · npm `"/c/Program Files/nodejs/npm"` ·
+  Git `"/c/Program Files/Git/cmd/git.exe"` · uv `"$HOME/.local/bin/uv.exe"` (없으면 `"$HOME/AppData/Local/Microsoft/WinGet/Links/uv.exe"`).
+  그래도 안 되면 "VS Code 를 껐다 켜고 아무 말이나 보내 주세요" 로 멈춘다 — 다시 열면 이어서 한다
 - winget 이 없거나(오래된 Windows) 설치가 실패하면 그때 `docs/guides/02-tools.html` 을 열어 손으로 하게 한다
 - `curl … | sh` 로 설치하지 않는다 (`.claude/settings.json` 이 막아 둔 형태다)
 
