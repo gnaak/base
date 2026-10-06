@@ -113,8 +113,8 @@ macOS·Linux·Git Bash 는 `sh infra/tf.sh …`. 실행 정책에 막히면
 ./infra/tf.ps1 output -raw github_variables
 ```
 
-나온 세 줄을 `gh` CLI 로 실행하거나, 저장소 **Settings → Secrets and variables → Actions → Variables**
-에 손으로 넣는다 (비밀이 아니라 Variables 다). 넣기 전까지 CI 의 `deploy` 잡은 **건너뛴다** — 실패가 아니다.
+첫 줄 주소(저장소 **Settings → Secrets and variables → Actions → Variables**)를 열고 나머지 세 줄을
+**New repository variable** 로 넣는다 (비밀이 아니라 Variables 다). 넣기 전까지 CI 의 `deploy` 잡은 **건너뛴다** — 실패가 아니다.
 
 ### OAuth · 외부 API 키 (쓰는 것만)
 

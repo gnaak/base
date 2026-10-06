@@ -18,11 +18,12 @@ output "release_bucket" {
 }
 
 output "github_variables" {
-  description = "GitHub 저장소 → Settings → Secrets and variables → Actions → Variables 에 넣는다 (비밀 아님). gh CLI 가 있으면 그대로 실행"
+  description = "첫 줄 주소(저장소 Settings → Secrets and variables → Actions → Variables)에서 New repository variable 로 세 개를 넣는다 (비밀 아님)"
   value       = <<-EOT
-    gh variable set AWS_DEPLOY_ROLE_ARN --repo ${var.github_repo} --body "${aws_iam_role.deploy.arn}"
-    gh variable set AWS_REGION          --repo ${var.github_repo} --body "${data.aws_region.current.region}"
-    gh variable set APP_PROJECT         --repo ${var.github_repo} --body "${var.project}"
+    https://github.com/${var.github_repo}/settings/variables/actions
+    AWS_DEPLOY_ROLE_ARN = ${aws_iam_role.deploy.arn}
+    AWS_REGION          = ${data.aws_region.current.region}
+    APP_PROJECT         = ${var.project}
   EOT
 }
 
