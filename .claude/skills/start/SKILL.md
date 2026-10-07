@@ -235,7 +235,19 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
 7. **화면 쪽** — `npm --prefix frontend install`, 이어서 `npm --prefix frontend exec -- playwright install chromium`(자동 확인용 브라우저, 처음 한 번 · 수백 MB)
 8. **이름 입히기** — `frontend/index.html` 의 `BASE`(제목 · og:title · og:site_name · JSON-LD name) → 표시명,
    "프로젝트 한 줄 소개" 두 곳 → 한 줄 소개. `example.com`(도메인)은 그대로 — 운영 도메인을 정할 때 `/setup` ②
-9. **테스트는 여기서 돌리지 않는다** — `/autopilot` 이 phase 1 전에 "기준선" 으로 전부(pytest · 화면 테스트 · E2E) 돌리고,
+9. **팀즈 알림 (선택)** — 기획 · 개발 · 배포 · 서버 에러를 채널로 받는다. 주소(웹후크)는 비밀값이라 메모장으로. `node scripts/teams.mjs status`:
+   - `있음` (1 의 `PP pc` 가 PC 기본값에서 옮겼다) → **묻지 않고** `node scripts/teams.mjs text "{표시명} 연결 확인" "이 채널로 기획 · 개발 진행이 와요"` 를 보내고 한 줄로 알린다
+   - `없음` → AskUserQuestion "기획 · 개발 진행을 팀즈 채널로 받아 볼래요? 단계마다 카드가 한 장씩 와서, 자리를 비워도 휴대폰으로 볼 수 있어요" [받을래요 / 안 받아요]
+     - 안 받아요 → 넘어간다. "나중에 `backend/.env` 의 `teams_webhook_url` 한 줄로 켤 수 있어요" 한 줄
+     - 받을래요 →
+       1. `docs/guides/11-teams.html` 을 브라우저로 연다 (팀즈에서 주소 만드는 법)
+       2. `PP line teams_webhook_url` 로 줄 번호를 얻고, 위 MySQL 비밀번호처럼 `backend/.env` 를 메모장으로 연다 (줄이 없으면 맨 아래에 새로 적게)
+       3. AskUserQuestion "열린 안내대로 팀즈에서 주소를 만들어, 메모장 ○번째 줄 `teams_webhook_url=` 뒤에 붙여 넣고 저장해 주세요" [넣었어요 / 막혔어요]
+       4. `node scripts/teams.mjs text "{표시명} 연결 확인" "이 채널로 기획 · 개발 진행이 와요"` — 종료 코드 2 면 팀즈가 거절한 것(주소가 잘렸거나 틀림) →
+          3 을 한 번 더. AskUserQuestion "채널에 '연결 확인' 카드가 왔나요?" [왔어요 / 안 왔어요]
+       5. 왔으면 "다음 프로젝트부터 안 묻게 `~/.base/local.env` 에도 같은 줄을 적어 두면 돼요" 한 줄. 두 번 해도 안 되면 넘어간다 — 기획이 기다리지 않게
+          (주소가 틀려도 알림만 안 갈 뿐 개발은 그대로 돈다)
+10. **테스트는 여기서 돌리지 않는다** — `/autopilot` 이 phase 1 전에 "기준선" 으로 전부(pytest · 화면 테스트 · E2E) 돌리고,
    설정 문제면 거기서 고친다. 여기서 또 돌리면 몇 분 늦게 기획에 들어갈 뿐이다. DB · Redis 연결은 4 의 `check` 와 5 의 `alembic` 이 이미 봤다.
 
 ## 6. 셋업 결과 커밋
@@ -254,6 +266,7 @@ GitHub 은 여기서 연결하지 않는다 — 배포할 때 deploy 스킬 0 �
 | DB · Redis | `db_{slug}` · `_test` · `_e2e` — 이미 있던 MySQL 인지, 이번에 설치했는지(서비스 `MySQL84`) / Redis — 이미 있던 것(번호) 또는 메모리 |
 | 관리자 | `admin` / `1234` · 고객은 소셜 로그인 버튼(키가 없으면 테스트 고객 `test` 로). 화면: `node scripts/dev.mjs --open` 이 띄운 주소의 `/admin` (3000 이 쓰이고 있으면 3001 …) |
 | 확인 | DB · Redis 연결 · 테이블 생성 (테스트 전체는 개발 시작 전 기준선에서) |
+| 알림 | 팀즈 — 연결됨 / 안 씀 (나중에 `teams_webhook_url` 한 줄) |
 | git | 새 기록 (GitHub 은 배포할 때 연결 — "배포해줘") |
 
 그리고 **묻지 않고 바로 기획을 시작한다** — 한 줄로 알린다: "이어서 기획과 개발까지 사람 없이 돌아요. 기획(리서치 → 기획서 → 화면 목록 →

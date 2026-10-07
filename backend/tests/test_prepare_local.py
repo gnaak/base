@@ -230,6 +230,18 @@ def test_PC_기본값은_접속값만_옮기고_값을_찍지_않는다(tmp_path
     assert "pc-secret" not in capsys.readouterr().out
 
 
+def test_PC_기본값의_팀즈_주소도_옮긴다(tmp_path, capsys):
+    src = tmp_path / "local.env"
+    src.write_text("teams_webhook_url=https://a.example/hook?sig=pc-sig\n", encoding="utf-8")
+    env = tmp_path / ".env"
+    env.write_text("teams_webhook_url=\n", encoding="utf-8")
+
+    assert prepare_local.apply_pc_defaults(src, env) == 0
+
+    assert env.read_text(encoding="utf-8") == "teams_webhook_url=https://a.example/hook?sig=pc-sig\n"
+    assert "pc-sig" not in capsys.readouterr().out
+
+
 def test_PC_기본값이_없으면_그대로_둔다(tmp_path):
     env = tmp_path / ".env"
     env.write_text("local_mysql_password=\n", encoding="utf-8")

@@ -5,6 +5,7 @@
 //   node scripts/teams.mjs phase <커밋>          phase 커밋 본문([v] · [ ] · 다음:)을 카드로
 //   node scripts/teams.mjs plan "<한 줄 요약>"    /plan 진행 — PRD/ 파일이 있는지로 단계 체크리스트를 만든다
 //   node scripts/teams.mjs text "<제목>" "<내용>"
+//   node scripts/teams.mjs status                주소가 있는지만 — "있음" / "없음" (값은 찍지 않는다)
 //
 // /autopilot 게이트가 phase 커밋이 새로 생길 때마다, /plan 이 단계를 끝낼 때마다 부른다.
 // 실패해도 조용히 끝난다 (알림 때문에 개발이 멈추지 않게).
@@ -136,7 +137,9 @@ if (isMain) {
   const url = webhookUrl();
   const project = basename(ROOT);
   let payload = null;
-  if (command === "phase" && args[0]) {
+  if (command === "status") {
+    console.log(url ? "있음" : "없음");
+  } else if (command === "phase" && args[0]) {
     const [subject, ...body] = git("log", "-1", "--format=%s%n%b", args[0]).split("\n");
     payload = phaseCard(parsePhaseCommit(subject, body.join("\n")), project);
   } else if (command === "plan") {
@@ -144,7 +147,7 @@ if (isMain) {
   } else if (command === "text" && args[0]) {
     payload = textCard(args[0], args[1] ?? "");
   } else {
-    console.log('사용법: teams.mjs phase <커밋> | plan "<요약>" | text "<제목>" "<내용>"');
+    console.log('사용법: teams.mjs phase <커밋> | plan "<요약>" | text "<제목>" "<내용>" | status');
     process.exitCode = 1;
   }
   if (payload && url) process.exitCode = (await send(url, payload)) ? 0 : 2;

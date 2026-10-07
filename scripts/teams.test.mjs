@@ -91,6 +91,16 @@ test("주소가 없으면 아무것도 안 하고 0 으로 끝난다", async (t)
   assert.equal(r.stdout, "");
 });
 
+test("status — 주소가 있는지만 찍고 값은 찍지 않는다", async (t) => {
+  const root = tempDir(t);
+  const status = (url) =>
+    run(process.execPath, [SCRIPT, "status"], { env: { ...process.env, AUTOPILOT_ROOT: root, TEAMS_WEBHOOK_URL: url } });
+  assert.equal((await status("")).stdout.trim(), "없음");
+  const r = await status("https://a.example/hook?sig=secret");
+  assert.equal(r.stdout.trim(), "있음");
+  assert.doesNotMatch(r.stdout, /secret/);
+});
+
 test("주소가 있으면 카드를 POST 하고, 받는 쪽이 실패하면 2 로 끝난다", async (t) => {
   const received = [];
   let status = 202;

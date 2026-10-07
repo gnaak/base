@@ -12,7 +12,7 @@
     uv --directory backend run python -m scripts.prepare_local <명령>
 
     secrets                  빈 jwt_secret · hash_key 채우기
-    pc                       이 PC 의 MySQL · Redis 접속값(~/.base/local.env)을 .env 로
+    pc                       이 PC 의 MySQL · Redis 접속값 · 팀즈 주소(~/.base/local.env)를 .env 로
                              — 한 번 적으면 프로젝트마다 그대로
     set local_mysql_db db_x  비밀이 아닌 값 바꾸기 (비밀값은 비우기만)
     set local_redis_host memory   Redis 설치 없이 — 로컬 전용 메모리 Redis
@@ -46,11 +46,13 @@ SECRET_HINT = re.compile(r"password|secret|token|api_key|hash_key|client_secret"
 REDIS_MEMORY = "memory"  # settings.REDIS_MEMORY — 여기서 settings 를 불러오면 막 받은 .env 에서 검증에 걸린다
 # 0 은 기본값이라 다른 프로젝트가 쓰고 있을 가능성이 가장 크고, 15 는 E2E 가 쓴다
 CANDIDATE_REDIS_DBS = range(1, 15)
-# 이 PC 에 깔린 MySQL · Redis 접속값 — 프로젝트를 새로 받을 때마다 같으니 한 번만 적는다 (`pc` 명령)
+# 이 PC 에 깔린 MySQL · Redis 접속값 — 프로젝트를 새로 받을 때마다 같으니 한 번만 적는다 (`pc` 명령).
+# 팀즈 알림 주소도 — 카드에 프로젝트 이름이 찍혀서 한 채널로 받아도 된다
 PC_DEFAULTS = Path.home() / ".base" / "local.env"
 PC_KEYS = (
     "local_mysql_user", "local_mysql_password", "local_mysql_host", "mysql_port",
     "local_redis_host", "local_redis_port", "local_redis_password",
+    "teams_webhook_url",
 )
 DB_NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
@@ -107,7 +109,7 @@ def set_value(key: str, value: str, env_file: Path = ENV_FILE) -> int:
 
 
 def apply_pc_defaults(src: Path = PC_DEFAULTS, env_file: Path = ENV_FILE) -> int:
-    """이 PC 의 MySQL · Redis 접속값(`~/.base/local.env`)을 backend/.env 에 옮긴다.
+    """이 PC 의 MySQL · Redis 접속값 · 팀즈 주소(`~/.base/local.env`)를 backend/.env 에 옮긴다.
     프로젝트마다 다시 적지 않게.
 
     저장소 밖 · 내 PC 에만 있는 파일이라 비밀번호를 둬도 git 에 안 간다

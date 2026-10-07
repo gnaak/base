@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>팀즈 알림</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+<a class="back" href="index.html">← 안내 목록</a>
+<h1>팀즈 알림</h1>
+<p class="lead">자는 동안 돈 개발 · 배포 · 서버 에러를 팀즈 채널로 받아요. 팀즈에서 <b>주소(웹후크) 하나</b>를 만들어 메모장에 붙여 넣으면 끝이에요. 안 써도 아무 문제 없어요 — 언제든 나중에 켤 수 있어요.</p>
+<ul class="meta"><li>5분</li><li>필요: 회사 · 학교 Microsoft 365 계정의 팀즈</li><li><code>/start</code> 가 물어봐요</li></ul>
+
+<h2>무엇이 오나</h2>
+<table>
+  <tr><th>언제</th><th>카드</th></tr>
+  <tr><td>기획</td><td>단계가 끝날 때마다 — 브리프 · 리서치 · 기획서 · 화면 목록 · 디자인 · 개발 계획</td></tr>
+  <tr><td>개발</td><td>phase 가 끝날 때마다 — 완료 기준 <code>✅</code> / <code>⬜</code> 와 다음 phase, 막혀서 넘긴 phase, 다 끝난 결과</td></tr>
+  <tr><td>배포</td><td>완료 · 실패(어느 단계에서) · 이전 버전으로 자동 되돌림</td></tr>
+  <tr><td>서버 에러</td><td>처리 못 한 에러(500) — 어디서 났는지만. 같은 에러는 10분에 한 번</td></tr>
+</table>
+
+<h2>주소 만들기</h2>
+<ol class="steps">
+  <li>
+    <strong>채널에서 워크플로 열기</strong>
+    알림을 받을 채널 이름 옆 <b>⋯</b> → <b>워크플로</b>.
+    <figure class="shot" data-shot="11-1.png" data-what="팀즈 채널 이름 옆 ⋯ 메뉴 — 워크플로"></figure>
+  </li>
+  <li>
+    <strong>템플릿 고르기</strong>
+    <b>웹후크 요청이 수신되면 채널에 게시</b> (영문: <i>Post to a channel when a webhook request is received</i>) → 이름을 정하고 → 팀 · 채널 확인 → <b>워크플로 추가</b>.
+    <figure class="shot" data-shot="11-2.png" data-what="워크플로 템플릿 목록 — 웹후크 요청이 수신되면 채널에 게시"></figure>
+  </li>
+  <li>
+    <strong>주소 복사</strong>
+    마지막 화면에 나오는 주소(<code>https://…</code>)를 복사해요.
+  </li>
+  <li>
+    <strong>메모장에 붙여 넣기</strong>
+    Claude 가 여는 <code>backend/.env</code> 의 이 줄에 넣고 저장해요. 대화창에는 붙이지 않아요.
+    <pre><code>teams_webhook_url=https://...</code></pre>
+    Claude 가 "연결 확인" 카드를 보내요 — 채널에 오면 끝이에요.
+  </li>
+</ol>
+
+<div class="box"><strong>주소는 비밀번호처럼</strong><p>이 주소만 있으면 누구나 그 채널에 글을 쓸 수 있어요. 대화 · 코드 · 캡처에 남기지 말고 <code>.env</code> 에만 둬요. 새어 나갔으면 워크플로를 지우고 새로 만들어요.</p></div>
+
+<h2>알아 두기</h2>
+<ul>
+  <li>다음 프로젝트부터 다시 안 물어보게 하려면 <code>내 사용자 폴더\.base\local.env</code> 에도 같은 줄을 적어 둬요 — <code>/start</code> 가 새 프로젝트마다 옮겨요.</li>
+  <li>서버(운영)에는 "배포해줘" 할 때 Claude 가 같이 옮겨요. 그 배포부터 배포 결과 · 서버 에러가 와요.</li>
+  <li>워크플로는 만든 사람 계정으로 돌아요. 그 계정이 없어지면 알림도 멈춰요.</li>
+  <li><b>워크플로</b> 메뉴나 템플릿이 안 보이면 회사 관리자가 막아 둔 거예요 — 관리자에게 Power Automate(워크플로)를 열어 달라고 해요.</li>
+</ul>
+</main>
+<script src="guide.js"></script>
+</body>
+</html>
