@@ -6,6 +6,7 @@
 
 | 날짜 | 커밋 | 영역 | 바뀐 것 | 왜 |
 | --- | --- | --- | --- | --- |
+| 10-07 | `226581b` | 배포 | OIDC ID 꼴 sub(`github_owner_id` · `github_repo_id`) · SSM 경로 끝 슬래시 · nginx `listen 443 ssl http2` · API 보안 헤더 중복 제거 · 배포 대상은 `.github/deploy-target.env`(GitHub Variables 없이) · `infra/ssm_put.py`(앱 키 → Parameter Store) · SSH 선택(`ssh_allowed_cidrs` · `ssh_public_key`) | titan_live 첫 배포에서 막힌 것들 (조직 저장소 · Ubuntu 24.04 nginx 1.24 · gh 없이) |
 | 10-06 | `d86100c` | 권한 | SessionStart 훅이 `.claude/settings.local.json` 에 `settings.json` 의 허용 목록을 만든다 · UserPromptSubmit 훅 뺌 · `/start` 는 `PATH` 를 바꾸지 않는다 | 새 폴더(신뢰 전)는 `settings.json` 허용도 스킬 `allowed-tools` 도 안 먹어 셸 명령마다 확인 창 — git 밖 local 파일의 허용만 먹는다 |
 | 10-06 | `749650d` | 권한 | start · plan · autopilot · verify · test · setup 을 `commands/` → `skills/<이름>/SKILL.md` | 문서상 스킬 `allowed-tools` 만 신뢰와 무관 (실제로는 위 local 파일로 해결) |
 | 10-06 | `f887534` | 테스트 | E2E 포트 3100 · 8100 이 쓰이고 있으면 +1 씩 빈 번호 | 여러 프로젝트의 E2E 가 같이 돌아도 겹치지 않게 |
