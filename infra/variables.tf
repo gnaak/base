@@ -60,6 +60,18 @@ variable "github_repo" {
   }
 }
 
+variable "github_owner_id" {
+  description = "GitHub 조직/사용자 숫자 ID. 조직이 OIDC sub 를 ID 꼴(repo:owner@ID/name@ID:…)로 보내면 github_repo_id 와 같이 적는다"
+  type        = number
+  default     = null
+}
+
+variable "github_repo_id" {
+  description = "GitHub 저장소 숫자 ID (github_owner_id 참고). 배포가 'Not authorized to perform sts:AssumeRoleWithWebIdentity' 로 막히면 CloudTrail 의 sub 에서 확인"
+  type        = number
+  default     = null
+}
+
 variable "create_github_oidc_provider" {
   description = "GitHub OIDC 공급자는 계정당 하나다. 이 계정에 이미 있으면(다른 프로젝트가 만들었으면) false"
   type        = bool
@@ -70,6 +82,23 @@ variable "instance_type" {
   description = "앱 + nginx + Redis 가 한 대에 올라간다 (빌드는 CI 가 한다). x86 만 — AMI 가 amd64 다"
   type        = string
   default     = "t3.small"
+}
+
+variable "ssh_allowed_cidrs" {
+  description = "SSH(22)를 열어 줄 IP 대역 (예: [\"1.2.3.4/32\"]). 비우면 22 는 닫히고 SSM(Session Manager)으로만 들어간다. 키 로그인만 된다"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.ssh_allowed_cidrs : can(cidrhost(c, 0)) && c != "0.0.0.0/0"])
+    error_message = "ssh_allowed_cidrs 는 CIDR 형식(1.2.3.4/32)이고, 0.0.0.0/0(전 세계)은 안 됩니다."
+  }
+}
+
+variable "ssh_public_key" {
+  description = "SSH 공개키 한 줄 (ssh-rsa … / ssh-ed25519 …). 배포할 때마다 서버 ubuntu 의 authorized_keys 에 넣는다 — 서버를 교체하지 않는다. 개인키는 infra/.ssh/ (커밋 안 함)"
+  type        = string
+  default     = ""
 }
 
 variable "volume_size" {

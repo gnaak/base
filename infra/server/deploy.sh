@@ -115,6 +115,17 @@ ssm_get() {
 edge=$(ssm_get server/edge) || edge=cloudflare
 echo "앞단: $edge"
 
+# SSH 공개키 — infra/variables.tf 의 ssh_public_key (없으면 아무것도 안 한다). 22 는 ssh_allowed_cidrs 가 연다
+if ssh_key=$(ssm_get server/ssh_public_key) && [ -n "$ssh_key" ]; then
+  ssh_dir="$(getent passwd "$user" | cut -d: -f6)/.ssh"
+  install -d -m 700 -o "$user" -g "$group" "$ssh_dir"
+  touch "$ssh_dir/authorized_keys"
+  grep -qxF "$ssh_key" "$ssh_dir/authorized_keys" || echo "$ssh_key" >> "$ssh_dir/authorized_keys"
+  chown "$user:$group" "$ssh_dir/authorized_keys"
+  chmod 600 "$ssh_dir/authorized_keys"
+  echo "SSH 공개키: authorized_keys 에 있음"
+fi
+
 # 아래가 바꾼 것을 nginx -t 실패 때 되돌릴 수 있게 둔다
 realip=$nginx_dir/conf.d/edge-realip.conf
 edge_backup=$(mktemp -d)

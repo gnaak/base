@@ -44,7 +44,7 @@ main 푸시 ─▶ CI: backend · frontend · e2e · infra ─▶ deploy: 운영
 | 되돌리고 싶다 · 마이그레이션이 이전 코드와 맞나 | `references/rollback.md` |
 
 처음 올리는 순서는 `infra/README.md` 1~2절 그대로다: AWS 키 → 네임서버 → 파일 두 개 → `tf.ps1 bootstrap · init · plan · apply`
-→ GitHub Variables 3개 → Parameter Store 에 OAuth 키 → main 푸시. 각 단계에서 사람이 할 일과 기다릴 것(네임서버 반영)을 짚어 준다.
+→ 배포 대상 파일(`.github/deploy-target.env`) → Parameter Store 에 OAuth 키 → main 푸시. 각 단계에서 사람이 할 일과 기다릴 것(네임서버 반영)을 짚어 준다.
 
 ## "배포해줘" — 처음 올리기를 진행한다
 
@@ -58,16 +58,18 @@ main 푸시 ─▶ CI: backend · frontend · e2e · infra ─▶ deploy: 운영
 | 1. 앞단 고르기 | `infra/terraform.tfvars` 의 `edge` | AskUserQuestion [cloudflare — 무료 (추천) / aws — ALB 월 2~3만 원] |
 | 2. AWS 키 · (cf 면) CF 토큰 | `infra/.env` 가 있고 키 줄이 비어 있지 않은지 — **값은 읽지 않는다** (`prepare_local line` 처럼 줄 번호만) | `infra/README.md` 1절 ① 을 쉬운 말로 안내 → `infra/.env.example` 을 복사해 메모장으로 연다(`-WorkingDirectory $env:USERPROFILE`) → [다 적었어요] |
 | 3. 도메인 네임서버 | `nslookup -type=NS {도메인}` 에 CF · AWS 네임서버 (cloudflare 면 CF 대시보드 Active) | 구매처에서 바꾸는 법 안내 → 반영까지 기다린다 — 반영 전에 5 를 하면 실패한다. 오래 걸리면 멈추고 "반영되면 다시 배포해줘" |
-| 4. `terraform.tfvars` | 파일 · `project` · `aws_account_id` · `domain` · `github_repo` | slug · 원격 주소에서 채우고, 계정 ID 와 도메인만 묻는다 |
+| 4. `terraform.tfvars` | 파일 · `project` · `aws_account_id` · `domain` · `github_repo` | slug · 원격 주소에서 채우고, 계정 ID 와 도메인만 묻는다. 같은 질문에 **"서버에 SSH(MobaXterm 등)로도 들어가고 싶나요?"** [아니요 — Session Manager 로 충분 (추천) / 네] — 네면 `ssh-keygen -t ed25519 -N "" -C {slug} -f infra/.ssh/{slug}` (MobaXterm 은 PEM 이 편하면 `-t rsa -b 4096 -m PEM`), 공개키 한 줄을 `ssh_public_key` 에, `curl -s https://checkip.amazonaws.com` 의 IP 를 `ssh_allowed_cidrs = ["IP/32"]` 에. 조직 저장소면 OIDC sub 가 ID 꼴일 수 있다 — 막히면 `references/troubleshoot.md` |
 | 5. 만들기 | `./infra/tf.ps1 output` 이 값을 준다 | `bootstrap` · `init` · `plan` → **plan 요약과 월 비용(약 6만 원)을 보여 주고 AskUserQuestion 으로 확인받은 뒤** `apply` (10분쯤) |
-| 6. GitHub Variables | 사람에게 확인 (gh 없이는 목록을 못 본다 — 빠지면 8 의 `deploy` 잡이 건너뛴다) | `tf.ps1 output -raw github_variables` 가 주는 주소를 브라우저로 열고, 세 줄(이름 = 값, 비밀 아님)을 "New repository variable" 로 넣게 한다 → [다 넣었어요] |
-| 7. 외부 키 | 앱이 쓰는 키(`RawEnv` 의 비밀 필드 중 로컬에서 값이 있는 것) 목록 | Parameter Store 이름 목록을 표로 주고 사람이 콘솔에 넣는다 (`infra/README.md` "OAuth · 외부 API 키") |
+| 6. 배포 대상 파일 | `.github/deploy-target.env` 에 역할 ARN 이 있다 | `tf.ps1 output -raw deploy_target` 의 세 줄을 Write 도구로 그 파일에 그대로 쓴다 (비밀 아님 — PowerShell `>` 는 UTF-16 이라 쓰지 않는다). 8 의 커밋에 같이 들어간다. 사람 손 · 웹 설정 없음 |
+| 7. 외부 키 | 앱이 쓰는 키(`RawEnv` 의 비밀 필드 중 로컬에서 값이 있는 것)가 `/<project>/backend/` 에 있는지 — `infra/ssm_put.py` 가 끝에 이름 목록을 찍는다 | **사람 손 없이 옮긴다**: `uv run --no-project --with boto3 python infra/ssm_put.py <이름…>` (backend/.env → SecureString, 값은 안 찍힌다), 프론트 공개 키는 `--frontend`. 운영에서 값이 달라야 하는 것(토큰 수명 등)은 `이름=값`. 로컬에 없는 키만 사람이 콘솔에 넣는다 |
 | 8. 첫 배포 | `https://{도메인}/api/health` 200 (CI 진행은 저장소 Actions 탭 — 사람이 본다) | `infra/terraform.tfvars` · `infra/backend.hcl` 을 커밋 → `git push origin main` → health 가 200 이 될 때까지 1분 간격으로 15분 기다리고 결과를 한 줄로. 안 되면 Actions 탭의 실패 단계를 물어 `references/troubleshoot.md` |
 
 **플랫폼 · 연동에 따라 더할 것** — `PROJECT.md` phase 0 과 `DECISIONS.md` 🧑 에서 배포에 걸린 것을 찾아 같은 방식으로 넣는다
 (예: 미니앱 번들(`.ait`) 빌드와 콘솔 업로드 · 플랫폼 인증서(mTLS) · 콜백 URL 등록 · PG 운영 키). 우리가 못 하는 콘솔 작업은 무엇을 어디에 넣을지 표로 준다.
 
 끝나면 보고: 사이트 주소 · 관리자 주소 · 월 비용 · 남은 사람 할 일. 이후는 main 에 올릴 때마다 자동 배포된다.
+SSH 를 켰으면 접속 정보도: Host = `tf.ps1 output -raw public_ip` · Username `ubuntu` · 개인키 `infra/.ssh/{slug}` (공개키는 첫 배포가 서버에 넣는다 — 그 전엔 Session Manager).
+로그는 `sudo journalctl -u fastapi -f` · `/srv/app/shared/backend/logs/`. IP 가 바뀌면 `ssh_allowed_cidrs` 를 고치고 apply.
 
 ## 함정 — 여기서 제일 많이 틀린다
 

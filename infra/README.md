@@ -107,18 +107,27 @@ cp infra/terraform.tfvars.example  infra/terraform.tfvars   # 설정 — 커밋�
 macOS·Linux·Git Bash 는 `sh infra/tf.sh …`. 실행 정책에 막히면
 `powershell -ExecutionPolicy Bypass -File infra/tf.ps1 plan`.
 
-### GitHub 연결 — 변수 3개
+### GitHub 연결 — 배포 대상 파일
 
 ```powershell
-./infra/tf.ps1 output -raw github_variables
+./infra/tf.ps1 output -raw deploy_target
 ```
 
-첫 줄 주소(저장소 **Settings → Secrets and variables → Actions → Variables**)를 열고 나머지 세 줄을
-**New repository variable** 로 넣는다 (비밀이 아니라 Variables 다). 넣기 전까지 CI 의 `deploy` 잡은 **건너뛴다** — 실패가 아니다.
+나온 세 줄(`AWS_DEPLOY_ROLE_ARN=…` · `AWS_REGION=…` · `APP_PROJECT=…`)을 **`.github/deploy-target.env`** 에 그대로 저장해 커밋한다.
+비밀이 아니다 — 역할 ARN 은 계정 번호와 역할 이름일 뿐이고, 그 역할은 OIDC 로 이 저장소의 main 에만 열린다(`github.tf`).
+PowerShell 의 `>` 는 UTF-16 으로 써서 CI 가 못 읽으니 편집기로 붙여 넣거나 Git Bash 로 리다이렉트한다.
+이 파일이 없으면 CI 의 `deploy` 잡은 **건너뛴다** — 실패가 아니다. 저장소 Variables 에 같은 이름을 넣으면 그 값이 우선한다 (gh · 웹 설정 없이도 된다).
 
 ### OAuth · 외부 API 키 (쓰는 것만)
 
-**AWS 콘솔 → Systems Manager → Parameter Store** 에 이 이름으로 넣는다. 다음 배포부터 실린다.
+로컬 `backend/.env` · `frontend/.env` 에 이미 값이 있으면 **스크립트로 옮긴다** — 값은 화면에 안 찍고, Terraform 이 만드는 값은 거부한다:
+
+```bash
+uv run --no-project --with boto3 python infra/ssm_put.py kakao_client_id kakao_client_secret openai_api_key
+uv run --no-project --with boto3 python infra/ssm_put.py --frontend VITE_APP_PUBLIC_KAKAO_REST_API_KEY
+```
+
+손으로 하려면 **AWS 콘솔 → Systems Manager → Parameter Store** 에 이 이름으로 넣는다. 다음 배포부터 실린다.
 
 | 이름 | 타입 | 값 |
 |---|---|---|
@@ -235,7 +244,7 @@ Session Manager 로 들어가 `sudo bash /srv/app/current/infra/server/rollback.
 |---|---|
 | `plan` 이 `allowed_account_ids` 로 멈춤 | `infra/.env` 키가 `aws_account_id` 와 다른 계정 것 |
 | `plan` 에서 CF zone 을 못 찾음 | 도메인이 CF 에 아직 Active 가 아니다 / 토큰의 Zone 범위가 다르다 |
-| CI 의 `deploy` 가 계속 skip | GitHub Variables 3개를 안 넣었다 |
+| CI 의 `deploy` 가 계속 skip | `.github/deploy-target.env` 가 없다 (`tf.ps1 output -raw deploy_target`) |
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | main 이 아닌 브랜치에서 돌았거나 `github_repo` 가 다르다 |
 | 도메인이 **526** | CF 가 서버 인증서를 거부 — 첫 배포 전(임시 인증서)이면 정상. 배포 뒤에도면 SSM `/<project>/tls/*` 확인 |
 | 도메인이 **521 / 522** | CF 가 서버에 못 붙음 — nginx 가 죽었거나 보안그룹 |

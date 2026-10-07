@@ -17,13 +17,12 @@ output "release_bucket" {
   value       = aws_s3_bucket.releases.id
 }
 
-output "github_variables" {
-  description = "첫 줄 주소(저장소 Settings → Secrets and variables → Actions → Variables)에서 New repository variable 로 세 개를 넣는다 (비밀 아님)"
+output "deploy_target" {
+  description = "CI 의 배포 대상 — 이 세 줄을 .github/deploy-target.env 에 그대로 저장해 커밋한다 (비밀 아님). 저장소 Variables 에 같은 이름을 넣으면 그 값이 우선한다"
   value       = <<-EOT
-    https://github.com/${var.github_repo}/settings/variables/actions
-    AWS_DEPLOY_ROLE_ARN = ${aws_iam_role.deploy.arn}
-    AWS_REGION          = ${data.aws_region.current.region}
-    APP_PROJECT         = ${var.project}
+    AWS_DEPLOY_ROLE_ARN=${aws_iam_role.deploy.arn}
+    AWS_REGION=${data.aws_region.current.region}
+    APP_PROJECT=${var.project}
   EOT
 }
 

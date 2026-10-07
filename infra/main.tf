@@ -44,8 +44,9 @@ resource "aws_security_group" "app" {
   description = "${var.project} app - HTTP/HTTPS from Cloudflare only, no SSH (use SSM)"
 
   # 443 만. http:// 리다이렉트는 앞단(CF 설정 / ALB 80 리스너)이 한다.
-  # ⚠️ 22(SSH)·8000(앱)은 열지 않는다. 접속은 SSM, 앱은 127.0.0.1 에만 바인딩된다
-  #    (deploy/fastapi.service 의 --forwarded-allow-ips 주석 참고)
+  # ⚠️ 8000(앱)은 열지 않는다. 앱은 127.0.0.1 에만 바인딩된다 (deploy/fastapi.service 의 --forwarded-allow-ips 주석 참고)
+  # 22(SSH)는 기본으로 닫혀 있다(접속은 SSM). ssh_allowed_cidrs 에 적은 IP 에만 연다 — 아래 블록.
+  # SG 를 교체하지 않으려고 description 은 그대로 둔다 (description 을 바꾸면 SG 가 새로 만들어진다)
   dynamic "ingress" {
     for_each = local.use_cf ? [local.cloudflare] : []
     content {
@@ -67,6 +68,19 @@ resource "aws_security_group" "app" {
       to_port         = 443
       protocol        = "tcp"
       security_groups = [ingress.value]
+    }
+  }
+
+  # SSH — 적어 둔 IP 에서만. 비밀번호 로그인은 Ubuntu 기본값대로 꺼져 있어 키로만 들어온다 (키: ssh_public_key).
+  # 인라인 ingress 와 별도 rule 리소스를 섞으면 서로의 규칙을 지우므로 여기 인라인으로 둔다
+  dynamic "ingress" {
+    for_each = length(var.ssh_allowed_cidrs) > 0 ? [var.ssh_allowed_cidrs] : []
+    content {
+      description = "SSH (key only)"
+      from_port   = 22
+      to_port     = 22
+      protocol    = "tcp"
+      cidr_blocks = ingress.value
     }
   }
 

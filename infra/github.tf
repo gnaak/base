@@ -18,6 +18,17 @@ locals {
   github_oidc_arn = (var.create_github_oidc_provider
     ? aws_iam_openid_connect_provider.github[0].arn
   : data.aws_iam_openid_connect_provider.github[0].arn)
+
+  # 토큰의 sub 는 두 꼴이 있다 — 이름만(repo:owner/name:…) 또는 ID 를 붙인 꼴(repo:owner@123/name@456:…).
+  # 조직 설정에 따라 ID 꼴로 오고, 그러면 이름 꼴 조건에 안 맞아 "Not authorized to perform sts:AssumeRoleWithWebIdentity" 로 막힌다.
+  # 실제로 온 sub 는 CloudTrail 의 AssumeRoleWithWebIdentity 이벤트에 있다. ID 를 적어 두면 두 꼴을 다 받는다
+  github_repo_parts = split("/", var.github_repo)
+  github_oidc_subs = compact([
+    "repo:${var.github_repo}:ref:refs/heads/main",
+    var.github_owner_id != null && var.github_repo_id != null
+    ? "repo:${local.github_repo_parts[0]}@${var.github_owner_id}/${local.github_repo_parts[1]}@${var.github_repo_id}:ref:refs/heads/main"
+    : "",
+  ])
 }
 
 resource "aws_iam_role" "deploy" {
@@ -32,8 +43,9 @@ resource "aws_iam_role" "deploy" {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
           # ⚠️ main 브랜치만. PR·다른 브랜치·포크의 워크플로는 이 역할을 못 빌린다.
-          #    워크플로에 `environment:` 를 붙이면 sub 가 바뀌어서 여기에 안 맞는다
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:ref:refs/heads/main"
+          #    워크플로에 `environment:` 를 붙이면 sub 가 바뀌어서 여기에 안 맞는다.
+          #    목록은 OR — 이름 꼴 / ID 꼴 중 하나면 된다 (위 locals)
+          "token.actions.githubusercontent.com:sub" = local.github_oidc_subs
         }
       }
     }]
@@ -69,17 +81,20 @@ resource "aws_iam_role_policy" "deploy" {
       {
         Effect = "Allow"
         Action = "ssm:GetParametersByPath"
-        Resource = [
-          "arn:aws:ssm:${data.aws_region.current.region}:${var.aws_account_id}:parameter/${var.project}/deploy",
-          "arn:aws:ssm:${data.aws_region.current.region}:${var.aws_account_id}:parameter/${var.project}/frontend",
-        ]
+        # 리소스 ARN 은 요청한 경로 문자열 그대로라 끝 슬래시가 있으면 다른 리소스로 본다 — 두 꼴을 다 적는다
+        Resource = flatten([
+          for p in ["deploy", "frontend"] : [
+            "arn:aws:ssm:${data.aws_region.current.region}:${var.aws_account_id}:parameter/${var.project}/${p}",
+            "arn:aws:ssm:${data.aws_region.current.region}:${var.aws_account_id}:parameter/${var.project}/${p}/",
+          ]
+        ])
       },
     ]
   })
 }
 
 # ── 워크플로가 읽는 값 ─────────────────────────────────────────────
-# GitHub 변수에는 역할·리전·프로젝트 셋만 넣고(outputs.tf 의 github_variables), 나머지는 여기서 읽는다
+# 역할·리전·프로젝트 셋은 .github/deploy-target.env(outputs.tf 의 deploy_target)에 두고, 나머지는 여기서 읽는다
 resource "aws_ssm_parameter" "deploy" {
   for_each = {
     instance_id    = aws_instance.app.id

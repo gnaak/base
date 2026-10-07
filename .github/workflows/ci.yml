@@ -266,33 +266,64 @@ jobs:
         run: bash infra/tests/deploy_smoke.sh
 
   # Docker 는 배포에 쓰지 않는다 — EC2 에 nginx + systemd 로 직접 올린다 (infra/server/deploy.sh)
+  # 배포 대상(역할 · 리전 · 프로젝트) — .github/deploy-target.env(infra 의 `tf output -raw deploy_target`, 비밀 아님)에서 읽는다.
+  # 저장소 Variables 에 같은 이름이 있으면 그 값이 우선한다. 둘 다 없으면(AWS 연결 전 · 템플릿 그대로) deploy 잡이 건너뛴다
+  target:
+    name: deploy-target
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      role: ${{ steps.t.outputs.role }}
+      region: ${{ steps.t.outputs.region }}
+      project: ${{ steps.t.outputs.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: t
+        env:
+          VAR_ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          VAR_REGION: ${{ vars.AWS_REGION }}
+          VAR_PROJECT: ${{ vars.APP_PROJECT }}
+        run: |
+          f=.github/deploy-target.env
+          AWS_DEPLOY_ROLE_ARN= AWS_REGION= APP_PROJECT=
+          if [ -f "$f" ]; then
+            # Windows 에서 커밋하면 줄 끝에 CR 이 붙을 수 있다 — 지우고 읽는다
+            while IFS='=' read -r k v; do
+              case "$k" in AWS_DEPLOY_ROLE_ARN|AWS_REGION|APP_PROJECT) printf -v "$k" '%s' "$v" ;; esac
+            done < <(tr -d '\r' < "$f")
+          fi
+          role="${VAR_ROLE:-$AWS_DEPLOY_ROLE_ARN}"
+          echo "role=$role" >> "$GITHUB_OUTPUT"
+          echo "region=${VAR_REGION:-$AWS_REGION}" >> "$GITHUB_OUTPUT"
+          echo "project=${VAR_PROJECT:-$APP_PROJECT}" >> "$GITHUB_OUTPUT"
+          [ -n "$role" ] || echo "배포 대상이 없다 — AWS 연결 전이라 deploy 잡을 건너뛴다 (.github/deploy-target.env)"
+
   deploy:
     name: deploy
-    needs: [backend, frontend, e2e, infra]
-    # AWS 연결 전(템플릿 그대로·막 clone 한 저장소)에는 건너뛴다.
-    # 연결 = infra/ apply 후 `tf.ps1 output github_variables` 의 세 변수를 저장소에 넣는 것
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    needs: [backend, frontend, e2e, infra, target]
+    if: needs.target.outputs.role != ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       id-token: write # OIDC — AWS 키 없이 임시 권한을 받는다 (infra/github.tf)
       contents: read
     env:
-      PROJECT: ${{ vars.APP_PROJECT }}
-      AWS_REGION: ${{ vars.AWS_REGION }}
+      PROJECT: ${{ needs.target.outputs.project }}
+      AWS_REGION: ${{ needs.target.outputs.region }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ needs.target.outputs.role }}
+          aws-region: ${{ needs.target.outputs.region }}
 
       # SSM /<project>/deploy/* → 이후 스텝의 환경변수, /<project>/frontend/* → .env.production
       - name: 배포 설정 읽기
         run: |
+          # 경로 끝에 / 를 붙이지 않는다 — 권한 검사의 리소스 ARN 이 요청 경로 문자열 그대로다
           get() {
-            aws ssm get-parameters-by-path --path "/$PROJECT/$1/" \
+            aws ssm get-parameters-by-path --path "/$PROJECT/$1" \
               --query 'Parameters[].[Name,Value]' --output text
           }
           get deploy | while IFS=$'\t' read -r name value; do echo "${name##*/}=$value"; done >> "$GITHUB_ENV"

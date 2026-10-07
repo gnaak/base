@@ -9,8 +9,10 @@
 
 | 스텝 / 메시지 | 원인 | 고칠 곳 |
 | --- | --- | --- |
-| deploy 잡이 계속 skip | GitHub Variables 3개(`AWS_DEPLOY_ROLE_ARN` 등)가 없다 — 실패가 아니다 | `tf.ps1 output -raw github_variables` → 저장소 Variables |
-| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | main 이 아닌 브랜치에서 돌았거나 `github_repo` 가 다르다 | `terraform.tfvars` |
+| deploy 잡이 계속 skip | `.github/deploy-target.env` 가 없다(또는 역할 값이 비었다) — 실패가 아니다 | `tf.ps1 output -raw deploy_target` 세 줄을 그 파일로 커밋 |
+| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | main 이 아닌 브랜치에서 돌았거나 `github_repo` 가 다르다. 또는 **조직이 sub 를 ID 꼴**(`repo:owner@123/name@456:…`)로 보낸다 | `terraform.tfvars` — ID 꼴이면 CloudTrail 의 `AssumeRoleWithWebIdentity` 이벤트에서 실제 sub 를 보고 `github_owner_id` · `github_repo_id` 를 적고 apply |
+| "배포 설정 읽기" `AccessDenied ... GetParametersByPath` | 경로 끝 슬래시 — 정책 리소스 ARN 은 요청 경로 문자열 그대로다 | `ci.yml` 은 슬래시 없이 부른다. 옛 템플릿이면 `github.tf` 정책에 두 꼴을 다 적는다 |
+| deploy.sh 가 nginx 설정 검사에서 되돌림 (`unknown directive "http2"`) | `http2 on;` 은 nginx 1.25.1+ — Ubuntu 24.04 기본은 1.24 | `deploy/site.conf` 는 `listen 443 ssl http2;` |
 | "배포 설정 읽기" 실패 (`VITE_APP_PUBLIC_BASE_URL` grep) | SSM `/<project>/frontend/*` 가 비었다 | Terraform apply 확인 |
 | "서버에 배포" 실패 | 서버의 `deploy.sh` 가 실패 — **스텝 로그의 출력에서 아래 2번 표의 메시지를 찾는다** | |
 

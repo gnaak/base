@@ -46,9 +46,14 @@ frontend/blob-report/
 # .terraform.lock.hcl 과 backend.hcl 은 커밋한다
 .terraform/
 infra/.bin/
+# SSH 개인키 — 절대 올리지 않는다
+infra/.ssh/
+*.pem
 *.tfstate
 *.tfstate.*
 *.tfplan
+# plan -out=tfplan 처럼 확장자 없이 저장한 plan — 비밀값이 들어 있다
+tfplan
 
 # OS / 에디터
 .DS_Store

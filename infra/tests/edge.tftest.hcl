@@ -11,6 +11,9 @@ variables {
   aws_account_id = "123456789012"
   domain         = "example.com"
   github_repo    = "owner/repo"
+  # 프로젝트의 terraform.tfvars(커밋됨)에 적은 실제 SSH 값이 테스트에 섞이지 않게 기본(닫힘)으로 고정한다
+  ssh_allowed_cidrs = []
+  ssh_public_key    = ""
 }
 
 mock_provider "aws" {
@@ -131,5 +134,42 @@ run "aws" {
   assert {
     condition     = aws_ssm_parameter.server["edge"].value == "aws" && aws_ssm_parameter.server["vpc_cidr"].value == "172.31.0.0/16"
     error_message = "aws: deploy.sh 가 real_ip 에 쓸 값"
+  }
+}
+
+# SSH — 적은 IP 에만 22 를 열고, 443(ALB) 규칙은 그대로 남아야 한다. 키는 SSM 으로만 (값이 없으면 파라미터도 없다)
+run "ssh" {
+  command = plan
+
+  variables {
+    edge              = "aws"
+    ssh_allowed_cidrs = ["203.0.113.7/32"]
+    ssh_public_key    = "ssh-ed25519 AAAATEST test"
+  }
+
+  assert {
+    condition     = length([for r in aws_security_group.app.ingress : r if r.from_port == 22 && r.to_port == 22 && tolist(r.cidr_blocks) == tolist(["203.0.113.7/32"])]) == 1
+    error_message = "ssh: 22 는 적은 IP 에만 열린다"
+  }
+  assert {
+    condition     = length([for r in aws_security_group.app.ingress : r if r.from_port == 443 && length(r.security_groups) == 1]) == 1
+    error_message = "ssh: 22 를 열어도 443 은 ALB 보안그룹에서만"
+  }
+  assert {
+    condition     = aws_ssm_parameter.server["ssh_public_key"].value == "ssh-ed25519 AAAATEST test"
+    error_message = "ssh: 공개키가 SSM /<project>/server/ssh_public_key 로 간다"
+  }
+}
+
+run "ssh_closed" {
+  command = plan
+
+  assert {
+    condition     = length([for r in aws_security_group.app.ingress : r if r.from_port == 22]) == 0
+    error_message = "ssh_closed: 기본은 22 가 닫혀 있다"
+  }
+  assert {
+    condition     = !contains(keys(aws_ssm_parameter.server), "ssh_public_key")
+    error_message = "ssh_closed: 키가 없으면 SSM 파라미터도 없다"
   }
 }
