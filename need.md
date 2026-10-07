@@ -26,7 +26,7 @@
 | sec-reviewer 반증 단계 | ⬜ | 찾은 것을 다른 에이전트가 반박해 오탐 거르기 (공식 claude-security 방식) |
 | `nginx -t` | ⬜ | 로컬에서는 돌리지 않는다 — `deploy/` 를 고친 뒤에는 첫 배포 로그로 확인 (keepalive map `0dd969b` 까지) |
 | 나중에 | ⬜ | fe-test-writer · Playwright MCP · 배포 승인 게이트 · 모니터링 · 알림 |
-| npm dev 의존성 12 (critical 2 · high 6 · moderate 4) · eslint 경고 1 | ⬜ | 운영 번들 0 · 남은 건 메이저 업그레이드가 필요하다 — vitest 3 → 5(tinypool · @vitest/mocker) · eslint-plugin-tailwindcss(braces · micromatch) · tailwind 4(postcss-selector-parser). eslint 경고는 `googleCallback` 1회 실행 의도 |
+| npm dev 의존성 8 (high 6 · moderate 2) · eslint 경고 1 | ⬜ | 운영 번들 0 · vitest 4.1.11 로 critical 2 해결(5 는 Node 22.12+ 라 CI Node 20 을 같이 올릴 때). 남은 건 tailwind 4 이전이 필요하다 — postcss-selector-parser · eslint-plugin-tailwindcss(braces · micromatch — tailwind 3 용은 3.18.3 이 마지막, 4.x 는 tailwind 4 전용). eslint 경고는 `googleCallback` 1회 실행 의도 |
 
 ## 확인 순서
 
