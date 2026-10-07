@@ -41,3 +41,12 @@
 | `07-3.png` | 구글 로그인 키 | Data Access — openid · email · profile 체크 |
 | `07-4.png` | 구글 로그인 키 | Web application — Authorized redirect URIs 에 localhost |
 | `07-5.png` | 구글 로그인 키 | OAuth client created — Client ID · secret |
+| `08-1.png` | AWS 키 | IAM 사용자 생성 — 직접 정책 연결 · AdministratorAccess 체크 |
+| `08-2.png` | AWS 키 | 액세스 키 만들기 — 사용 사례 CLI |
+| `08-3.png` | AWS 키 | 메모장의 `infra/.env` — 키 두 줄 (값은 가려서) |
+| `08-4.png` | AWS 키 | 콘솔 오른쪽 위 메뉴 — 12자리 계정 ID |
+| `09-1.png` | 도메인 연결 | Cloudflare Add a site — Connect a domain |
+| `09-2.png` | 도메인 연결 | 구매처(가비아 등) 네임서버 변경 — Cloudflare 네임서버 2개 |
+| `09-3.png` | 도메인 연결 | Cloudflare Create Custom Token 양식 |
+| `09-4.png` | 도메인 연결 | Route 53 호스팅 영역 — NS 레코드 값 4개 |
+| `10-1.png` | 배포하기 | EC2 연결 — Session Manager 탭 |
