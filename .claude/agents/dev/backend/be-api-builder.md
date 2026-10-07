@@ -26,6 +26,8 @@ be-researcher 결과(또는 메인이 넘긴 탐색 결과 · API 모양)를 보
 4. {domain}_router.py     ← @router.get/post + 파라미터 타입으로 DI·인증
    - 데코레이터 없음. `p: Provider` / `p: UserProvider` / `p: AdminProvider` 중 하나를 파라미터로 선언
      (`from app.core.provider.http.deps import Provider, UserProvider, AdminProvider`)
+   - 어느 것인지는 `PRD/02_PRD.md` 4장 "대상" 칸이 정한다 — 누구나 → `Provider` / 사용자 → `UserProvider` / 관리자 → `AdminProvider`.
+     칸이 없거나 애매하면 더 좁은 쪽(로그인 필요)으로. `Provider` 는 로그인 없이 봐도 되는 것만
    - 로그인 정보는 `p.auth.user_id` / `p.auth.auth_type` (`p.request.user_id` 아님)
    - path/query/body는 **그냥 파라미터로 선언**한다:
      `async def get_item(item_id: int, body: ItemIn, p: UserProvider)`

@@ -13,7 +13,10 @@ description: 무인 실행(/autopilot) 마무리의 아침 브리핑 페이지�
 1. `template.html` 을 `.morning-report/report.html` 로 복사한다 (git 에 안 올라가는 폴더).
    ⚠️ `.claude/` 아래에 두지 않는다 — 무인 실행 게이트가 그 아래 편집을 막고(마무리 중에도 켜져 있다), 확인 창도 뜬다
 2. `<title>` 의 `PROJECT_NAME` 을 표시명으로 바꾼다 (redeploy 해도 같은 이름)
-3. `<script type="application/json" id="report">` 안의 `{}` 를 아래 형식의 JSON 으로 바꾼다
+3. `<script type="application/json" id="report">` 안의 `{}` 를 아래 형식의 JSON 으로 바꾼다.
+   **문자열에 `<` 를 쓰지 않는다** (꼭 필요하면 전각 `＜`) — 닫는 script 태그가 섞이면 JSON 이 태그 밖으로 빠져나가 페이지가 깨지거나
+   그 뒤가 스크립트로 돈다. 역슬래시 이스케이프는 쓰는 도중 `<` 로 풀릴 수 있어 믿지 않는다.
+   다 쓴 뒤 `report.html` 에서 `</script` 가 **2번**(양식 그대로)인지 Grep 으로 확인한다
 4. 올린다 — `DECISIONS.md` 에 이전 페이지 URL 이 있으면 Artifact `read` 로 먼저 읽고 그 `url` 로 publish (같은 주소 유지),
    없으면 새로 publish (`icon: "checklist"`, `description` 한 문장). 이 페이지는 `capabilities` 를 쓰지 않는다
 5. 받은 URL 을 `DECISIONS.md` 요약의 `- 페이지:` 줄에 적는다
