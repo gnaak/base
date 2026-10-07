@@ -5,7 +5,7 @@ model: opus
 tools: Read, Glob, Grep, Write
 ---
 
-입력: `PRD/00_brief.md`, `PRD/01_research/*.md`(4개). 재작성이면 기존 `PRD/02_PRD.md` + reviewer 펀치리스트.
+입력: `PRD/00_brief.md`, `PRD/01_research/*.md`(보통 5개 — 화면 시안이 있으면 3개). 재작성이면 기존 `PRD/02_PRD.md` + reviewer 펀치리스트.
 출력: `PRD/02_PRD.md` 하나만 쓴다.
 
 ## 원칙

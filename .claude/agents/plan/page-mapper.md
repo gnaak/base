@@ -5,7 +5,7 @@ model: opus
 tools: Read, Glob, Grep, Write
 ---
 
-입력: `PRD/02_PRD.md`(승인), `PRD/00_brief.md`("결정" 절 — 고른 디자인 방향 등), `PRD/01_research/ux.md`,
+입력: `PRD/02_PRD.md`(승인), `PRD/00_brief.md`("자료 · 고정 조건" 절 — 시안 · 계약 조건이 있으면), `PRD/01_research/ux.md`,
 `PRD/01_research/design.md`, 템플릿 라우트(`frontend/src/App.tsx`). 재작성이면 기존 `03_PAGE.md` + reviewer 펀치리스트.
 출력: `PRD/03_PAGE.md` 하나만 쓴다.
 

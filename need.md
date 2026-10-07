@@ -22,23 +22,23 @@
 | 밤새 돌리기 | 🔌 | 잠자기 막기(Windows 실제 확인 · macOS · Linux 는 명령만) · 한도 자동 재개(`autoContinueAtUsageLimit` — VS Code 확장도 따르는지 시험 필요) |
 | 배포 롤백 실제 서버 | 🔌 | AWS 를 붙인 뒤 첫 배포에서 |
 | 하위 에이전트 권한 | ⬜ | 신뢰 전 폴더면 `/plan` 리서치의 웹 검색에서 물을 수 있다 (커맨드 `allowed-tools` 가 안 넘어간다) |
-| 안내 페이지 사진 34장 | ⬜ | `docs/guides/img/README.md` 의 이름대로 넣기 |
+| 안내 페이지 사진 31장 | ⬜ | `docs/guides/img/README.md` 의 이름대로 넣기 (43장 중 12장 들어감) |
 | sec-reviewer 반증 단계 | ⬜ | 찾은 것을 다른 에이전트가 반박해 오탐 거르기 (공식 claude-security 방식) |
 | `nginx -t` | ⬜ | 로컬에서는 돌리지 않는다 — `deploy/` 를 고친 뒤에는 첫 배포 로그로 확인 (keepalive map `0dd969b` 까지) |
 | 나중에 | ⬜ | fe-test-writer · Playwright MCP · 배포 승인 게이트 · 모니터링 · 알림 |
-| npm dev 의존성 moderate 3 · eslint 경고 1 | — | 운영 번들 무관 · `googleCallback` 1회 실행 의도 |
+| npm dev 의존성 12 (critical 2 · high 6 · moderate 4) · eslint 경고 1 | ⬜ | 운영 번들 0 · 남은 건 메이저 업그레이드가 필요하다 — vitest 3 → 5(tinypool · @vitest/mocker) · eslint-plugin-tailwindcss(braces · micromatch) · tailwind 4(postcss-selector-parser). eslint 경고는 `googleCallback` 1회 실행 의도 |
 
 ## 확인 순서
 
 **1. 기계 검사** — CI 와 같다 (로컬 MySQL · Redis 켜고)
 
 ```bash
-cd backend  && uv run ruff check . && uv run pytest -q          # 158
-cd frontend && npm run check:types && npm run lint && npm test  # vitest 37
+cd backend  && uv run ruff check . && uv run pytest -q          # 172
+cd frontend && npm run check:types && npm run lint && npm test  # vitest 61
 cd frontend && npm run build && npm run e2e                     # E2E 10
-node --test .claude/hooks/autopilot-gate.test.mjs scripts/dev.test.mjs scripts/fresh-git.test.mjs   # 35 + 2 + 5
-wsl bash infra/tests/deploy_smoke.sh                            # 16 (Windows 는 WSL — Git Bash 는 심볼릭 링크 불가)
-./infra/.bin/1.16.4/terraform -chdir=infra test                 # 2
+node --test .claude/hooks/autopilot-gate.test.mjs scripts/dev.test.mjs scripts/fresh-git.test.mjs   # 40 + 2 + 5
+wsl bash infra/tests/deploy_smoke.sh                            # 16 (Windows 는 WSL — Git Bash 는 심볼릭 링크 불가 · WSL2 는 BIOS 가상화가 켜져 있어야)
+./infra/.bin/1.16.4/terraform -chdir=infra test                 # 4
 ```
 
 **2. `/start`** — 바탕화면에 새로 받아 새 창으로 열고 "안녕"

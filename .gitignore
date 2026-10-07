@@ -30,6 +30,8 @@ PRD/sources/
 .claude/autopilot/
 # 하위 에이전트가 따로 일하는 git worktree (Agent isolation: worktree)
 .claude/worktrees/
+# 아침 브리핑 페이지 (morning-report 스킬이 채워 Artifact 로 올린다) — .claude/ 아래는 무인 실행 중 편집이 막힌다
+.morning-report/
 
 # Playwright (E2E 결과물)
 frontend/test-results/

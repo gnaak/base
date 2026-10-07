@@ -8,6 +8,7 @@ $ARGUMENTS 도메인의 라우터 테스트를 작성하고 돌리세요.
 
 1. be-researcher 호출 → 대상 라우터/서비스/리포지토리/모델 파악
 2. be-test-writer 호출 → `backend/tests/test_{도메인}_router.py` 작성
+   (하위 에이전트는 `run_in_background: false` 로 차례대로 — 탐색 결과를 넘겨 준다)
 3. 테스트 실행:
 
    ```bash

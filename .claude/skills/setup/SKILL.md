@@ -26,8 +26,14 @@ $ARGUMENTS
 | `jwt_secret` · `hash_key` | **비어 있거나 다른 프로젝트 값이면 반드시 새로 생성** |
 
 ```bash
-python -c "import secrets; print(secrets.token_urlsafe(48))"
+# 비우고 → 새로 채운다. 값은 출력하지 않는다 (Bash 에서 — PowerShell 5.1 은 빈 인자 "" 를 빼먹는다)
+uv --directory backend run python -m scripts.prepare_local set jwt_secret ""
+uv --directory backend run python -m scripts.prepare_local set hash_key ""
+uv --directory backend run python -m scripts.prepare_local secrets
 ```
+
+`.env` 를 읽어서(cat · Read) 값을 확인하지 않는다 — 비밀값이 대화 기록에 남는다.
+다른 프로젝트 값인지 모르면 위처럼 새로 만든다 (로컬 세션만 끊긴다). 이미 새 값이면 마지막 줄만.
 
 > **왜 중요한가** — `jwt_secret` 을 그대로 두면 **다른 프로젝트에서 발급한 토큰이 이 서비스에서도
 > 통과한다.** `backend/tests/test_user_router.py` 의 `test_서명이_다르면_401` 이 이걸 고정하고 있다.
@@ -47,9 +53,8 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `backend/.env` | `access_token_minutes` · `refresh_token_hours` | 서비스 성격에 맞게 (기본 30분 / 7일) |
 | `backend/.env` | `cookie_samesite` | 프론트·백엔드가 같은 사이트면 `lax` 유지 |
 | `frontend/.env` | `VITE_APP_PUBLIC_BASE_URL` | 백엔드 오리진 |
-| `frontend/.env.production` | 전부 | 운영 값. **비어 있으면 빌드가 빈 값으로 굳는다** |
+| `frontend/.env.production` | 전부 | 자동 배포면 손대지 않는다 — CI 가 SSM 에서 만든다. 손 배포면 example 을 복사해 운영 값으로. **비어 있으면 빌드가 빈 값으로 굳는다** |
 | MySQL | DB 3개 (개발·pytest·E2E) | `PP databases db_{slug} db_{slug}_test db_{slug}_e2e` — 이름은 `.env` · `frontend/e2e/env.ts` 와 같게. `PP` = `uv --directory backend run python -m scripts.prepare_local` |
-| `deploy/nginx.conf` | `CHANGE` 표시 4곳 | 도메인·경로 |
 
 `{env}_domain` 규칙: 스킴 없이, CORS 때문에 포트까지, 서브도메인 공유가 필요할 때만 앞에 점.
 
@@ -80,7 +85,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **`PROJECT.md` · `PROGRESS.md` · `DECISIONS.md`** — 템플릿에 없다. 이 커맨드가 끝나면 **`/plan {아이디어}`** 로 만든다
   (기획이 이미 있으면 `CLAUDE.md` 의 phase 양식대로 직접 써도 된다)
 - **`frontend/src/assets/`** · `public/image.png` — 샘플 이미지 교체
-- **git 재시작** 여부 — `rm -rf .git && git init` 을 했는지
+- **git 기록 끊기** — `node scripts/fresh-git.mjs` (`/start` 가 했으면 건너뛴다. `rm -rf .git` 은 쓰지 않는다)
 
 ## ⑤ 배포 설정
 

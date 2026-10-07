@@ -48,8 +48,8 @@ curl -sL https://example.com | grep -c "<h1"   # → 0 (CSR이므로)
 | 페이지 컴포넌트 | `frontend/src/container/client/` |
 | 업로드된 이미지 (OG 이미지 등) | 백엔드가 `/media`로 서빙 (`backend/app/main.py`) |
 
-- 지금 `public/`에는 `robots.txt`·`sitemap.xml`·`llms.txt`가 **없다.** 셋 다 만들 자리다
-- `index.html`에 `<meta name="description">`과 OG 태그가 **없다** — 진단 시 ❌로 잡힐 것
+- `public/`의 `robots.txt`·`sitemap.xml`·`llms.txt`와 `index.html`의 description · OG · canonical · JSON-LD 는
+  **템플릿 자리표시**(`example.com` · `BASE` · "프로젝트 한 줄 소개")로 들어 있다 — 그대로면 진단 시 ❌로 잡을 것
 - 라우트별 메타가 필요하면 CSR에서는 `react-helmet` 류가 필요한데, **크롤러가 JS를 안 돌리면
   소용없다.** 위 렌더링 전략을 먼저 정한 뒤에 붙일 것
 

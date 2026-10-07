@@ -1,13 +1,13 @@
 ---
 name: plan
-description: 새 프로젝트를 0에서 기획한다. 아이디어 한두 줄 → 인터뷰 → 외부 리서치 → PRD → 페이지 맵·디자인 테마 → PROJECT.md · DECISIONS.md. 인터뷰 뒤로는 사람을 기다리지 않는다. /setup 다음, 개발 전에 1회.
+description: 새 프로젝트를 0에서 기획한다. 아이디어 한두 줄 → 인터뷰 → 외부 리서치 → PRD → 페이지 맵·디자인 테마 → PROJECT.md · DECISIONS.md. 인터뷰 뒤로는 사람을 기다리지 않는다. /start 다음(보통 /start 가 이어서 부른다), 개발 전에 1회.
 allowed-tools: Bash PowerShell Skill WebSearch WebFetch Read Write Edit Glob Grep
 ---
 
 $ARGUMENTS
 
 `$ARGUMENTS` 의 아이디어로 새 프로젝트를 기획한다. 결과물은 `PRD/` 폴더와 `PROJECT.md` · `PROGRESS.md` · `DECISIONS.md` 다.
-**코드는 한 줄도 쓰지 않는다** — 개발은 `PROJECT.md` 의 phase 1 부터 `/feature` · `/fullstack` 으로 한다.
+**코드는 한 줄도 쓰지 않는다** — 개발은 `PROJECT.md` 의 phase 1 부터 `/autopilot` 이 한다 (손으로는 `/feature` · `/fullstack`).
 
 **무인으로 돈다.** 사람이 붙는 곳은 처음 인터뷰뿐이고, 그 뒤로는 묻지도 기다리지도 않는다.
 

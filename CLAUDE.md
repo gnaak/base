@@ -101,8 +101,8 @@ CI(`.github/workflows/ci.yml`)가 돌리는 것과 같다. terraform 은 `./infr
 
 | | |
 | --- | --- |
-| `.claude/skills/` · `.claude/commands/` | **`/start`**(처음 1회 — 아이디어 대화 · 도구 · 로컬 셋업 · git) → `/plan`(기획 1회) → **`/autopilot`**(phase 전부 무인 — `/start` 부터 묻지 않고 이어진다) 또는 `/feature` `/design` `/fullstack` `/fix` `/test` → `/verify`(phase 끝·푸시 전) · `/seo_check`(푸시 전). |
-| `.claude/hooks/` · `settings.json` | SessionStart(`session-start.sh`, sh) — 막 받은 템플릿이면 첫 메시지부터 `/start`. **`.claude/settings.local.json` 이 없으면 `settings.json` 의 허용 목록으로 만든다** — 새로 받은 폴더(신뢰 전)는 `settings.json` 의 허용도 스킬의 `allowed-tools` 도 안 먹어 셸 명령마다 확인 창이 뜨는데, git 에 안 올라가는 local 파일의 허용은 먹는다 (VS Code 확장은 신뢰 창을 띄우지 않는다). Stop · PreToolUse(`autopilot-gate.mjs`) — `/autopilot` 이 켜진 동안만: 남은 phase 지시 · 진전 없으면 ❌ · push · merge · 배포 차단 (Node 가 없으면 조용히 넘어간다). StopFailure — 사용 한도 · API 오류로 멈춘 시각 기록 + (Windows) 풀리는 시각에 작업 스케줄러로 보이지 않는 Claude 를 띄워 `/autopilot 이어서`. **잠자기 막기**(`awake on/off`) — `/start` · `/plan` 이 켜고 autopilot 이 끝나거나 훅이 6시간 안 오면 풀린다. 위험 명령 deny |
+| `.claude/skills/` · `.claude/commands/` | **`/start`**(처음 1회 — 아이디어 대화 · 도구 · 로컬 셋업 · git) → `/plan`(기획 1회) → **`/autopilot`**(phase 전부 무인 — `/start` 부터 묻지 않고 이어진다) 또는 `/feature` `/design` `/fullstack` `/fix` `/test` → `/verify`(phase 끝·푸시 전) · `/seo_check`(푸시 전). `morning-report` 는 autopilot 마무리가 부른다(휴대폰 페이지). |
+| `.claude/hooks/` · `settings.json` | SessionStart(`session-start.sh`, sh) — 막 받은 템플릿이면 첫 메시지부터 `/start`. **`.claude/settings.local.json` 이 없으면 `settings.json` 의 허용 목록으로 만든다** — 새로 받은 폴더(신뢰 전)는 `settings.json` 의 허용도 스킬의 `allowed-tools` 도 안 먹어 셸 명령마다 확인 창이 뜨는데, git 에 안 올라가는 local 파일의 허용은 먹는다 (VS Code 확장은 신뢰 창을 띄우지 않는다). Stop · PreToolUse(`autopilot-gate.mjs`) — `/autopilot` 이 켜진 동안만: 남은 phase 지시 · 진전 없으면 ❌ · push · merge · 배포 차단 · 확인 창에서 멈출 호출(`.claude/` 아래 편집 · 백그라운드 에이전트 · 셸) 거부 (Node 가 없으면 조용히 넘어간다). StopFailure — 사용 한도 · API 오류로 멈춘 시각 기록 + (Windows) 풀리는 시각에 작업 스케줄러로 보이지 않는 Claude 를 띄워 `/autopilot 이어서`. **잠자기 막기**(`awake on/off`) — `/start` · `/plan` 이 켜고 autopilot 이 끝나거나 훅이 6시간 안 오면 풀린다. 위험 명령 deny |
 | `.claude/agents/` | 단계별 서브에이전트 — `plan/`(리서치·PRD·페이지 맵·디자인) · `dev/backend/`(탐색·모델·API·**외부 연동**) · `dev/frontend/`(탐색·작성) · `verify/`(테스트 작성·보안 검토·완료 기준 대조) |
 | `.claude/skills/security/` | 이 템플릿 기준 보안 체크리스트 — sec-reviewer·`/verify` 가 쓴다 |
 | `.claude/skills/modules/` | 기능 넣고 빼기 레시피 — 넣기: 스케줄러 · AI · 빼기: OAuth · WebSocket · 업로드. `/plan` 이 고르고 phase 의 "모듈" 줄로 |
@@ -236,7 +236,7 @@ nginx 가 443 을 듣는지가 갈린다.
 | DB 이름 3개 · Redis                        | 개발(`local_mysql_db` — **실제로 있어야 뜬다**) · pytest(`test_mysql_db`) · E2E(`frontend/e2e/env.ts`)를 프로젝트 이름으로. 한 MySQL · Redis 를 여러 프로젝트가 쓰면 이름 · `redis_db` 를 나눈다. `local_redis_password` 는 실제 Redis 와 맞춘다 (비밀번호 없는 Redis 에 값을 주면 AUTH 에러로 기동 실패) |
 | `infra/terraform.tfvars` / `infra/.env`   | 프로젝트명·계정 ID·도메인·저장소 / AWS 키·CF 토큰. `infra/README.md` 의 "1회 준비"                                  |
 | `backend/.env` → `prod_domain`            | 운영 도메인 (`gnaak.com`). CORS 오리진과 쿠키 도메인이 여기서 유도된다                                             |
-| `frontend/.env.production`                | `VITE_APP_PUBLIC_BASE_URL`이 비어 있음                                                                             |
+| `frontend/.env.production`                | 자동 배포면 손대지 않는다 — CI 가 SSM `/<project>/frontend/*` 에서 만든다. 손 배포면 `.env.production.example` 을 복사해 운영 도메인으로 |
 | `frontend/src/container/admin/layout.tsx` | `adminMenu` 샘플 메뉴                                                                                              |
 | `frontend/src/container/admin/main.tsx`   | 샘플 대시보드 (`SAMPLE_USERS` 더미 데이터). 지우고 실제 화면으로                                                   |
 | `frontend/src/index.css`                  | 브랜드 색. **CSS 변수만 고치면 된다** — `tailwind.config.js`는 그 변수를 가리킬 뿐. 값은 공백 구분 RGB (`37 99 235`) |

@@ -8,7 +8,7 @@ React 19 + TypeScript + Vite 6 + TanStack Query v5 + Tailwind CSS v3 + react-rou
 src/
 ├── App.tsx                  # 루트 라우터 (여기만 function 키워드 허용)
 ├── container/               # 라우터 연결 페이지 (비즈니스 로직 + 훅)
-│   ├── admin/               # layout, login, main, group
+│   ├── admin/               # layout, login, main
 │   ├── client/              # layout(.theme-client), main, auth/(google, kakao)
 │   └── dev/                 # uiPreview — /dev/ui, 개발 서버에서만
 ├── component/               # 순수 UI (props만 받아 렌더링)
@@ -175,7 +175,7 @@ loginMutation.mutate(body, {
 
 **금지 사항**
 - `window.location.reload()` / `location.href = <현재 URL>`로 세션을 다시 읽지 말 것. 쿠키가 그대로라 루프가 돈다
-- effect 안에서 refresh를 호출할 땐 `useRef` 가드로 마운트당 1회로 제한할 것 (`container/admin/layout.tsx` 참고)
+- effect 안에서 refresh를 호출할 땐 `useRef` 가드로 마운트당 1회로 제한할 것 (`hooks/auth/privateRoute.tsx` 참고)
 - refresh 시도 전에 `refreshExp(type)`로 세션 마커를 먼저 확인할 것 — 없으면 시도 자체가 무의미하다
 
 **OAuth `state`** (`hooks/auth/oauthState.ts`) — 로그인 CSRF 를 막는다. state 가 없으면 공격자가 자기 code 로 만든
@@ -250,7 +250,7 @@ hover·focus에서 요소가 밀리지 않는다. 그 외 `shadow-subtle` `shado
 **트래킹**: `tracking-display`(−0.06em) `tracking-heading` `tracking-title`(−0.04em) `tracking-tight`(−0.02em).
 큰 글자일수록 조인다.
 **radius**: `rounded-micro`(2) `rounded-subtle`(4) `rounded`(6) `rounded-comfy`(8) `rounded-image`(12) `rounded-tab`.
-고객 화면 킷은 테마가 바꾸는 변수형만 — `rounded-control`(8) `rounded-card`(12) `rounded-sheet`(16) · 높이 `h-control-sm/md/lg`(36/44/52) · `font-client`.
+고객 화면 킷은 테마가 바꾸는 변수형만 — `rounded-control`(8) `rounded-card`(12) `rounded-sheet`(16) · 높이 `h-control-sm/md/lg`(32/38/44) · `font-client`.
 **폰트**: Geist → Pretendard (`font-sans`) / Geist Mono (`font-mono`, 식별자·코드에만).
 폰트 크기는 임의값(`text-[13px]`)을 쓴다 — 기본 스케일은 이 밀도에 비해 성기다.
 숫자가 세로로 정렬되는 곳(표·지표)에는 `tabular-nums`.

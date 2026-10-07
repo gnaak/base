@@ -22,11 +22,11 @@ uv lock --upgrade          # 전체 업그레이드 (그 뒤 반드시 테스트
 | `.python-version` | `3.12`. uv 가 이 버전을 찾거나 받아온다 |
 
 - **`uv add` 를 쓰고 `pyproject.toml` 을 직접 손으로 고치지 말 것.** 직접 고치면
-  lock 이 어긋나고, CI 의 `uv sync --frozen` 이 거기서 실패한다
+  lock 이 어긋나고, CI(backend 잡)의 `uv sync --locked` 가 거기서 실패한다
 - 그룹은 셋이다 — 기본(운영) / `dev`(pytest·fakeredis·ruff) / `prod`(gunicorn, systemd 배포 전용).
   개발자용은 `uv add --dev pkg`, 운영용은 `uv add pkg`
-- 서버·CI 는 전부 `--frozen` 을 쓴다. lock 을 다시 풀지 않으니
-  **배포 때 조용히 버전이 올라가는 일이 없다**
+- 서버와 CI 의 나머지 단계는 CI 가 검사를 마친 lock 을 `--frozen` 으로 그대로 쓴다. lock 을 다시 풀지 않으니
+  **배포 때 조용히 버전이 올라가는 일이 없다** (`--frozen` 은 어긋남을 검사하지 않는다 — 검사는 `--locked` 한 곳)
 - pip 만 되는 환경이 필요하면: `uv export --no-dev --no-emit-project > requirements.txt`
 
 > 예전엔 `requirements.txt` freeze 였다. freeze 는 "내 윈도우에서 풀린 결과"라
@@ -108,7 +108,7 @@ module/[domain]/
 uv run python -m scripts.create_admin admin@example.com                   # 비밀번호는 프롬프트
 uv run python -m scripts.create_admin admin@example.com --password-env X  # 환경변수에서 (CI·E2E)
 uv run python -m scripts.create_admin admin@example.com --reset           # 이미 있으면 비밀번호를 바꾼다
-sudo -u ubuntu env APP_ENV=prod uv run python -m scripts.create_admin …   # 운영 서버 (/srv/app/backend 에서)
+sudo -u ubuntu env APP_ENV=prod uv run python -m scripts.create_admin …   # 운영 서버 (/srv/app/current/backend 에서)
 ```
 
 비밀번호는 명령행 인자로 받지 않는다 (셸 히스토리·`ps` 에 남는다).
@@ -280,7 +280,7 @@ from app.core.utils.rate_limit import LOGIN_LIMIT
 | `{p}user_info`     | ❌       | access    | 프론트가 읽는 세션 정보 (base64 JSON) |
 | `{p}refresh_exp`   | ❌       | refresh   | "refresh 세션이 살아있다"는 마커      |
 
-수명은 `.env`의 `access_token_minutes`(기본 30) / `refresh_token_hours`(기본 12)에서 온다.
+수명은 `.env`의 `access_token_minutes`(기본 30) / `refresh_token_hours`(기본 168=7일)에서 온다.
 **`access_token_minutes`는 무효화가 적용되기까지의 최대 지연**이기도 하다 (아래 참고).
 
 - `create_jwt_token(user, response, type)` — 4종을 한 번에 심고 **`SessionOut`을 반환한다**.
@@ -305,7 +305,7 @@ from app.core.utils.rate_limit import LOGIN_LIMIT
   이메일 가입에 인증 절차를 붙이면 이 제한을 풀 수 있다
 - 로그인 CSRF 는 프론트의 OAuth `state` 가 막는다 (`frontend/src/hooks/auth/oauthState.ts`)
 
-**`user_info`의 `session_info` 필드를 바꾸면 프론트 `types/user.ts`의 `UserInfo`도 같이 고칠 것.** 1:1로 맞춰져 있다.
+**`user_info` 쿠키에 실리는 `SessionOut`(`auth_schema.py`) 필드를 바꾸면 프론트 `types/user.ts`의 `UserInfo`도 같이 고칠 것.** 1:1로 맞춰져 있다.
 
 ## 세션 무효화 — `module/auth/auth_revoke.py`
 

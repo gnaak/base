@@ -10,7 +10,8 @@ description: 무인 실행(/autopilot) 마무리의 아침 브리핑 페이지�
 
 ## 순서
 
-1. `template.html` 을 `.claude/autopilot/report.html` 로 복사한다 (git 에 안 올라가는 폴더)
+1. `template.html` 을 `.morning-report/report.html` 로 복사한다 (git 에 안 올라가는 폴더).
+   ⚠️ `.claude/` 아래에 두지 않는다 — 무인 실행 게이트가 그 아래 편집을 막고(마무리 중에도 켜져 있다), 확인 창도 뜬다
 2. `<title>` 의 `PROJECT_NAME` 을 표시명으로 바꾼다 (redeploy 해도 같은 이름)
 3. `<script type="application/json" id="report">` 안의 `{}` 를 아래 형식의 JSON 으로 바꾼다
 4. 올린다 — `DECISIONS.md` 에 이전 페이지 URL 이 있으면 Artifact `read` 로 먼저 읽고 그 `url` 로 publish (같은 주소 유지),

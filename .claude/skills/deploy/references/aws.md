@@ -1,6 +1,6 @@
 # edge = "aws" (Route 53 · ALB · ACM)
 
-원문: `infra/README.md` 1-② · 6절, `infra/aws_edge.tf`.
+원문: `infra/README.md` 맨 위 앞단 비교 · 1-② · 4절, `infra/aws_edge.tf`.
 
 ## 언제 이걸 고르나
 
