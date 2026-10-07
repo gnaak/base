@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS 계정과 액세스 키</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+<a class="back" href="index.html">← 안내 목록</a>
+<h1>AWS 계정과 액세스 키</h1>
+<p class="lead">서버 · DB 를 만들 AWS 계정과, 그걸 내 PC 에서 다룰 열쇠(액세스 키)를 준비해요. 키는 내 PC 의 <code>infra/.env</code> 한 곳에만 둬요.</p>
+<ul class="meta"><li>15분</li><li>필요: AWS 계정 (카드 등록)</li><li>"배포해줘" 의 2 단계</li></ul>
+
+<div class="box note"><p>이 키는 <b>내 PC 에서 서버를 만들 때만</b> 써요. 서버와 GitHub 자동 배포는 키 없이 각자 권한을 받아요 — 그래서 키가 서버 · GitHub 에 올라가지 않아요.</p></div>
+
+<h2>순서</h2>
+<ol class="steps">
+  <li>
+    <strong>AWS 계정 만들기 (없을 때)</strong>
+    <a href="https://aws.amazon.com/ko/">aws.amazon.com</a> → <b>AWS 계정 생성</b>. 가입한 이메일이 <b>root</b> 계정이에요 — 다음 단계에서만 쓰고 평소엔 쓰지 않아요.
+  </li>
+  <li>
+    <strong>작업용 사용자 만들기</strong>
+    root 로 로그인한 콘솔에서 <span class="path"><span>위쪽 검색창 "IAM"</span><span>사용자</span><span>사용자 생성</span></span> → 이름(예: <code>deploy</code>) →
+    권한은 <b>직접 정책 연결</b> → <code>AdministratorAccess</code> 체크 → 생성.
+    <figure class="shot" data-shot="08-1.png" data-what="IAM 사용자 생성 — 직접 정책 연결에서 AdministratorAccess 체크"></figure>
+  </li>
+  <li>
+    <strong>액세스 키 만들기</strong>
+    <span class="path"><span>IAM</span><span>사용자</span><span>방금 만든 사용자</span><span>보안 자격 증명 탭</span><span>액세스 키 만들기</span></span> →
+    사용 사례 <b>Command Line Interface(CLI)</b> → 확인 체크 → 만들기.
+    <b>비밀 액세스 키는 이 화면에서 한 번만 보여요</b> — 창을 닫기 전에 다음 단계를 해요.
+    <figure class="shot" data-shot="08-2.png" data-what="액세스 키 만들기 — 사용 사례 CLI 선택 화면"></figure>
+  </li>
+  <li>
+    <strong>메모장에 붙여 넣기</strong>
+    Claude 가 <code>infra/.env</code> 를 메모장으로 열어 줘요. 두 줄에 붙여 넣고 저장해요. <b>대화창에는 붙이지 않아요</b> — 계정 전체 권한이라 대화 기록에 남지 않게.
+    <pre><code>AWS_ACCESS_KEY_ID=AKIA...
+AWS_SECRET_ACCESS_KEY=...</code></pre>
+    <figure class="shot" data-shot="08-3.png" data-what="메모장에 열린 infra/.env — 키 두 줄을 채운 모습 (값은 가려서)"></figure>
+  </li>
+  <li>
+    <strong>계정 ID 알려 주기</strong>
+    콘솔 오른쪽 위 이름을 누르면 나오는 <b>12자리 숫자</b>가 계정 ID 예요. 이건 비밀이 아니라 Claude 에게 그대로 알려 줘도 돼요.
+    <figure class="shot" data-shot="08-4.png" data-what="콘솔 오른쪽 위 메뉴 — 12자리 계정 ID"></figure>
+  </li>
+</ol>
+
+<div class="box ok"><strong>됐는지 확인</strong><p>Claude 에게 "다 적었어요" 를 누르면 키 줄이 채워졌는지 봐요 (값은 읽지 않아요). 서버를 만들기 전 미리보기(plan)에서 그 키가 적어 준 계정 ID 의 것인지 한 번 더 확인해요.</p></div>
+
+<h2>알아 두기</h2>
+<ul>
+  <li><b>PC 마다 키를 따로</b> 만들어요 (사용자 하나에 2개까지). PC 를 잃어버리면 그 키만 끄면 돼요.</li>
+  <li><code>infra/.env</code> 는 git 에 올라가지 않아요. <code>backend/.env</code> 와 합치지 않아요 — 그건 서버로 가는 파일이에요.</li>
+  <li>고객사 계정에 올린다면 고객사 root 로 같은 순서를 하고, 키는 그 프로젝트 폴더의 <code>infra/.env</code> 에만 둬요.</li>
+</ul>
+<p>다음: <a href="09-domain.html">도메인 연결</a></p>
+</main>
+<script src="guide.js"></script>
+</body>
+</html>

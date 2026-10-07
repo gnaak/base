@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>배포하기</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+<a class="back" href="index.html">← 안내 목록</a>
+<h1>배포하기 — "배포해줘"</h1>
+<p class="lead">만든 서비스를 인터넷에 올려요. Claude 에게 <b>"배포해줘"</b> 라고 하면 이미 된 단계는 건너뛰고, 사람 손이 필요한 곳에서만 멈춰요. 한 번 올리고 나면 그 뒤로는 <b>main 에 올릴 때마다 자동으로 배포</b>돼요.</p>
+<ul class="meta"><li>처음 1~2시간 (네임서버 반영 기다리기 제외)</li><li>월 6만 원 안팎 (서버 + DB)</li></ul>
+
+<h2>사람이 할 일 — 세 가지</h2>
+<ul class="card-list">
+  <li><a href="05-github.html">GitHub 저장소 만들기<small>웹에서 빈 저장소를 만들고 주소를 Claude 에게 · 5분</small></a></li>
+  <li><a href="08-aws-key.html">AWS 계정과 액세스 키<small>키는 메모장으로 infra/.env 에 · 15분</small></a></li>
+  <li><a href="09-domain.html">도메인 연결<small>도메인 산 곳에서 네임서버 바꾸기 · 15분 + 반영 기다리기</small></a></li>
+</ul>
+<p>나머지는 Claude 가 해요. 서버를 실제로 만들기 직전(<b>apply</b>)에는 무엇이 생기고 월 얼마인지 보여 주고 한 번 더 물어봐요.</p>
+
+<h2>Claude 가 하는 순서</h2>
+<table>
+  <tr><th>단계</th><th>하는 일</th><th>사람</th></tr>
+  <tr><td>0. 저장소</td><td>GitHub 주소로 연결하고 올리기</td><td>저장소 만들고 주소 주기</td></tr>
+  <tr><td>1. 앞단</td><td>Cloudflare / AWS 중 고르기</td><td>선택</td></tr>
+  <tr><td>2. 키</td><td><code>infra/.env</code> 를 메모장으로 열기</td><td>키 붙여 넣기</td></tr>
+  <tr><td>3. 도메인</td><td>네임서버가 넘어갔는지 확인</td><td>구매처에서 네임서버 바꾸기</td></tr>
+  <tr><td>4. 설정</td><td><code>infra/terraform.tfvars</code> 채우기</td><td>계정 ID · 도메인 알려 주기</td></tr>
+  <tr><td>5. 만들기</td><td>서버 · DB · HTTPS · 자동 배포 권한 만들기 (10분)</td><td>미리보기 보고 확인</td></tr>
+  <tr><td>6. 배포 대상</td><td><code>.github/deploy-target.env</code> 쓰기 — 자동 배포가 어디로 갈지</td><td>—</td></tr>
+  <tr><td>7. 앱 키</td><td>로컬 <code>.env</code> 의 외부 키(로그인 · AI · 결제)를 서버 설정 저장소로 옮기기</td><td>로컬에 없는 키만</td></tr>
+  <tr><td>8. 첫 배포</td><td>main 에 올리고 사이트가 열릴 때까지 지켜보기</td><td>—</td></tr>
+</table>
+
+<h2>앱 키 옮기기</h2>
+<p>카카오 · 구글 로그인, AI, 결제 같은 외부 키는 서버의 <b>Parameter Store</b>(AWS 설정 저장소)에 둬요. 배포할 때마다 서버가 여기서 읽어 <code>.env</code> 를 새로 만들어요. 로컬 <code>backend/.env</code> 에 이미 있으면 Claude 가 아래처럼 옮겨요 — 값은 화면에 찍히지 않아요.</p>
+<pre><code>uv run --no-project --with boto3 python infra/ssm_put.py kakao_client_id kakao_client_secret openai_api_key
+uv run --no-project --with boto3 python infra/ssm_put.py --frontend VITE_APP_PUBLIC_KAKAO_REST_API_KEY</code></pre>
+<p>OAuth 를 쓰면 각 콘솔의 리다이렉트 주소에 <code>https://도메인/kakao/login</code> · <code>https://도메인/google/login</code> 을 더해요 (<a href="06-kakao-login.html">카카오</a> · <a href="07-google-login.html">구글</a>).</p>
+
+<h2>서버에 들어가기 (필요할 때)</h2>
+<p>기본은 <b>Session Manager</b> 예요 — 열린 포트도 키 파일도 없이 브라우저에서 들어가요.</p>
+<ol class="steps">
+  <li>
+    <strong>AWS 콘솔에서</strong>
+    <span class="path"><span>EC2</span><span>인스턴스</span><span>내 서버 선택</span><span>연결</span><span>Session Manager</span><span>연결</span></span> → 브라우저에 터미널이 열려요.
+    <figure class="shot" data-shot="10-1.png" data-what="EC2 연결 화면 — Session Manager 탭"></figure>
+  </li>
+  <li>
+    <strong>로그 보기</strong>
+    <pre><code>sudo journalctl -u fastapi -f</code></pre>
+  </li>
+</ol>
+<div class="box note"><strong>MobaXterm 같은 SSH 로도 들어가고 싶으면</strong><p>"배포해줘" 4 단계에서 "네" 를 고르면 키를 만들고 <b>지금 내 IP 에서만</b> 22번을 열어요. 접속 정보: Host = 서버 IP · Username <code>ubuntu</code> · 개인키 <code>infra/.ssh/프로젝트이름</code>. 집 · 사무실처럼 IP 가 바뀌면 Claude 에게 "SSH IP 바꿔 줘" 라고 해요.</p></div>
+
+<h2>평소</h2>
+<table>
+  <tr><th>하고 싶은 것</th><th>방법</th></tr>
+  <tr><td>배포</td><td>main 에 올리기 — 테스트를 통과하면 자동으로 나가요</td></tr>
+  <tr><td>배포가 잘 됐나</td><td>GitHub 저장소 <b>Actions</b> 탭의 초록불 · 사이트 열어 보기</td></tr>
+  <tr><td>되돌리기</td><td>확인에 실패한 배포는 <b>알아서 이전 버전으로</b> 돌아가요. 손으로 되돌리려면 Claude 에게 "롤백해줘"</td></tr>
+  <tr><td>설정값 바꾸기</td><td>Parameter Store 값을 바꾸고 다시 배포 (Claude 에게 "○○ 값 바꿔서 다시 배포해줘")</td></tr>
+  <tr><td>다른 PC 에서</td><td>저장소를 받고 <code>infra/.env</code> 만 채우면 이어서 돼요</td></tr>
+</table>
+
+<div class="box ok"><strong>끝나면</strong><p>Claude 가 사이트 주소 · 관리자 주소 · 월 비용 · 남은 사람 할 일을 정리해 줘요. 처음 연 사이트에서 로그인까지 한 번 해 보면 끝이에요.</p></div>
+</main>
+<script src="guide.js"></script>
+</body>
+</html>

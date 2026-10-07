@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>도메인 연결</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+<a class="back" href="index.html">← 안내 목록</a>
+<h1>도메인 연결</h1>
+<p class="lead">산 도메인(예: <code>myapp.com</code>)이 우리 서버를 가리키게 해요. 도메인을 산 곳(가비아 등)에서 <b>네임서버</b>를 바꾸는 것 하나만 사람이 하고, 나머지(주소 연결 · HTTPS 인증서)는 Claude 가 서버를 만들 때 같이 해요.</p>
+<ul class="meta"><li>15분 + 반영 기다리기 (몇 분 ~ 하루)</li><li>필요: 도메인</li><li>"배포해줘" 의 1 · 3 단계</li></ul>
+
+<h2>먼저 고르기 — 앞단</h2>
+<table>
+  <tr><th></th><th>Cloudflare (추천)</th><th>AWS</th></tr>
+  <tr><td>비용</td><td>무료</td><td>월 2~3만 원 (로드밸런서)</td></tr>
+  <tr><td>좋은 점</td><td>서버 IP 가 숨겨지고 공격 · 캐시를 막아 줘요</td><td>Cloudflare 계정이 필요 없어요. 나중에 서버를 여러 대로 늘릴 수 있어요</td></tr>
+  <tr><td>준비물</td><td>Cloudflare 계정 · API 토큰</td><td>AWS 계정만</td></tr>
+</table>
+<p>고민되면 Cloudflare 예요. 나중에 바꿔도 서버 · DB 는 그대로예요.</p>
+
+<h2>Cloudflare 로 할 때</h2>
+<ol class="steps">
+  <li>
+    <strong>사이트 추가</strong>
+    <a href="https://dash.cloudflare.com/">dash.cloudflare.com</a> 가입 → <b>Add a site</b> → 도메인 입력 → <b>Free</b> 플랜.
+    <figure class="shot" data-shot="09-1.png" data-what="Cloudflare — Add a site 에 도메인 입력, Free 플랜 선택"></figure>
+  </li>
+  <li>
+    <strong>네임서버 바꾸기</strong>
+    Cloudflare 가 알려 주는 <b>네임서버 2개</b>를 복사해서, 도메인을 산 곳의 <b>네임서버 설정</b>에 그대로 넣어요 (원래 있던 것은 지워요).
+    Cloudflare 대시보드에 <b>Active</b> 가 뜨면 넘어간 거예요. Cloudflare 에서 산 도메인이면 이 단계는 없어요.
+    <figure class="shot" data-shot="09-2.png" data-what="도메인 구매처(가비아 등)의 네임서버 변경 화면 — Cloudflare 네임서버 2개 입력"></figure>
+  </li>
+  <li>
+    <strong>API 토큰 만들기</strong>
+    <span class="path"><span>오른쪽 위 프로필</span><span>My Profile</span><span>API Tokens</span><span>Create Token</span><span>Custom token</span></span>
+    <table>
+      <tr><th>Permissions</th><th></th><th></th></tr>
+      <tr><td>Zone</td><td>Zone</td><td>Read</td></tr>
+      <tr><td>Zone</td><td>DNS</td><td>Edit</td></tr>
+      <tr><td>Zone</td><td>SSL and Certificates</td><td>Edit</td></tr>
+      <tr><td>Zone</td><td>Zone Settings</td><td>Edit</td></tr>
+    </table>
+    <b>Zone Resources</b> 는 <b>Specific zone → 이 도메인</b> 만 골라요 (다른 도메인은 건드리지 못하게).
+    <figure class="shot" data-shot="09-3.png" data-what="Cloudflare Custom token — 권한 4줄과 Specific zone 선택"></figure>
+  </li>
+  <li>
+    <strong>메모장에 붙여 넣기</strong>
+    Claude 가 여는 <code>infra/.env</code> 의 이 줄에 넣고 저장해요. 대화창에는 붙이지 않아요.
+    <pre><code>CLOUDFLARE_API_TOKEN=...</code></pre>
+  </li>
+</ol>
+
+<h2>AWS 로 할 때</h2>
+<ol class="steps">
+  <li>
+    <strong>호스팅 영역 만들기</strong>
+    AWS 콘솔 <span class="path"><span>Route 53</span><span>호스팅 영역</span><span>호스팅 영역 생성</span></span> → 도메인 입력 → <b>퍼블릭</b>.
+    Route 53 에서 산 도메인이면 이미 있어요 — 3 으로 가요.
+  </li>
+  <li>
+    <strong>네임서버 바꾸기</strong>
+    생긴 <b>NS 레코드의 값 4개</b>를 도메인을 산 곳의 네임서버 설정에 넣어요.
+    <figure class="shot" data-shot="09-4.png" data-what="Route 53 호스팅 영역 — NS 레코드 값 4개"></figure>
+  </li>
+  <li>
+    <strong>Claude 에게 알리기</strong>
+    "네임서버 바꿨어요" 를 누르면 Claude 가 넘어갔는지 확인하고, 넘어간 다음에 서버를 만들어요. 토큰은 필요 없어요.
+  </li>
+</ol>
+
+<div class="box ok"><strong>됐는지 확인</strong><p>네임서버가 넘어갔는지는 Claude 가 봐요 (<code>nslookup -type=NS 도메인</code>). 오래 걸리면 멈춰 뒀다가 반영된 뒤 "배포해줘" 를 다시 하면 이어서 해요.</p></div>
+
+<h2>알아 두기</h2>
+<ul>
+  <li>서브도메인(<code>app.myapp.com</code>)에 올릴 때는 상위 도메인(<code>myapp.com</code>)으로 위 순서를 해요. Claude 가 <code>dns_zone</code> 에 적어요.</li>
+  <li>http:// 로 들어온 사람은 https:// 로 자동으로 넘겨요 — 로그인이 제대로 되려면 꼭 필요한 설정이라 서버를 만들 때 같이 켜져요.</li>
+</ul>
+<p>다음: <a href="10-deploy.html">배포하기</a></p>
+</main>
+<script src="guide.js"></script>
+</body>
+</html>
