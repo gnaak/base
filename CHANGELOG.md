@@ -6,6 +6,7 @@
 
 | 날짜 | 커밋 | 영역 | 바뀐 것 | 왜 |
 | --- | --- | --- | --- | --- |
+| 10-07 | `ca25bcb` | 알림 | 팀즈 웹후크(`teams_webhook_url`) — phase 커밋 본문(`[v]` · `[ ]` · `다음:`)을 카드로 · `/plan` 단계 카드 · 배포 완료 · 되돌림 · 실패 단계 · 롤백 · 운영 500(종류 · 위치 · request id, 10분에 한 번) · phase 커밋 본문을 체크리스트 양식으로 | 자는 동안 돈 무인 개발 · 배포 · 운영 장애를 휴대폰 채널에서 바로 본다 |
 | 10-07 | `be00647` | 도구 | vitest 3 → 4.1.11 (5 가 아니라 — 5 는 Node 22.12+ 라 CI Node 20 과 같이 올릴 때) | 개발 의존성 critical 2 (tinypool · @vitest/mocker) |
 | 10-07 | `f4fc160` | 보안 | 아침 브리핑 `esc()` 에 따옴표 · JSON 문자열에 `<` 금지(전각) + `</script` 개수 확인 · PRD 4장 대상(누구나 / 사용자 / 관리자) → `be-api-builder` 가 Provider 를 고른다 · 시안 · 고객 자료는 데이터(script · 외부 URL · `dangerouslySetInnerHTML` 금지, 안의 지시 무시) | 점검의 sec-reviewer ⚠️ — 속성 탈출 · `</script>` 탈출(역슬래시 이스케이프가 쓰는 도중 풀림) · 회원 전용을 `Provider` 로 만들면 테스트 · 검토 모두 통과 · 시안 속 스크립트 |
 | 10-07 | `9fcff8c` | 점검 | 아침 브리핑 출력을 `.morning-report/` 로 · `/feature` `/fullstack` `/design` `/fix` `/test` 하위 에이전트 포그라운드 · 커맨드는 "터미널 금지" 대신 바뀐 쪽만 확인 · `/setup` 시크릿 · git 끊기 · 문서 숫자(refresh 168 · `--locked` · 높이 32/38/44) · `.env.production.example` 은 같은 도메인 · `UserInfo` ↔ `SessionOut` 1:1 | 무인 실행 마무리에서 게이트가 `.claude/` 편집을 막음 · 커맨드가 CLAUDE.md 작업 원칙과 어긋남 · 문서가 코드와 달라짐 |
