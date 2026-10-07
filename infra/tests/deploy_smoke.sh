@@ -15,7 +15,7 @@ trap 'rm -rf "$T"' EXIT
 real_sleep=$(command -v sleep)
 
 export APP_ENV_FILE=$T/etc/app.env APP_SETUP_DONE=$T/setup.done NGINX_DIR=$T/etc/nginx SSL_DIR=$T/etc/ssl/app \
-  UNIT_FILE=$T/etc/fastapi.service APP_USER APP_GROUP CALLS=$T/calls.log
+  UNIT_FILE=$T/etc/fastapi.service APP_USER APP_GROUP CALLS=$T/calls.log TEAMS=$T/teams.log
 APP_USER=$(id -un)
 APP_GROUP=$(id -gn)
 
@@ -45,12 +45,14 @@ shim aws 'case "$*" in
   *server/edge*) echo cloudflare ;;
   *tls/cert*) echo NEW-CERT ;;
   *tls/key*) echo NEW-KEY ;;
+  *teams_webhook_url*) echo https://teams.test/hook ;;
   *) exit 255 ;;
 esac'
 # 헬스체크: 지금 켜진 코드(current, 없으면 예전 구조 /srv/app)에 BROKEN 이 있으면 실패
 shim curl 'case "$*" in
   *ips-v4*) echo 173.245.48.0/20 ;;
   *ips-v6*) echo 2400:cb00::/32 ;;
+  *teams.test*) cat >> "$TEAMS" && echo >> "$TEAMS" ;;
   *api/health*) if [ -L "$APP_DIR/current" ]; then [ ! -e "$APP_DIR/current/backend/BROKEN" ]; else [ ! -e "$APP_DIR/backend/BROKEN" ]; fi ;;
   *) exit 1 ;;
 esac'
@@ -91,9 +93,10 @@ deploy() { # deploy <sha> [플래그] — deploy.sh 의 종료 코드를 그대�
   local d
   d=$(make_release "$@")
   "$real_sleep" 1 # 릴리스 이름이 초 단위 시각이라 같은 초에 두 번 배포하지 않게
+  : > "$TEAMS"
   bash "$d/infra/server/deploy.sh" "$d" > "$T/last.log" 2>&1
 }
-rollback() { bash "$APP_DIR/current/infra/server/rollback.sh" "$@" > "$T/last.log" 2>&1; }
+rollback() { : > "$TEAMS" && bash "$APP_DIR/current/infra/server/rollback.sh" "$@" > "$T/last.log" 2>&1; }
 current() { basename "$(readlink "$APP_DIR/current")"; }
 count() { find "$APP_DIR/releases" -mindepth 1 -maxdepth 1 -type d | wc -l; }
 
@@ -124,6 +127,8 @@ grep -qx NEW-CERT "$SSL_DIR/cert.pem" || die "Origin 인증서"
 grep -q "set_real_ip_from 173.245.48.0/20;" "$NGINX_DIR/conf.d/edge-realip.conf" || die "real IP"
 grep -q "systemctl restart fastapi" "$CALLS" || die "재시작 안 함"
 ok "인증서 · real IP · 재시작"
+grep -q "✅ 배포 완료" "$TEAMS" || die "팀즈: 배포 완료 알림이 없다"
+ok "팀즈: 배포 완료"
 
 deploy bbbbbbbbbbbb0002 || die "두 번째 배포가 실패했다"
 second=$(current)
@@ -136,6 +141,8 @@ if deploy cccccccccccc0003 BROKEN; then die "확인에 실패한 배포가 성�
 ! ls "$APP_DIR/releases" | grep -q cccccccccccc || die "실패한 릴리스가 남았다"
 grep -q "로 되돌렸습니다" "$T/last.log" || die "되돌렸다는 말이 없다"
 ok "확인 실패 → 이전 릴리스로 되돌리고 exit 1"
+grep -q "이전 릴리스로 되돌림" "$TEAMS" && [ "$(grep -c . "$TEAMS")" = 1 ] || die "팀즈: 되돌림 알림이 하나가 아니다"
+ok "팀즈: 되돌림 알림 하나"
 
 if deploy dddddddddddd0004 BROKEN_NGINX; then die "nginx 설정이 틀린 배포가 성공으로 끝났다"; fi
 [ "$(current)" = "$second" ] || die "nginx 실패 뒤 current 가 바뀌었다"
@@ -147,6 +154,8 @@ if deploy eeeeeeeeeeee0005 FAIL_MIGRATION; then die "마이그레이션이 실�
 [ "$(current)" = "$second" ] || die "마이그레이션 실패 뒤 current 가 바뀌었다"
 ! ls "$APP_DIR/releases" | grep -q eeeeeeeeeeee || die "실패한 릴리스가 남았다"
 ok "마이그레이션 실패 → 전환 전에 멈춤, current 그대로"
+grep -q "단계: 마이그레이션" "$TEAMS" && grep -q "전환 전" "$TEAMS" || die "팀즈: 실패 단계 알림이 없다"
+ok "팀즈: 실패한 단계 · 사이트 그대로"
 
 before=$(count)
 if deploy ffffffffffff0006 MISSING; then die "파일이 빠진 릴리스가 배포됐다"; fi
@@ -161,6 +170,7 @@ ok "릴리스는 최근 3개만 (current 포함)"
 rollback || die "롤백이 실패했다"
 [[ $(current) == *-222222222222 ]] || die "바로 전 릴리스로 안 갔다: $(current)"
 ok "rollback.sh → 바로 전 릴리스"
+grep -q "롤백 완료" "$TEAMS" || die "팀즈: 롤백 알림이 없다"
 
 rollback --list || die "--list"
 grep -q "222222222222  ← current" "$T/last.log" || die "--list 에 current 표시가 없다"

@@ -128,6 +128,7 @@ macOS·Linux·Git Bash 는 `sh infra/tf.sh …`. 실행 정책이 막으면 `pow
 uv run --no-project --with boto3 python infra/ssm_put.py kakao_client_id kakao_client_secret openai_api_key
 uv run --no-project --with boto3 python infra/ssm_put.py --frontend VITE_APP_PUBLIC_KAKAO_REST_API_KEY
 uv run --no-project --with boto3 python infra/ssm_put.py access_token_minutes=60     # 운영 값을 직접 (String)
+uv run --no-project --with boto3 python infra/ssm_put.py teams_webhook_url           # 팀즈 알림 (선택)
 ```
 
 손으로 넣을 때는 **AWS 콘솔 → Systems Manager → Parameter Store** 에 이 이름으로:
@@ -136,6 +137,7 @@ uv run --no-project --with boto3 python infra/ssm_put.py access_token_minutes=60
 |---|---|---|
 | `/<project>/backend/kakao_client_id` · `kakao_client_secret` | SecureString | 카카오 REST API 키 · 시크릿 |
 | `/<project>/backend/google_client_id` · `google_client_secret` | SecureString | 구글 OAuth |
+| `/<project>/backend/teams_webhook_url` | SecureString | 팀즈 알림(선택) — 배포 결과 · 롤백 · 운영 500 에러가 이 채널로 간다 |
 | `/<project>/backend/<RawEnv 필드>` | SecureString | 외부 API 키 — 모듈 · 연동을 넣을 때 그 이름으로 |
 | `/<project>/frontend/VITE_APP_PUBLIC_KAKAO_REST_API_KEY` | String | 카카오 REST API 키 (위와 같은 값) |
 | `/<project>/frontend/VITE_APP_PUBLIC_GOOGLE_CLIENT_ID` | String | 구글 클라이언트 ID (위와 같은 값) |

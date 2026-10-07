@@ -53,8 +53,10 @@ step "확인"
 if ! health "$since"; then
   show_logs "$since"
   echo "✗ $target 도 확인에 실패했습니다 — 다른 릴리스를 고르거나($0 --list) 서버에서 로그를 보세요" >&2
+  notify "❌ 롤백 실패: $cur → $target" "$target 도 확인에 실패 - 다른 릴리스를 고르거나 서버에서 로그 확인"
   exit 1
 fi
 
 echo
 echo "롤백 완료: $cur → $target (DB 는 그대로)"
+notify "↩️ 롤백 완료" "$cur → $target (DB 는 그대로)"

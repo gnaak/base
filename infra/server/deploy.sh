@@ -26,6 +26,21 @@ src=$(cd "$1" && pwd)
 # shellcheck disable=SC1090
 . "$app_env_file" # PROJECT · AWS_REGION · DOMAIN · RELEASE_BUCKET (cloud-init.sh)
 
+# 끝날 때 — 전환 전에 실패하면 만들던 릴리스를 지운다(사이트는 그대로). 실패를 알리지 않고 끝났으면 여기서 알린다
+name="" rel="" switched="" notified=""
+on_exit() {
+  local code=$?
+  if [ -n "$rel" ] && [ -z "$switched" ]; then rm -rf "$rel"; fi
+  if [ "$code" != 0 ] && [ -z "$notified" ]; then
+    if [ -n "$switched" ]; then
+      notify "❌ 배포 실패: ${name:-$(basename "$src")}" "단계: ${last_step:-준비}" "전환 뒤에 멈췄다 - 서버에서 확인 (infra/README.md \"롤백\")"
+    else
+      notify "❌ 배포 실패: ${name:-$(basename "$src")}" "단계: ${last_step:-준비}" "사이트는 그대로 (전환 전)"
+    fi
+  fi
+}
+trap on_exit EXIT
+
 [ -f "$setup_done" ] || { echo "서버 준비(cloud-init)가 안 끝났습니다. /var/log/app-setup.log 확인" >&2; exit 1; }
 
 # 다운로드가 반쯤 깨진 릴리스(빈 폴더)로 돌지 않게 필요한 게 다 있는지 먼저 본다
@@ -38,16 +53,12 @@ done
 sha=$(basename "$src")
 sha=${sha#release-}
 name="$(date +%Y%m%d-%H%M%S)-${sha:0:12}"
-rel=$app/releases/$name
-[ ! -e "$rel" ] || { echo "$rel 이 이미 있습니다" >&2; exit 1; }
+[ ! -e "$app/releases/$name" ] || { echo "$app/releases/$name 이 이미 있습니다" >&2; exit 1; }
+rel=$app/releases/$name # 여기부터 실패하면 on_exit 가 지운다
 
 # 되돌릴 곳 — 지금 current, 없고 예전 구조(/srv/app/backend)면 legacy, 둘 다 없으면 첫 배포
 prev=$(current_release)
 if [ -z "$prev" ] && [ -d "$app/backend" ]; then prev=legacy; fi
-
-# 전환 전에 실패하면 만들던 릴리스를 지운다 (사이트는 그대로)
-switched=""
-trap '[ -n "$switched" ] || rm -rf "$rel"' EXIT
 
 install -d -o "$user" -g "$group" "$app" "$app/releases"
 for d in "${shared_dirs[@]}"; do
@@ -198,8 +209,10 @@ switched=1
 step "확인"
 if ! health "$since"; then
   show_logs "$since"
+  notified=1
   if [ -z "$prev" ]; then
     echo "✗ 첫 배포라 되돌릴 이전 릴리스가 없습니다 — 위 로그를 보고 고친 뒤 다시 배포하세요" >&2
+    notify "❌ 첫 배포 실패: $name" "확인(헬스체크)에 실패했고 되돌릴 이전 릴리스가 없다 - CI 로그를 보고 고친 뒤 다시 배포"
     exit 1
   fi
   step "되돌림: current → $prev"
@@ -207,9 +220,11 @@ if ! health "$since"; then
   if activate "$prev" && health "$since"; then
     rm -rf "$rel"
     echo "✗ $name 배포 실패 — $prev 로 되돌렸습니다 (사이트는 살아 있음, DB 마이그레이션은 그대로)" >&2
+    notify "❌ 배포 실패 - 이전 릴리스로 되돌림" "실패: $name" "지금: $prev (사이트는 살아 있음, DB 마이그레이션은 그대로)"
   else
     show_logs "$since"
     echo "✗✗ $name 배포 실패, $prev 로 되돌리기도 실패 — 서버에 들어가 확인하세요 (infra/README.md \"롤백\")" >&2
+    notify "❌❌ 배포 실패 - 되돌리기도 실패" "실패: $name · 되돌리려던 것: $prev" "서버에 들어가 확인 (infra/README.md \"롤백\")"
   fi
   exit 1
 fi
@@ -231,3 +246,4 @@ prune
 
 echo
 echo "배포 완료: $name"
+notify "✅ 배포 완료" "릴리스: $name" "https://$DOMAIN"

@@ -18,7 +18,7 @@
 // 의존성 없이 Node 만 쓴다 — 프론트 때문에 어느 환경에나 있고, Windows · Linux 에서 같은 파일이 돈다.
 
 import { createHash } from "node:crypto";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -183,6 +183,45 @@ const finishMissing = (state) => {
   return missing;
 };
 
+// ── 팀즈 알림 ───────────────────────────────────────────────
+// phase 커밋(제목에 "phase N")이 새로 생기면 그 본문([v] · [ ] · 다음:)을 카드로 보낸다 — scripts/teams.mjs.
+// 웹후크 주소(backend/.env 의 teams_webhook_url)가 없으면 스크립트가 아무것도 안 하고 끝난다. 보낸 커밋은 다시 안 보낸다
+
+const TEAMS_SCRIPT = join(ROOT, "scripts", "teams.mjs");
+
+export const newPhaseCommits = (state) => {
+  if (!state.startHead) return [];
+  return git("log", "--reverse", "--format=%H%x1f%s", `${state.startHead}..HEAD`)
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\x1f"))
+    .filter(([sha, subject]) => /\bphase\s*\d+/i.test(subject ?? "") && !(state.notified ?? []).includes(sha))
+    .map(([sha]) => sha);
+};
+
+const teams = (...args) => {
+  if (!existsSync(TEAMS_SCRIPT)) return;
+  spawnSync(process.execPath, [TEAMS_SCRIPT, ...args], {
+    cwd: ROOT,
+    stdio: "ignore",
+    timeout: 15000,
+    env: { ...process.env, AUTOPILOT_ROOT: ROOT },
+  });
+};
+
+const notifyPhases = (state) => {
+  const shas = newPhaseCommits(state);
+  for (const sha of shas) teams("phase", sha);
+  if (shas.length) state.notified = [...(state.notified ?? []), ...shas];
+};
+
+const notifyDone = () => {
+  const progress = parseProgress(read("PROGRESS.md"));
+  const phases = parsePhases(read("PROJECT.md"));
+  const done = phases.filter((p) => progress.get(p.n)?.status === "✅").length;
+  teams("text", `무인 개발 끝 — ✅ ${done} · ❌ ${phases.length - done}`, "아침 확인: DECISIONS.md 의 무인 실행 결과");
+};
+
 // ── 판정 ───────────────────────────────────────────────────
 
 const RULES =
@@ -225,7 +264,8 @@ export const decide = (state) => {
       text:
         `phase ${current.n}/${last} 「${current.name}」 을 ${started ? "이어서 한다" : "시작한다"}. ` +
         "`.claude/skills/autopilot/SKILL.md` 의 \"phase 하나\" 순서대로: PROGRESS 🔄 → 구현(탐색 없이 · 백엔드 + 화면 병렬 · 테스트) → phase E2E → " +
-        `/verify phase ${current.n} quick → ❌ 고치기 → PROGRESS ✅ + \`- 검증:\` 줄 → 커밋 \`feat: phase ${current.n}: ${current.name}\`. ${RULES}`,
+        `/verify phase ${current.n} quick → ❌ 고치기 → PROGRESS ✅ + \`- 검증:\` 줄 → 커밋 \`feat: phase ${current.n}: ${current.name}\` ` +
+        `(본문: 완료 기준마다 [v] · [ ] 한 줄 + \`다음: …\` — 팀즈 카드가 된다). ${RULES}`,
     };
   }
 
@@ -275,6 +315,7 @@ export const stopHook = () => {
   const finishRun = (message) => {
     saveState({ ...state, active: false, finishedAt: now() });
     awakeOff();
+    teams("text", "무인 개발 중단", message.replace(/^\[[^\]]*\]\s*/, "").split(/\.\s/)[0]);
     block(message);
   };
 
@@ -290,10 +331,12 @@ export const stopHook = () => {
     );
   }
 
+  notifyPhases(state);
   let decision = decide(state);
   if (decision.kind === "done") {
     saveState({ ...state, active: false, finishedAt: now(), stage: "done" });
     awakeOff();
+    notifyDone();
     return; // 다 끝났다 — 멈추게 둔다
   }
 
@@ -321,11 +364,13 @@ export const stopHook = () => {
     }
     markFailed(decision.phase, why);
     const failedPhase = decision.phase;
+    teams("text", `phase ${failedPhase.n}: ${failedPhase.name} ❌`, `autopilot 이 넘김 - ${why}. 변경은 git stash list 의 "autopilot phase ${failedPhase.n}"`);
     state.failed = [...new Set([...(state.failed ?? []), failedPhase.n])];
     decision = decide(state);
     if (decision.kind === "done") {
       saveState({ ...state, active: false, finishedAt: now(), stage: "done" });
       awakeOff();
+      notifyDone();
       return;
     }
     state.stage = decision.stage;

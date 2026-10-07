@@ -85,7 +85,7 @@ cd frontend && npm run check:types && npm run lint
 cd frontend && npm test                              # vitest
 cd frontend && npm run build
 cd frontend && npm run e2e                           # 화면·세션 흐름을 바꿨다면 (전용 포트 3100/8100 부터 빈 번호 · DB db_base_e2e)
-node --test .claude/hooks/autopilot-gate.test.mjs scripts/dev.test.mjs scripts/fresh-git.test.mjs   # .claude/hooks · scripts 를 건드렸다면 (게이트 · 개발 서버 · git 끊기)
+node --test .claude/hooks/autopilot-gate.test.mjs scripts/dev.test.mjs scripts/fresh-git.test.mjs scripts/teams.test.mjs   # .claude/hooks · scripts 를 건드렸다면 (게이트 · 개발 서버 · git 끊기 · 팀즈)
 ./infra/.bin/<버전>/terraform -chdir=infra test     # infra/ 를 건드렸다면 (키 불필요, mock)
 bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드렸다면 (Windows 는 wsl bash …)
 ```
@@ -171,7 +171,19 @@ CI(`.github/workflows/ci.yml`)가 돌리는 것과 같다. terraform 은 `./infr
 **수행 내용**: ...
 **완료 기준**: - [ ] F1-1 ... (PRD 5장 문장 그대로)
 **개발에서 다룰 것**: PRD 12장 항목 — 완료 기준이 아니라 `/test` 가 덮을 엣지 케이스
-**커밋**: `feat: [설명]`   ← 영역 접두사 (feat · fix · refactor · docs · infra)
+**커밋**: `feat: phase N: [이름]`   ← 영역 접두사 (feat · fix · refactor · docs · infra) + 본문은 아래 체크리스트
+```
+
+**phase 커밋 본문** — 완료 기준을 ID 째로, 충족 `[v]` · 미충족 · 테스트 없음 `[ ]`(괄호에 사유), 끝에 다음 phase.
+`/autopilot` 게이트가 이 본문을 그대로 팀즈 카드로 보낸다 (`scripts/teams.mjs`, 주소는 `backend/.env` 의 `teams_webhook_url`):
+
+```
+feat: phase 2: 예약
+
+[v] F2-1 고객은 빈 시간대만 고를 수 있다
+[ ] F2-3 노쇼 3회면 예약이 막힌다 (테스트 없음)
+
+다음: phase 3 결제
 ```
 
 **진행 기록 양식** (`PROGRESS.md`):

@@ -5,12 +5,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config.settings import settings
 from app.core.logging import get_logger
 from app.core.logging.context import get_request_id
 from app.core.utils.response import BaseResponse
+from app.core.utils.teams import notify_error
 
 logger = get_logger(__name__)
 
@@ -99,8 +101,12 @@ def setup_exceptions(app: FastAPI) -> None:
             errorCode="INTERNAL_ERROR",
         )
 
+        # 운영이면 팀즈로 — 응답을 보낸 뒤에 돈다.
+        # 라우트는 경로 틀(/api/users/{id})로 묶어 같은 에러를 한 번만 보낸다
+        route = getattr(request.scope.get("route"), "path", request.url.path)
         return JSONResponse(
             status_code=500,
             content=jsonable_encoder(body),
             headers=headers,
+            background=BackgroundTask(notify_error, route, request.method, exc, headers["x-request-id"]),
         )

@@ -25,7 +25,33 @@ keep_releases=${KEEP_RELEASES:-3}
 # CHANGE — 더 있으면 여기에 추가하고 deploy/fastapi.service 의 ReadWritePaths 에도 넣는다
 shared_dirs=(backend/logs backend/media)
 
-step() { printf '\n── %s\n' "$*"; }
+step() {
+  last_step=$*
+  printf '\n── %s\n' "$*"
+}
+last_step=""
+
+# 팀즈 알림 — 주소는 SSM /<project>/backend/teams_webhook_url (백엔드 에러 알림과 같은 값). 없으면 아무것도 안 한다.
+#   notify <제목> [줄 …]
+# 알림이 실패해도 배포 · 롤백은 그대로 간다
+notify() {
+  local url
+  url=$(aws ssm get-parameter --region "$AWS_REGION" --name "/$PROJECT/backend/teams_webhook_url" \
+    --with-decryption --query Parameter.Value --output text 2>/dev/null) || return 0
+  case $url in https://*) ;; *) return 0 ;; esac
+  python3 - "$PROJECT · $DOMAIN" "$@" <<'PY' | curl -fsS --max-time 10 -H 'Content-Type: application/json' -d @- "$url" > /dev/null 2>&1 || true
+import json, sys
+where, title, *lines = sys.argv[1:]
+text = lambda t, **kw: {"type": "TextBlock", "text": t, "wrap": True, **kw}
+body = [text(title, weight="Bolder", size="Medium"), text(where, isSubtle=True, spacing="None")]
+body += [text(line, spacing="Small") for line in lines if line]
+card = {"type": "message", "attachments": [{
+    "contentType": "application/vnd.microsoft.card.adaptive",
+    "content": {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard",
+                "version": "1.4", "msteams": {"width": "Full"}, "body": body}}]}
+sys.stdout.buffer.write(json.dumps(card, ensure_ascii=False).encode())
+PY
+}
 
 # deploy/ 의 설정 파일을 이 서버 값으로 — 자리표시만 바꾼다. 설정의 본체는 deploy/ 에 있다.
 #   render <파일> [루트]   루트 = 앱 코드 위치. 기본은 $app/current (예전 구조로 되돌릴 때만 $app)

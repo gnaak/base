@@ -105,6 +105,11 @@ class RawEnv(BaseSettings):
     #    그리고 켜는 순간 CSRF 토큰이나 Origin 검증을 따로 붙여야 한다.
     cookie_samesite: str = "lax"
 
+    # 팀즈 웹후크 — 운영에서 처리 못 한 에러(500)를 채널로 보낸다 (core/utils/teams.py). 비우면 안 보낸다.
+    # Teams 의 Workflows 앱 "웹후크 요청을 받으면 채널에 게시" 가 준 주소.
+    # 배포 결과 알림(infra/server/lib.sh)도 같은 값을 쓴다
+    teams_webhook_url: str | None = None
+
     model_config = SettingsConfigDict(
         env_file=os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"),
         env_file_encoding="utf-8",

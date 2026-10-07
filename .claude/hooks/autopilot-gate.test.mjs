@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -360,6 +360,62 @@ test("마무리가 상한 안에 안 끝나면 끄고 못 한 것을 보고하�
   repo.write("note.txt", "5");
   assert.match(repo.run("stop-hook").json.reason, /\[autopilot 끝 — 마무리 미완\]/);
   assert.equal(repo.state().active, false);
+});
+
+// ── 팀즈 알림 ───────────────────────────────────────────────
+// 저장소의 scripts/teams.mjs 를 부른다 — 가짜를 두고 받은 인자를 .claude/autopilot/teams.log 에 적게 한다
+
+const withTeams = (t) => {
+  const repo = makeRepo(t);
+  mkdirSync(join(repo.dir, "scripts"));
+  repo.write(
+    "scripts/teams.mjs",
+    'import { appendFileSync, mkdirSync } from "node:fs";\n' +
+      'const dir = process.env.AUTOPILOT_ROOT + "/.claude/autopilot";\n' +
+      "mkdirSync(dir, { recursive: true });\n" +
+      'appendFileSync(dir + "/teams.log", JSON.stringify(process.argv.slice(2)) + "\\n");\n',
+  );
+  repo.commit("feat: phase 1 — 시작 전 커밋은 알리지 않는다");
+  assert.equal(repo.run("start").code, 0);
+  repo.teams = () => {
+    try {
+      return repo.read(".claude/autopilot/teams.log").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    } catch {
+      return [];
+    }
+  };
+  return repo;
+};
+
+test("팀즈: 새 phase 커밋마다 한 번씩 그 커밋으로 알린다", (t) => {
+  const repo = withTeams(t);
+  repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "통과" }));
+  repo.commit("feat: phase 1: 회원\n\n[v] F1-1 가입\n\n다음: phase 2 주문");
+  const sha = repo.git("rev-parse", "HEAD").trim();
+  repo.run("stop-hook");
+  repo.run("stop-hook");
+  assert.deepEqual(repo.teams(), [["phase", sha]]);
+  assert.deepEqual(repo.state().notified, [sha]);
+});
+
+test("팀즈: 게이트가 ❌ 로 넘긴 phase 도 알린다", (t) => {
+  const repo = withTeams(t);
+  for (let i = 0; i < 4; i += 1) repo.run("stop-hook");
+  const [kind, title, body] = repo.teams().at(-1);
+  assert.equal(kind, "text");
+  assert.match(title, /phase 1: 회원 ❌/);
+  assert.match(body, /진전 없이 3번 연속 멈춤/);
+});
+
+test("팀즈: 다 끝나면 결과를 한 번 알린다", (t) => {
+  const repo = withTeams(t);
+  finishPhases(repo);
+  repo.write("DECISIONS.md", DECISIONS + summary(repo.state().runId));
+  repo.commit("docs: 무인 실행 결과");
+  repo.run("stop-hook");
+  const sent = repo.teams();
+  assert.equal(sent.filter(([kind]) => kind === "phase").length, 2);
+  assert.match(sent.at(-1)[1], /무인 개발 끝 — ✅ 2 · ❌ 0/);
 });
 
 // ── off · status ──────────────────────────────────────────
