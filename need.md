@@ -16,16 +16,17 @@
 
 | 무엇 | 상태 | 메모 |
 | --- | --- | --- |
-| 고객용 UI 킷 | ✅ | `c16cd4e` — 관리자 킷 바탕 · 모양 토큰 · 린트 · `/dev/ui`. 다음: 실제 프로젝트(test3)에서 phase 1 이 킷 + 테마 토큰만으로 끝나는지 |
-| `/autopilot` 실제 한 바퀴 | ✅ 거의 | test2(비품 대여함): must phase 1–4 전부 ✅ · ❌ 0 (16:14 → 18:32, phase 30분 안팎), should 5 도중 사람이 끔(디자인 · 사용량). 그 뒤 빠른 길(`43dc878`)로 바꿈 — 다음 실행에서 시간 재기 |
-| `/autopilot` 이전 메모 | — | test2(비품 대여함 · phase 6개)에서 도는 중 — `.claude/` 편집 확인 창 · 백그라운드 에이전트 중 "진전 없음" 이 보였다 (고침, test2 엔 일부만) |
+| 고객용 UI 킷 | ✅ | `c16cd4e` — 관리자 킷 바탕 · 모양 토큰 · 린트 · `/dev/ui`. 다음: 실제 프로젝트에서 phase 1 이 킷 + 테마 토큰만으로 끝나는지 |
+| `/autopilot` 실제 한 바퀴 | ✅ 거의 | 시험 프로젝트(phase 6개): must phase 1–4 전부 ✅ · ❌ 0 (16:14 → 18:32, phase 30분 안팎), should 5 도중 사람이 끔(디자인 · 사용량). 그 뒤 빠른 길(`43dc878`)로 바꿈 — 다음 실행에서 시간 재기 |
+| `/autopilot` 이전 메모 | — | 시험 프로젝트(phase 6개)에서 도는 중 — `.claude/` 편집 확인 창 · 백그라운드 에이전트 중 "진전 없음" 이 보였다 (고침, 그 프로젝트엔 일부만) |
 | 밤새 돌리기 | 🔌 | 잠자기 막기(Windows 실제 확인 · macOS · Linux 는 명령만) · 한도 자동 재개(`autoContinueAtUsageLimit` — VS Code 확장도 따르는지 시험 필요) |
 | 배포 롤백 실제 서버 | 🔌 | AWS 를 붙인 뒤 첫 배포에서 |
 | 하위 에이전트 권한 | ⬜ | 신뢰 전 폴더면 `/plan` 리서치의 웹 검색에서 물을 수 있다 (커맨드 `allowed-tools` 가 안 넘어간다) |
 | 안내 페이지 사진 31장 | ⬜ | `docs/guides/img/README.md` 의 이름대로 넣기 (43장 중 12장 들어감) |
 | sec-reviewer 반증 단계 | ⬜ | 찾은 것을 다른 에이전트가 반박해 오탐 거르기 (공식 claude-security 방식) |
+| eval | ⬜ | sec-reviewer 부터 — 구멍을 심은 작은 예제(IDOR · 인증 빠짐 · 웹훅 서명 등) + 멀쩡한 예제로 잡은 수 · 헛짚은 수를 잰다. 한 번에 50만 토큰 안팎이라 CI 가 아니라 에이전트 · 스킬 문서를 고쳤을 때만 손으로. 반증 단계를 넣을 때 같이 |
 | `nginx -t` | ⬜ | 로컬에서는 돌리지 않는다 — `deploy/` 를 고친 뒤에는 첫 배포 로그로 확인 (keepalive map `0dd969b` 까지) |
-| 나중에 | ⬜ | fe-test-writer · Playwright MCP · 배포 승인 게이트 · 모니터링 · 알림 |
+| 나중에 | ⬜ | fe-test-writer · 화면 스크린샷 확인(MCP 없이 Playwright 로 주요 화면 몇 장 — MCP 는 클릭마다 화면 구조를 통째로 받아 토큰이 많아 안 쓴다) · 배포 승인 게이트 · 모니터링 · 알림 |
 | npm dev 의존성 8 (high 6 · moderate 2) · eslint 경고 1 | ⬜ | 운영 번들 0 · vitest 4.1.11 로 critical 2 해결(5 는 Node 22.12+ 라 CI Node 20 을 같이 올릴 때). 남은 건 tailwind 4 이전이 필요하다 — postcss-selector-parser · eslint-plugin-tailwindcss(braces · micromatch — tailwind 3 용은 3.18.3 이 마지막, 4.x 는 tailwind 4 전용). eslint 경고는 `googleCallback` 1회 실행 의도 |
 
 ## 확인 순서

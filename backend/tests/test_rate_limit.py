@@ -78,7 +78,7 @@ async def test_제한이_걸리지_않은_엔드포인트는_막히지_않는다
 async def test_묶음이_다르면_한도를_나눠_쓰지_않는다(client, make_user):
     """auth_login 한도를 다 써도 다른 묶음은 영향이 없다.
 
-    (예전 chatbase에서 챗봇을 20번 테스트한 사용자가 로그인까지 막힌 버그)
+    (예전 프로젝트에서 챗봇을 20번 테스트한 사용자가 로그인까지 막힌 버그)
     """
     for i in range(11):
         await client.post(LOGIN, json=_body(email=f"u{i}@example.com"))

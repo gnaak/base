@@ -33,7 +33,7 @@ description: 무인 실행(/autopilot) 마무리의 아침 브리핑 페이지�
 ```json
 {
   "eyebrow": "무인 실행 결과 · 10월 4일 18:17 → 20:20",
-  "headline": "habitat 은 **5단계까지** 만들어졌어요",
+  "headline": "우리 앱은 **5단계까지** 만들어졌어요",
   "meta": "푸시 · 배포는 안 했어요",
   "phases": [{ "n": 1, "name": "디자인 기반", "status": "ok", "why": "" }],
   "checks": [{ "label": "완료 기준", "value": "49 충족 · 0 미충족", "tone": "good" }],
