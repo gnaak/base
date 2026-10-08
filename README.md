@@ -7,10 +7,10 @@ FastAPI + React 풀스택 템플릿에 **Claude Code 무인 파이프라인**을
 
 ## 1. 진행 방식
 
-```
-말하기 ──▶ /start ──▶ /plan ──▶ /autopilot ──▶ 아침 확인
- (사람)     준비 30분   기획 1~2시간   phase 마다 ~30분      (사람)
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/flow-dark.svg">
+  <img alt="말하기 → /start(준비 30분) → /plan(기획 1–2시간) → /autopilot(phase 마다 30분) → 아침 확인" src="docs/img/flow-light.svg" width="900">
+</picture>
 
 **사람이 하는 건 처음과 끝뿐이다.** 셋은 묻지 않고 이어진다.
 

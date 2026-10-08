@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="380" viewBox="0 0 900 380" font-family="Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', sans-serif" role="img" aria-labelledby="ttl">
+<title id="ttl">진행 방식 — 말하기 → /start → /plan → /autopilot → 아침 확인</title>
+<style>
+@keyframes p0{0%{stroke-dashoffset:720}12.0%{stroke-dashoffset:720}15%{stroke-dashoffset:540}29.0%{stroke-dashoffset:540}32%{stroke-dashoffset:360}49.0%{stroke-dashoffset:360}52%{stroke-dashoffset:180}77.0%{stroke-dashoffset:180}80%{stroke-dashoffset:0}99%{stroke-dashoffset:0}100%{stroke-dashoffset:720}}
+@keyframes k1{0%{opacity:0}0.00%{opacity:0}0.80%{opacity:1}99.00%{opacity:1}100%{opacity:0}}
+@keyframes u2{0%,100%{r:28;opacity:.0}50%{r:34;opacity:.35}}
+@keyframes k3{0%{opacity:0}0.00%{opacity:0}0.80%{opacity:1}14.20%{opacity:1}15.00%{opacity:0}100%{opacity:0}}
+@keyframes k4{0%{opacity:0}15.00%{opacity:0}15.80%{opacity:1}99.00%{opacity:1}100%{opacity:0}}
+@keyframes u5{0%,100%{r:28;opacity:.0}50%{r:34;opacity:.35}}
+@keyframes k6{0%{opacity:0}15.00%{opacity:0}15.80%{opacity:1}31.20%{opacity:1}32.00%{opacity:0}100%{opacity:0}}
+@keyframes k7{0%{opacity:0}32.00%{opacity:0}32.80%{opacity:1}99.00%{opacity:1}100%{opacity:0}}
+@keyframes u8{0%,100%{r:28;opacity:.0}50%{r:34;opacity:.35}}
+@keyframes k9{0%{opacity:0}32.00%{opacity:0}32.80%{opacity:1}51.20%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k10{0%{opacity:0}52.00%{opacity:0}52.80%{opacity:1}99.00%{opacity:1}100%{opacity:0}}
+@keyframes u11{0%,100%{r:28;opacity:.0}50%{r:34;opacity:.35}}
+@keyframes k12{0%{opacity:0}52.00%{opacity:0}52.80%{opacity:1}79.20%{opacity:1}80.00%{opacity:0}100%{opacity:0}}
+@keyframes k13{0%{opacity:0}80.00%{opacity:0}80.80%{opacity:1}99.00%{opacity:1}100%{opacity:0}}
+@keyframes u14{0%,100%{r:28;opacity:.0}50%{r:34;opacity:.35}}
+@keyframes k15{0%{opacity:0}80.00%{opacity:0}80.80%{opacity:1}99.00%{opacity:1}100%{opacity:0}}
+@keyframes w16{0%{transform:scaleX(1)}2%{transform:scaleX(1)}11%{transform:scaleX(0)}100%{transform:scaleX(0)}}
+@keyframes k17{0%{opacity:0}0.00%{opacity:0}1.20%{opacity:1}13.80%{opacity:1}15.00%{opacity:0}100%{opacity:0}}
+@keyframes k18{0%{opacity:0}15.00%{opacity:0}16.20%{opacity:1}30.80%{opacity:1}32.00%{opacity:0}100%{opacity:0}}
+@keyframes k19{0%{opacity:0}16.50%{opacity:0}17.70%{opacity:1}30.80%{opacity:1}32.00%{opacity:0}100%{opacity:0}}
+@keyframes k20{0%{opacity:0}19.50%{opacity:0}20.70%{opacity:1}30.80%{opacity:1}32.00%{opacity:0}100%{opacity:0}}
+@keyframes k21{0%{opacity:0}22.50%{opacity:0}23.70%{opacity:1}30.80%{opacity:1}32.00%{opacity:0}100%{opacity:0}}
+@keyframes k22{0%{opacity:0}25.50%{opacity:0}26.70%{opacity:1}30.80%{opacity:1}32.00%{opacity:0}100%{opacity:0}}
+@keyframes k23{0%{opacity:0}32.00%{opacity:0}33.20%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k24{0%{opacity:0}32.00%{opacity:0}33.20%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k25{0%{opacity:0}33.20%{opacity:0}34.40%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k26{0%{opacity:0}32.00%{opacity:0}33.20%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k27{0%{opacity:0}35.80%{opacity:0}37.00%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k28{0%{opacity:0}32.00%{opacity:0}33.20%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k29{0%{opacity:0}38.40%{opacity:0}39.60%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k30{0%{opacity:0}32.00%{opacity:0}33.20%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k31{0%{opacity:0}41.00%{opacity:0}42.20%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k32{0%{opacity:0}32.00%{opacity:0}33.20%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k33{0%{opacity:0}43.60%{opacity:0}44.80%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k34{0%{opacity:0}32.00%{opacity:0}33.20%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k35{0%{opacity:0}46.20%{opacity:0}47.40%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k36{0%{opacity:0}36.00%{opacity:0}37.20%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k37{0%{opacity:0}38.00%{opacity:0}39.20%{opacity:1}50.80%{opacity:1}52.00%{opacity:0}100%{opacity:0}}
+@keyframes k38{0%{opacity:0}52.00%{opacity:0}53.20%{opacity:1}78.80%{opacity:1}80.00%{opacity:0}100%{opacity:0}}
+@keyframes k39{0%{opacity:0}53.50%{opacity:0}54.70%{opacity:1}78.80%{opacity:1}80.00%{opacity:0}100%{opacity:0}}
+@keyframes k40{0%{opacity:0}58.50%{opacity:0}59.70%{opacity:1}78.80%{opacity:1}80.00%{opacity:0}100%{opacity:0}}
+@keyframes k41{0%{opacity:0}63.50%{opacity:0}64.70%{opacity:1}78.80%{opacity:1}80.00%{opacity:0}100%{opacity:0}}
+@keyframes k42{0%{opacity:0}68.50%{opacity:0}69.70%{opacity:1}78.80%{opacity:1}80.00%{opacity:0}100%{opacity:0}}
+@keyframes k43{0%{opacity:0}60.00%{opacity:0}61.20%{opacity:1}78.80%{opacity:1}80.00%{opacity:0}100%{opacity:0}}
+@keyframes k44{0%{opacity:0}80.00%{opacity:0}81.20%{opacity:1}99.00%{opacity:1}100%{opacity:0}}
+@keyframes k45{0%{opacity:0}83.00%{opacity:0}84.20%{opacity:1}99.00%{opacity:1}100%{opacity:0}}
+@keyframes k46{0%{opacity:0}15.00%{opacity:0}16.20%{opacity:1}78.80%{opacity:1}80.00%{opacity:0}100%{opacity:0}}
+@keyframes k47{0%{opacity:0}80.00%{opacity:0}81.20%{opacity:1}99.00%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;opacity:1!important}}
+</style>
+<rect width="900" height="380" rx="16" fill="#0d1117"/>
+<text x="40" y="30" font-size="13" font-weight="400" fill="#8d96a0" text-anchor="start" >만들 걸 말하고 자러 가면</text>
+<g style="opacity:0;animation:k46 20s infinite"><text x="876" y="28" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="end" >🌙 자는 동안</text></g>
+<g style="opacity:0;animation:k47 20s infinite"><text x="876" y="28" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="end" >☀️ 아침</text></g>
+<line x1="90" y1="70" x2="810" y2="70" stroke="#30363d" stroke-width="4" stroke-linecap="round"/>
+<line x1="90" y1="70" x2="810" y2="70" stroke="#e07a55" stroke-width="4" stroke-linecap="round" stroke-dasharray="720" style="stroke-dashoffset:720;animation:p0 20s infinite"/>
+<circle cx="90" cy="70" r="24" fill="#0d1117" stroke="#30363d" stroke-width="3"/>
+<g style="opacity:0;animation:k1 20s infinite"><circle cx="90" cy="70" r="24" fill="#e07a55"/></g>
+<g style="opacity:0;animation:k3 20s infinite"><circle cx="90" cy="70" r="30" fill="none" stroke="#e07a55" stroke-width="2" style="animation:u2 1.6s infinite"/></g>
+<text x="90" y="77" font-size="20" font-weight="400" fill="#e6edf3" text-anchor="middle" >💬</text>
+<text x="90" y="120" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="middle" >말하기</text>
+<text x="90" y="139" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="middle" >사람</text>
+<circle cx="270" cy="70" r="24" fill="#0d1117" stroke="#30363d" stroke-width="3"/>
+<g style="opacity:0;animation:k4 20s infinite"><circle cx="270" cy="70" r="24" fill="#e07a55"/></g>
+<g style="opacity:0;animation:k6 20s infinite"><circle cx="270" cy="70" r="30" fill="none" stroke="#e07a55" stroke-width="2" style="animation:u5 1.6s infinite"/></g>
+<text x="270" y="77" font-size="20" font-weight="400" fill="#e6edf3" text-anchor="middle" >🧰</text>
+<text x="270" y="120" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="middle" >/start</text>
+<text x="270" y="139" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="middle" >준비 30분</text>
+<circle cx="450" cy="70" r="24" fill="#0d1117" stroke="#30363d" stroke-width="3"/>
+<g style="opacity:0;animation:k7 20s infinite"><circle cx="450" cy="70" r="24" fill="#e07a55"/></g>
+<g style="opacity:0;animation:k9 20s infinite"><circle cx="450" cy="70" r="30" fill="none" stroke="#e07a55" stroke-width="2" style="animation:u8 1.6s infinite"/></g>
+<text x="450" y="77" font-size="20" font-weight="400" fill="#e6edf3" text-anchor="middle" >📋</text>
+<text x="450" y="120" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="middle" >/plan</text>
+<text x="450" y="139" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="middle" >기획 1–2시간</text>
+<circle cx="630" cy="70" r="24" fill="#0d1117" stroke="#30363d" stroke-width="3"/>
+<g style="opacity:0;animation:k10 20s infinite"><circle cx="630" cy="70" r="24" fill="#e07a55"/></g>
+<g style="opacity:0;animation:k12 20s infinite"><circle cx="630" cy="70" r="30" fill="none" stroke="#e07a55" stroke-width="2" style="animation:u11 1.6s infinite"/></g>
+<text x="630" y="77" font-size="20" font-weight="400" fill="#e6edf3" text-anchor="middle" >🌙</text>
+<text x="630" y="120" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="middle" >/autopilot</text>
+<text x="630" y="139" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="middle" >phase 마다 30분</text>
+<circle cx="810" cy="70" r="24" fill="#0d1117" stroke="#30363d" stroke-width="3"/>
+<g style="opacity:0;animation:k13 20s infinite"><circle cx="810" cy="70" r="24" fill="#e07a55"/></g>
+<g style="opacity:0;animation:k15 20s infinite"><circle cx="810" cy="70" r="30" fill="none" stroke="#e07a55" stroke-width="2" style="animation:u14 1.6s infinite"/></g>
+<text x="810" y="77" font-size="20" font-weight="400" fill="#e6edf3" text-anchor="middle" >☀️</text>
+<text x="810" y="120" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="middle" >아침 확인</text>
+<text x="810" y="139" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="middle" >사람</text>
+<rect x="40" y="165" width="820" height="190" rx="14" fill="#161b22" stroke="#30363d"/>
+<g style="opacity:0;animation:k17 20s infinite">
+      <text x="70" y="200" font-size="13" font-weight="400" fill="#8d96a0" text-anchor="start" >Claude 패널에 만들 것을 말한다</text>
+      <rect x="70" y="215" width="470" height="56" rx="14" fill="#2a1f1b" stroke="#e07a55"/>
+      <text x="90" y="249" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start" >할 일 목록 앱 만들어줘. 로그인 있고, 휴대폰에서도 보기 좋게</text>
+      <rect x="86" y="226" width="446" height="36" fill="#2a1f1b" style="transform-box:view-box;transform-origin:532px 244px;animation:w16 20s infinite"/>
+      <text x="70" y="300" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="start" >한 줄 · 고객과 나눈 대화 · 계약서 파일 무엇이든</text>
+      <text x="70" y="322" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="start" >→ 몇 번 묻고 요약해서 확인받으면 그다음은 사람 없이</text>
+    </g>
+<g style="opacity:0;animation:k18 20s infinite"><text x="70" y="200" font-size="13" font-weight="400" fill="#8d96a0" text-anchor="start" >/start — 이 PC 에서 돌아가게, 묻지 않고</text></g>
+<g style="opacity:0;animation:k19 20s infinite"><text x="80" y="235" font-size="16" font-weight="700" fill="#3fb950" text-anchor="start" >✓</text><text x="104" y="235" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start" >도구 설치 — uv · Node · 필요하면 MySQL</text></g>
+<g style="opacity:0;animation:k20 20s infinite"><text x="80" y="263" font-size="16" font-weight="700" fill="#3fb950" text-anchor="start" >✓</text><text x="104" y="263" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start" >DB 3개 · Redis · 시크릿 생성</text></g>
+<g style="opacity:0;animation:k21 20s infinite"><text x="80" y="291" font-size="16" font-weight="700" fill="#3fb950" text-anchor="start" >✓</text><text x="104" y="291" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start" >이름 입히기 · git 새 기록</text></g>
+<g style="opacity:0;animation:k22 20s infinite"><text x="80" y="319" font-size="16" font-weight="700" fill="#3fb950" text-anchor="start" >✓</text><text x="104" y="319" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start" >PC 잠들지 않게 · 사용 한도 풀리면 이어 가기</text></g>
+<g style="opacity:0;animation:k23 20s infinite"><text x="70" y="200" font-size="13" font-weight="400" fill="#8d96a0" text-anchor="start" >/plan — 리서치 5종(출처 URL 필수) → 기획서 → 화면 → 테마 → phase 계획</text></g>
+<g style="opacity:0;animation:k24 20s infinite"><rect x="70" y="222" width="116" height="52" rx="10" fill="#0d1117" stroke="#30363d"/><text x="128" y="253" font-size="14" font-weight="400" fill="#8d96a0" text-anchor="middle" >브리프</text></g>
+<g style="opacity:0;animation:k25 20s infinite"><rect x="70" y="222" width="116" height="52" rx="10" fill="#13261b" stroke="#3fb950"/><text x="128" y="253" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="middle" >✅ 브리프</text></g>
+<g style="opacity:0;animation:k26 20s infinite"><rect x="198" y="222" width="116" height="52" rx="10" fill="#0d1117" stroke="#30363d"/><text x="256" y="253" font-size="14" font-weight="400" fill="#8d96a0" text-anchor="middle" >리서치</text></g>
+<g style="opacity:0;animation:k27 20s infinite"><rect x="198" y="222" width="116" height="52" rx="10" fill="#13261b" stroke="#3fb950"/><text x="256" y="253" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="middle" >✅ 리서치</text></g>
+<g style="opacity:0;animation:k28 20s infinite"><rect x="326" y="222" width="116" height="52" rx="10" fill="#0d1117" stroke="#30363d"/><text x="384" y="253" font-size="14" font-weight="400" fill="#8d96a0" text-anchor="middle" >PRD</text></g>
+<g style="opacity:0;animation:k29 20s infinite"><rect x="326" y="222" width="116" height="52" rx="10" fill="#13261b" stroke="#3fb950"/><text x="384" y="253" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="middle" >✅ PRD</text></g>
+<g style="opacity:0;animation:k30 20s infinite"><rect x="454" y="222" width="116" height="52" rx="10" fill="#0d1117" stroke="#30363d"/><text x="512" y="253" font-size="14" font-weight="400" fill="#8d96a0" text-anchor="middle" >페이지 맵</text></g>
+<g style="opacity:0;animation:k31 20s infinite"><rect x="454" y="222" width="116" height="52" rx="10" fill="#13261b" stroke="#3fb950"/><text x="512" y="253" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="middle" >✅ 페이지 맵</text></g>
+<g style="opacity:0;animation:k32 20s infinite"><rect x="582" y="222" width="116" height="52" rx="10" fill="#0d1117" stroke="#30363d"/><text x="640" y="253" font-size="14" font-weight="400" fill="#8d96a0" text-anchor="middle" >디자인</text></g>
+<g style="opacity:0;animation:k33 20s infinite"><rect x="582" y="222" width="116" height="52" rx="10" fill="#13261b" stroke="#3fb950"/><text x="640" y="253" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="middle" >✅ 디자인</text></g>
+<g style="opacity:0;animation:k34 20s infinite"><rect x="710" y="222" width="116" height="52" rx="10" fill="#0d1117" stroke="#30363d"/><text x="768" y="253" font-size="14" font-weight="400" fill="#8d96a0" text-anchor="middle" >개발 계획</text></g>
+<g style="opacity:0;animation:k35 20s infinite"><rect x="710" y="222" width="116" height="52" rx="10" fill="#13261b" stroke="#3fb950"/><text x="768" y="253" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="middle" >✅ 개발 계획</text></g>
+<g style="opacity:0;animation:k36 20s infinite"><text x="70" y="312" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="start" >검토에서 ❌ 가 나오면 한 번 다시 쓰고, 이유는 팀즈로</text></g>
+<g style="opacity:0;animation:k37 20s infinite"><text x="70" y="333" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="start" >돈 · 법 · 범위는 안전한 기본값 + 설정값 → DECISIONS.md</text></g>
+<g style="opacity:0;animation:k38 20s infinite"><text x="70" y="200" font-size="13" font-weight="400" fill="#8d96a0" text-anchor="start" >/autopilot — 구현 → E2E → /verify → 커밋, phase 마다</text></g>
+<g style="opacity:0;animation:k39 20s infinite"><text x="80" y="236" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start" >phase 1  디자인 기반</text><text x="330" y="236" font-size="14" font-weight="700" fill="#3fb950" text-anchor="start" >✅</text></g>
+<g style="opacity:0;animation:k40 20s infinite"><text x="80" y="264" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start" >phase 2  회원</text><text x="330" y="264" font-size="14" font-weight="700" fill="#3fb950" text-anchor="start" >✅</text></g>
+<g style="opacity:0;animation:k41 20s infinite"><text x="80" y="292" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start" >phase 3  예약</text><text x="330" y="292" font-size="14" font-weight="700" fill="#f85149" text-anchor="start" >❌ 기록하고 다음으로</text></g>
+<g style="opacity:0;animation:k42 20s infinite"><text x="80" y="320" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start" >phase 4  결제 (테스트 키)</text><text x="330" y="320" font-size="14" font-weight="700" fill="#3fb950" text-anchor="start" >✅</text></g>
+<g style="opacity:0;animation:k43 20s infinite">
+      <rect x="560" y="212" width="280" height="128" rx="10" fill="#0d1117" stroke="#7f85f5" stroke-width="1.5"/>
+      <rect x="560" y="212" width="6" height="128" rx="3" fill="#7f85f5"/>
+      <text x="578" y="236" font-size="11" font-weight="400" fill="#8d96a0" text-anchor="start" >Workflows · 팀즈</text>
+      <text x="578" y="258" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="start" >[카운터]</text>
+      <text x="578" y="280" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="start" >phase 2: 회원</text>
+      <text x="578" y="302" font-size="12" font-weight="400" fill="#8d96a0" text-anchor="start" >✅ 완료 · 완료 기준 3/3</text>
+      <text x="578" y="326" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start" >다음: phase 3 예약</text>
+    </g>
+<g style="opacity:0;animation:k44 20s infinite">
+      <text x="70" y="200" font-size="13" font-weight="400" fill="#8d96a0" text-anchor="start" >아침 — DECISIONS.md 맨 위와 휴대폰 페이지</text>
+      <rect x="70" y="214" width="470" height="122" rx="10" fill="#0d1117" stroke="#30363d"/>
+      <text x="90" y="242" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="start" >🌙 무인 실행 결과</text>
+      <text x="90" y="268" font-size="13" font-weight="400" fill="#e6edf3" text-anchor="start" >phase ✅ 3 · ❌ 1 — 막힌 이유와 stash 이름</text>
+      <text x="90" y="292" font-size="13" font-weight="400" fill="#e6edf3" text-anchor="start" >🔴 수수료율 기본값 3% — 값 하나로 바꾼다</text>
+      <text x="90" y="316" font-size="13" font-weight="400" fill="#e6edf3" text-anchor="start" >🧑 PG 심사 신청 (사람이 할 일)</text>
+    </g>
+<g style="opacity:0;animation:k45 20s infinite">
+      <text x="580" y="250" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start" >화면 보고, 말로 고치고,</text>
+      <text x="580" y="276" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="start" >마음에 들면 push.</text>
+      <text x="580" y="304" font-size="13" font-weight="400" fill="#8d96a0" text-anchor="start" >배포는 "배포해줘" 한마디</text>
+    </g>
+</svg>
