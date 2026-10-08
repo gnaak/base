@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
-import { parsePhaseCommit, phaseCard, planInfo, planStages, webhookUrl } from "./teams.mjs";
+import { parsePhaseCommit, phaseCard, planCard, planStages, retryCard, serviceName, webhookUrl } from "./teams.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "teams.mjs");
 const run = promisify(execFile);
@@ -41,37 +41,60 @@ test("제목에 ❌ 가 있으면 실패 카드", () => {
   const info = parsePhaseCommit("docs: phase 3 ❌: 결제 키 없음", "[ ] F3-1 결제");
   assert.equal(info.failed, true);
   const lines = texts(phaseCard(info, "demo"));
-  assert.match(lines[1], /demo · ❌ 실패 · 완료 기준 0\/1/);
-  assert.equal(lines[2], "⬜ F3-1 결제");
+  assert.deepEqual(lines.slice(0, 4), ["[**demo**]", "phase 3 ❌: 결제 키 없음", "❌ 실패 · 완료 기준 0/1", "⬜ F3-1 결제"]);
 });
 
 test("phase 카드 — 제목 · 요약 줄 · ✅/⬜ 줄 · 다음", () => {
   const card = phaseCard(parsePhaseCommit("feat: phase 1: 회원", "[v] F1-1 가입\n[ ] F1-2 탈퇴\n다음: phase 2 주문"), "demo");
   assert.equal(card.type, "message");
   assert.equal(card.attachments[0].contentType, "application/vnd.microsoft.card.adaptive");
-  assert.deepEqual(texts(card), ["phase 1: 회원", "demo · ✅ 완료 · 완료 기준 1/2", "✅ F1-1 가입", "⬜ F1-2 탈퇴", "다음: phase 2 주문"]);
+  assert.deepEqual(texts(card), ["[**demo**]", "phase 1: 회원", "✅ 완료 · 완료 기준 1/2", "✅ F1-1 가입", "⬜ F1-2 탈퇴", "다음: phase 2 주문"]);
 });
 
-test("기획 단계 — PRD/ 파일이 있는 데까지 끝난 것", (t) => {
+test("기획 카드 — PRD/ 파일이 있는 데까지 끝난 것을 막대 한 줄로", (t) => {
   const root = tempDir(t);
-  assert.equal(planInfo(planStages(root)).title, "기획: 시작");
+  const steps = (marks) => ["브리프", "리서치", "PRD", "페이지 맵", "디자인", "개발 계획"].map((n, i) => `${marks[i] ? "✅" : "⬜"} ${n}`).join("   ");
+  assert.deepEqual(texts(planCard(planStages(root), "demo")), ["[**demo**]", "기획 시작 (기획 0/6)", steps([]), "다음: 브리프"]);
 
   mkdirSync(join(root, "PRD", "01_research"), { recursive: true });
   writeFileSync(join(root, "PRD", "00_brief.md"), "");
-  for (const topic of ["competitors", "ux", "design"]) writeFileSync(join(root, "PRD", "01_research", `${topic}.md`), "");
-  writeFileSync(join(root, "PRD", "01_research", "notes.md"), ""); // 주제 밖 파일은 세지 않는다
-  const info = planInfo(planStages(root), "경쟁 7곳");
-  assert.equal(info.title, "기획: 리서치 - 경쟁 7곳");
-  assert.deepEqual(info.done, ["브리프", "리서치 3/5"]);
-  assert.equal(info.next, "PRD");
+  writeFileSync(join(root, "PRD", "01_research", "notes.md"), ""); // 주제 밖 파일은 리서치로 치지 않는다
+  assert.deepEqual(texts(planCard(planStages(root), "demo", "웹 카운터 한 페이지")), [
+    "[**demo**]",
+    "브리프 (기획 1/6)",
+    "웹 카운터 한 페이지",
+    steps([1]),
+    "다음: 리서치",
+  ]);
+
+  writeFileSync(join(root, "PRD", "01_research", "competitors.md"), "");
+  const research = texts(planCard(planStages(root), "demo", "경쟁 7곳 | PG 심사 2–4주"));
+  assert.deepEqual(research.slice(1, 4), ["리서치 (기획 2/6)", "• 경쟁 7곳", "• PG 심사 2–4주"]);
 
   for (const f of ["02_PRD.md", "03_PAGE.md", "04_DESIGN.md"]) writeFileSync(join(root, "PRD", f), "");
   writeFileSync(join(root, "PROJECT.md"), "");
   writeFileSync(join(root, "DECISIONS.md"), "");
-  const done = planInfo(planStages(root));
-  assert.equal(done.todo.length, 0);
-  assert.equal(done.next, "개발 (/autopilot)");
-  assert.match(texts(phaseCard(done, "demo"))[1], /기획 6\/6/);
+  const lines = texts(planCard(planStages(root), "demo"));
+  assert.equal(lines[1], "개발 계획 (기획 6/6)");
+  assert.equal(lines.at(-1), "다음: 개발 (/autopilot)");
+});
+
+test("다시 쓰기 카드 — 단계 · 고칠 것 개수 · 이유 줄 · 덧붙임", (t) => {
+  const root = tempDir(t);
+  mkdirSync(join(root, "PRD"));
+  writeFileSync(join(root, "PRD", "00_brief.md"), "# 브리프: 카운터\n");
+  writeFileSync(join(root, "PRD", "02_PRD.md"), "");
+  const lines = texts(retryCard(planStages(root), serviceName(root), "PRD", "1/1", "F5-2 화면 크기 없음 | U5 미완성 문장", "U6 브리프와 다름"));
+  assert.deepEqual(lines, [
+    "[**카운터**]",
+    "PRD 다시 쓰기 1/1 (기획 3/6)",
+    "고칠 것 2개",
+    "• F5-2 화면 크기 없음",
+    "• U5 미완성 문장",
+    "권고 1개",
+    "• U6 브리프와 다름",
+    "한 번 다시 쓰고 다음 단계로 가요",
+  ]);
 });
 
 test("주소 — 환경변수가 먼저, 없으면 backend/.env 의 teams_webhook_url (따옴표 벗김)", (t) => {
@@ -119,7 +142,7 @@ test("주소가 있으면 카드를 POST 하고, 받는 쪽이 실패하면 2 �
   await run(process.execPath, [SCRIPT, "text", "무인 개발 끝", "✅ 2 · ❌ 0"], { env });
   assert.equal(received.length, 1);
   assert.equal(received[0].type, "application/json");
-  assert.deepEqual(texts(received[0].body), ["무인 개발 끝", "✅ 2 · ❌ 0"]);
+  assert.deepEqual(texts(received[0].body).slice(1), ["무인 개발 끝", "✅ 2 · ❌ 0"]);
 
   status = 500;
   await assert.rejects(run(process.execPath, [SCRIPT, "text", "x"], { env }), (e) => e.code === 2);

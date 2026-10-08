@@ -241,7 +241,7 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
 8. **이름 입히기** — `frontend/index.html` 의 `BASE`(제목 · og:title · og:site_name · JSON-LD name) → 표시명,
    "프로젝트 한 줄 소개" 두 곳 → 한 줄 소개. `example.com`(도메인)은 그대로 — 운영 도메인을 정할 때 `/setup` ②
 9. **팀즈 알림 (선택)** — 기획 · 개발 · 배포 · 서버 에러를 팀즈 채팅(또는 채널)으로 받는다. 주소(웹후크)는 비밀값이라 메모장으로. `node scripts/teams.mjs status`:
-   - `있음` (1 의 `PP pc` 가 PC 기본값에서 옮겼다) → **묻지 않고** `node scripts/teams.mjs text "{표시명} 연결 확인" "이 채팅으로 기획 · 개발 진행이 와요"` 를 보내고 한 줄로 알린다
+   - `있음` (1 의 `PP pc` 가 PC 기본값에서 옮겼다) → 묻지도, 카드를 보내지도 않는다 — 이미 쓰던 주소다. "기획 · 개발 진행이 팀즈로 가요" 한 줄만 알린다
    - `없음` → AskUserQuestion "기획 · 개발 진행을 팀즈 채팅으로 받아 볼래요? 단계마다 카드가 한 장씩 와서, 자리를 비워도 휴대폰으로 볼 수 있어요" [받을래요 / 안 받아요]
      - 안 받아요 → 넘어간다. "나중에 `backend/.env` 의 `teams_webhook_url` 한 줄로 켤 수 있어요" 한 줄
      - 받을래요 →

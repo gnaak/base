@@ -12,14 +12,14 @@
 | `00-1.png` | Claude Code 설치 | VS Code 다운로드 페이지 — 큰 다운로드 버튼 |
 | `00-2.png` | Claude Code 설치 | Git 설치 마지막 화면 (Finish) |
 | `00-3.png` | Claude Code 설치 | 확장 검색 결과 — "Claude Code", 게시자 Anthropic, 설치 버튼 |
-| `00-4.png` | Claude Code 설치 | VS Code 안의 Claude 패널과 로그인 버튼 |
+| `00-4.png` | Claude Code 설치 | VS Code 안의 Claude 패널 (로그인 뒤) |
 | `00-5.png` | Claude Code 설치 | 브라우저의 승인(Authorize) 화면 |
 | `00-6.png` | Claude Code 설치 | 입력창 근처 모드 선택 — 편집 자동 허용 모드 |
 | `01-1.png` | 템플릿 받기 | "Use this template" 버튼 + 펼친 메뉴의 "Create a new repository" |
 | `01-2.png` | 템플릿 받기 | 새 저장소 만들기 — 이름 칸, Private, Create repository |
 | `01-3.png` | 템플릿 받기 | Code 버튼을 누른 상태 — HTTPS 주소와 복사 버튼 |
-| `01-4.png` | 템플릿 받기 | Git: Clone 을 고른 뒤 주소 칸 |
-| `01-5.png` | 템플릿 받기 | 받기가 끝난 뒤 "열기(Open)" 알림 |
+| `01-4.png` | 템플릿 받기 | 명령 팔레트에 "Git: Clone" |
+| `01-5.png` | 템플릿 받기 | 받기가 끝난 뒤 "Open(열기)" 알림 |
 | `01-6.png` | 템플릿 받기 | Code 메뉴의 "Download ZIP" |
 | `01-7.png` | 템플릿 받기 | Claude 입력창에 만들고 싶은 걸 친 화면 |
 | `01-8.png` | 템플릿 받기 | "Use skill /start?" 확인 창 — 2번(이 세션 동안 허용)에 표시 |
@@ -63,6 +63,4 @@
 | 파일 | 저작자 | 원본 | 라이선스 | 바꾼 것 |
 | --- | --- | --- | --- | --- |
 | `00-2.png` | Walid.bezza | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Installation_Git_06.png) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | 없음 |
-| `00-3.png` | © Microsoft | [microsoft/vscode-docs](https://github.com/microsoft/vscode-docs/blob/main/docs/editing/images/getting-started/extensions-view.png) | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | 없음 (비슷한 화면) |
-| `01-4.png` | © Microsoft | [microsoft/vscode-docs](https://github.com/microsoft/vscode-docs/blob/main/docs/sourcecontrol/images/quickstart/clone-repository-url.png) | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | 없음 (비슷한 화면) |
 | `02-1.png` | © Microsoft | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Normal_UAC_AAM_consent_dialog.jpg) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | JPG → PNG |

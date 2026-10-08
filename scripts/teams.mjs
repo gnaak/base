@@ -4,7 +4,8 @@
 // 주소는 환경변수 TEAMS_WEBHOOK_URL, 없으면 backend/.env 의 teams_webhook_url. 비어 있으면 아무것도 하지 않는다.
 //
 //   node scripts/teams.mjs phase <커밋>          phase 커밋 본문([v] · [ ] · 다음:)을 카드로
-//   node scripts/teams.mjs plan "<한 줄 요약>"    /plan 진행 — PRD/ 파일이 있는지로 단계 체크리스트를 만든다
+//   node scripts/teams.mjs plan "<한 줄 요약>"    /plan 진행 — PRD/ 파일이 있는지로 진행 막대 한 줄
+//   node scripts/teams.mjs retry "<단계>" "<n/최대>" "<고칠 것 | …>" ["<권고 | …>"]   /plan 검토 ❌ 로 다시 쓸 때
 //   node scripts/teams.mjs text "<제목>" "<내용>"
 //   node scripts/teams.mjs status                주소가 있는지만 — "있음" / "없음" (값은 찍지 않는다)
 //
@@ -58,27 +59,12 @@ export const planStages = (root = ROOT) => {
   } catch {}
   return [
     { name: "브리프", done: has("PRD", "00_brief.md") },
-    { name: "리서치", detail: `${research.length}/${RESEARCH.length}`, done: research.length > 0 },
+    { name: "리서치", done: research.length > 0 },
     { name: "PRD", done: has("PRD", "02_PRD.md") },
     { name: "페이지 맵", done: has("PRD", "03_PAGE.md") },
     { name: "디자인", done: has("PRD", "04_DESIGN.md") },
-    { name: "phase 계획 · 결정 목록", done: has("PROJECT.md") && has("DECISIONS.md") },
+    { name: "개발 계획", done: has("PROJECT.md") && has("DECISIONS.md") },
   ];
-};
-
-/** 단계 목록 → phaseCard 가 받는 모양 */
-export const planInfo = (stages, summary = "") => {
-  const label = (s) => (s.detail ? `${s.name} ${s.detail}` : s.name);
-  const next = stages.find((s) => !s.done);
-  const last = stages.findLast((s) => s.done);
-  return {
-    title: `기획: ${last ? last.name : "시작"}${summary ? ` - ${summary}` : ""}`,
-    done: stages.filter((s) => s.done).map(label),
-    todo: stages.filter((s) => !s.done).map(label),
-    next: next ? next.name : "개발 (/autopilot)",
-    failed: false,
-    label: "기획",
-  };
 };
 
 const text = (value, extra = {}) => ({ type: "TextBlock", text: value, wrap: true, ...extra });
@@ -100,10 +86,26 @@ export const card = (blocks) => ({
   ],
 });
 
-export const phaseCard = (info, project) =>
+/** 서비스 이름 — 브리프 제목(`# 브리프: 카운터`), 없으면 폴더 이름 */
+export const serviceName = (root = ROOT) => {
+  try {
+    const title = readFileSync(join(root, "PRD", "00_brief.md"), "utf8").match(/^#\s*브리프\s*[:：]\s*(.+?)\s*$/m)?.[1];
+    if (title) return title.replace(/^\[|\]$/g, "");
+  } catch {}
+  return basename(root);
+};
+
+// 카드 머리 — [서비스](굵게) · 무엇(굵게, 크게)
+const head = (service, title) => [
+  text(`[**${service}**]`),
+  text(title, { weight: "Bolder", size: "Medium", spacing: "Small" }),
+];
+const list = (s) => s.split(" | ").map((x) => x.trim()).filter(Boolean);
+
+export const phaseCard = (info, service) =>
   card([
-    text(info.title, { weight: "Bolder", size: "Medium" }),
-    text(`${project} · ${info.failed ? "❌ 실패" : "✅ 완료"} · ${info.label ?? "완료 기준"} ${info.done.length}/${info.done.length + info.todo.length}`, {
+    ...head(service, info.title),
+    text(`${info.failed ? "❌ 실패" : "✅ 완료"} · 완료 기준 ${info.done.length}/${info.done.length + info.todo.length}`, {
       isSubtle: true,
       spacing: "None",
     }),
@@ -112,8 +114,37 @@ export const phaseCard = (info, project) =>
     ...(info.next ? [text(`다음: ${info.next}`, { weight: "Bolder", separator: true })] : []),
   ]);
 
-export const textCard = (title, body = "") =>
-  card([text(title, { weight: "Bolder", size: "Medium" }), ...(body ? [text(body, { spacing: "Small" })] : [])]);
+/** /plan 진행 — 끝난 단계가 제목, 그 단계 요약(` | ` 로 나누면 줄마다), 단계 줄, 다음 */
+export const planCard = (stages, service, summary = "") => {
+  const done = stages.filter((s) => s.done).length;
+  const last = stages.findLast((s) => s.done);
+  const next = stages.find((s) => !s.done);
+  const points = list(summary);
+  return card([
+    ...head(service, `${last ? last.name : "기획 시작"} (기획 ${done}/${stages.length})`),
+    ...points.map((p) => text(points.length > 1 ? `• ${p}` : p, { spacing: "Small" })),
+    text(stages.map((s) => `${s.done ? "✅" : "⬜"} ${s.name}`).join("   "), { isSubtle: true, size: "Small", separator: true }),
+    text(`다음: ${next ? next.name : "개발 (/autopilot)"}`, { weight: "Bolder", spacing: "Small" }),
+  ]);
+};
+
+/** /plan 검토에서 ❌ 가 나와 다시 쓸 때 — 몇 번째인지(n/최대) · 고칠 것 · 권고 (각각 ` | ` 로 나눈다) */
+export const retryCard = (stages, service, step, attempt, blockers = "", advice = "") => {
+  const at = stages.findIndex((s) => s.name === step) + 1 || stages.filter((s) => s.done).length;
+  const section = (label, items) =>
+    items.length
+      ? [text(`${label} ${items.length}개`, { weight: "Bolder", spacing: "Medium" }), ...items.map((p) => text(`• ${p}`, { spacing: "Small" }))]
+      : [];
+  return card([
+    ...head(service, `${step} 다시 쓰기 ${attempt} (기획 ${at}/${stages.length})`),
+    ...section("고칠 것", list(blockers)),
+    ...section("권고", list(advice)),
+    text("한 번 다시 쓰고 다음 단계로 가요", { isSubtle: true, size: "Small", separator: true }),
+  ]);
+};
+
+export const textCard = (title, body = "", service = serviceName()) =>
+  card([...head(service, title), ...(body ? [text(body, { spacing: "Small" })] : [])]);
 
 export const send = async (url, payload, timeoutMs = 10000) => {
   if (!url) return false;
@@ -136,7 +167,7 @@ const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(proc
 if (isMain) {
   const [command, ...args] = process.argv.slice(2);
   const url = webhookUrl();
-  const project = basename(ROOT);
+  const project = serviceName();
   let payload = null;
   if (command === "status") {
     console.log(url ? "있음" : "없음");
@@ -144,11 +175,13 @@ if (isMain) {
     const [subject, ...body] = git("log", "-1", "--format=%s%n%b", args[0]).split("\n");
     payload = phaseCard(parsePhaseCommit(subject, body.join("\n")), project);
   } else if (command === "plan") {
-    payload = phaseCard(planInfo(planStages(), args[0] ?? ""), project);
+    payload = planCard(planStages(), project, args[0] ?? "");
+  } else if (command === "retry" && args[0]) {
+    payload = retryCard(planStages(), project, args[0], args[1] ?? "", args[2] ?? "", args[3] ?? "");
   } else if (command === "text" && args[0]) {
-    payload = textCard(args[0], args[1] ?? "");
+    payload = textCard(args[0], args[1] ?? "", project);
   } else {
-    console.log('사용법: teams.mjs phase <커밋> | plan "<요약>" | text "<제목>" "<내용>" | status');
+    console.log('사용법: teams.mjs phase <커밋> | plan "<요약>" | retry "<단계>" "<n/최대>" "<고칠 것 | …>" ["<권고 | …>"] | text "<제목>" "<내용>" | status');
     process.exitCode = 1;
   }
   if (payload && url) process.exitCode = (await send(url, payload)) ? 0 : 2;
