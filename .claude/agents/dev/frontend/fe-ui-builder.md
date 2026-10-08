@@ -2,7 +2,8 @@
 name: fe-ui-builder
 description: UI 컴포넌트, 컨테이너 작성 전담. fe-researcher 완료 후 호출 (무인 실행은 메인이 탐색 결과 · API 모양을 넘겨 바로 — be-api-builder 와 병렬).
 model: sonnet
-tools: Read, Grep, Glob, Write, Edit
+effort: medium
+tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
 fe-researcher 결과(또는 메인이 넘긴 탐색 결과 · API 모양)를 바탕으로:
@@ -73,3 +74,8 @@ fe-researcher 결과(또는 메인이 넘긴 탐색 결과 · API 모양)를 바
 - 만든 페이지(P-ID)와 컨테이너 경로
 - 새로 만든 컴포넌트 / 재사용한 컴포넌트
 - 맵에 없어서 만들지 않고 남긴 것
+
+## 셸
+
+셸은 **자기가 쓴 것 확인에만** — `npm --prefix frontend run check:types` · `npm --prefix frontend run lint`.
+서버 띄우기 · git · 설치 · E2E 는 하지 않는다 (메인이 한다). 출력은 짧게 — 에러 줄만, 로그는 끝 30줄.

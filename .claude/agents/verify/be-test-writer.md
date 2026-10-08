@@ -2,7 +2,8 @@
 name: be-test-writer
 description: 백엔드 라우터 테스트 작성 전담. 라우터 구현이 끝난 뒤 호출.
 model: sonnet
-tools: Read, Grep, Glob, Write, Edit
+effort: medium
+tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
 주어진 도메인의 라우터 통합 테스트를 `backend/tests/test_{도메인}_router.py`에 작성하세요.
@@ -80,3 +81,8 @@ tools: Read, Grep, Glob, Write, Edit
 - 덮은 엣지 케이스 목록
 - 덮지 못한 것과 그 이유
 - 테스트를 쓰다가 발견한 앱 코드의 문제 (고치지 말고 보고)
+
+## 셸
+
+셸은 **자기가 쓴 것 확인에만** — `uv --directory backend run ruff check <고친 파일>` · 그 도메인 테스트 `uv --directory backend run pytest tests/test_<도메인>.py -q`.
+서버 띄우기 · git · 설치 · 전체 테스트는 하지 않는다 (메인이 한다). 출력은 짧게 — `-q`, 실패만, 로그는 끝 30줄.

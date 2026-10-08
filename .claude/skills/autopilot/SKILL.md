@@ -74,6 +74,9 @@ Claude 를 **보이지 않는 창**에서 `/autopilot 이어서` 로 띄운다 �
    d. **한 메시지에서 병렬로** — `be-test-writer`(라우터마다 · 테스트 이름이나 docstring 에 완료 기준 ID) · `fe-api-connector`(c 의 결과가
       API 모양과 어긋난 곳만 — 없으면 부르지 않는다)
    e. 백엔드만 · 화면만인 phase 는 그쪽만. 에이전트 프롬프트에는 a 의 결정과 해당 F-ID · P-ID 문장을 그대로 넣는다
+   - **구현을 범용 에이전트(general-purpose)에 맡기지 않는다** — 메인 모델(Opus)로 돌아 같은 일이 몇 배 비싸다 (실측: 한 프로젝트 비용의 37%).
+     위 전용 에이전트는 Sonnet 이고, 자기 결과는 셸로 확인한다(린트 · 그 도메인 테스트). 한 에이전트에 phase 전체를 몰지 말고
+     백엔드 · 화면 · 테스트로 나눠 짧게 끝나게 한다 — 오래 사는 에이전트일수록 매 요청 다시 읽는 문맥이 커진다
    - **모듈** 줄(`+scheduler` · `−websocket`)이 있으면 **기능보다 먼저** `.claude/skills/modules/references/` 의 그 레시피를
      끝까지 — 빼기는 레시피의 확인 grep 이 0건이어야 끝. 운영 Parameter Store 에서 지울 키는 `DECISIONS.md` 🧑 에.
      **`.claude/` 아래 파일은 고치지 않는다** — 편집 자동 승인에서도 파일마다 확인 창이 떠서 밤새 멈춘다 (modules `SKILL.md` 원칙 6)

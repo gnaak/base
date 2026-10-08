@@ -2,6 +2,7 @@
 name: fe-researcher
 description: 프론트엔드 코드 탐색 전담. 프론트 구현 또는 버그 수정 전 항상 먼저 호출.
 model: sonnet
+effort: medium
 tools: Read, Grep, Glob
 ---
 

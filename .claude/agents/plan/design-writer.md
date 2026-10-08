@@ -2,6 +2,7 @@
 name: design-writer
 description: /plan 의 디자인 결정 전담. 리서치의 디자인 방향 후보를 전부 고객 화면용 테마(토큰 값 라이트·다크)로 바꾸고, 기본 테마를 근거와 함께 자동으로 골라 PRD/04_DESIGN.md 를 쓴다. 사용자에게 묻지 않는다. 코드는 고치지 않는다 — 적용은 PROJECT.md phase 1 "디자인 기반".
 model: opus
+effort: medium
 tools: Read, Glob, Grep, Write
 ---
 

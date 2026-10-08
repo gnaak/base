@@ -2,7 +2,8 @@
 name: fe-api-connector
 description: 백엔드 API 연동 전담. fe-ui-builder 완료 후 호출.
 model: sonnet
-tools: Read, Grep, Glob, Write, Edit
+effort: medium
+tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
 fe-ui-builder 결과를 바탕으로 HTTP / WebSocket 중 어느 쪽인지 판단한 뒤 해당 경로로 진행.
@@ -49,5 +50,6 @@ fe-ui-builder 결과를 바탕으로 HTTP / WebSocket 중 어느 쪽인지 판�
 로그인·refresh 응답의 `data`는 `UserInfo`(백엔드 `SessionOut`)다 — `user_info` 쿠키와 같은 내용이라
 로그인 직후엔 쿠키 파싱 없이 바로 쓸 수 있다. 다만 **Context 갱신은 `syncAuth()`로** 한다.
 
-터미널 명령 실행 금지.
+셸은 **자기가 쓴 것 확인에만** — `npm --prefix frontend run check:types` · `npm --prefix frontend run lint`.
+서버 띄우기 · git · 설치 · E2E 는 하지 않는다 (메인이 한다). 출력은 짧게 — 에러 줄만, 로그는 끝 30줄.
 완료 후 추가된 타입, 훅, 연동된 컴포넌트 목록 보고.
