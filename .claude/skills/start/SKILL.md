@@ -225,9 +225,14 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
      대화로 묻지도, **다른 프로젝트 폴더의 `.env` 에서 가져오지도 않는다** — 사람이 메모장으로 적는다:
      1. `PP line local_mysql_password` 로 줄 번호를 얻는다
      2. 메모장으로 연다 — Windows `Start-Process notepad "$PWD\backend\.env" -WorkingDirectory $env:USERPROFILE`(PowerShell — 프로젝트 폴더를 물지 않게) ·
-        macOS `open -t backend/.env` · Linux `xdg-open backend/.env`. 끝날 때까지 기다리는 형태로 열지 않는다
-     3. AskUserQuestion — "메모장의 ○번째 줄 `local_mysql_password=` 뒤에 MySQL 비밀번호를 적고 저장해 주세요 (사용자가 root 가 아니면 바로 위 `local_mysql_user` 도)"
-        [다 적었어요 / 비밀번호를 몰라요] → 다시 check (값은 보지 않는다). "몰라요" 면 MySQL 공식 비밀번호 재설정 안내
+        macOS `open -t backend/.env` · Linux `xdg-open backend/.env`. 끝날 때까지 기다리는 형태로 열지 않는다.
+        **창이 앞으로 안 나올 수 있다** — Windows 는 뒤에서 띄운 창이 지금 쓰는 창(VS Code) 앞을 가로채지 못하게 해서 작업 표시줄에서 깜빡이기만 하고,
+        메모장이 이미 열려 있으면 그 창의 새 탭으로 열린다. 그래서 질문에 "작업 표시줄에서 깜빡이는 메모장을 눌러 주세요" 를 같이 쓴다.
+        파일을 직접 열게(탐색기 더블클릭 · 연결 프로그램) 안내하지 않는다 — `.env` 는 연결된 앱이 없어 "어떤 앱으로 열까요?" 가 뜬다
+     3. AskUserQuestion — "메모장의 ○번째 줄 `local_mysql_password=` 뒤에 MySQL 비밀번호를 적고 저장해 주세요 (사용자가 root 가 아니면 바로 위 `local_mysql_user` 도).
+        메모장이 안 보이면 작업 표시줄에서 깜빡이는 메모장을 눌러 주세요"
+        [다 적었어요 / 비밀번호를 몰라요 / 메모장이 안 보여요] → 다시 check (값은 보지 않는다). "안 보여요" 면 같은 명령으로 한 번 더 열고,
+        그래도 안 되면 시작 메뉴에서 메모장을 켜 **파일 → 열기** 에 붙여 넣을 전체 경로(`…\backend\.env`)를 질문에 적어 준다. "몰라요" 면 MySQL 공식 비밀번호 재설정 안내
         (https://dev.mysql.com/doc/refman/8.4/en/resetting-permissions.html)를 열고 멈춘다 — 사람이 정한다.
         다음 프로젝트부터 안 묻게 `~/.base/local.env` 에 적어 두라고 한 줄
 5. **테이블** — `uv --directory backend run alembic upgrade head`
@@ -242,7 +247,8 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
      - 받을래요 →
        1. `docs/guides/11-teams.html` 을 브라우저로 연다 (팀즈에서 주소 만드는 법)
        2. `PP line teams_webhook_url` 로 줄 번호를 얻고, 위 MySQL 비밀번호처럼 `backend/.env` 를 메모장으로 연다 (줄이 없으면 맨 아래에 새로 적게)
-       3. AskUserQuestion "열린 안내대로 팀즈에서 주소를 만들어, 메모장 ○번째 줄 `teams_webhook_url=` 뒤에 붙여 넣고 저장해 주세요" [넣었어요 / 막혔어요]
+       3. AskUserQuestion "열린 안내대로 팀즈에서 주소를 만들어, 메모장 ○번째 줄 `teams_webhook_url=` 뒤에 붙여 넣고 저장해 주세요 (메모장이 안 보이면 작업 표시줄에서 깜빡이는 메모장)"
+          [넣었어요 / 막혔어요 / 메모장이 안 보여요] — "안 보여요" 는 위 MySQL 비밀번호와 같게
        4. `node scripts/teams.mjs text "{표시명} 연결 확인" "이 채널로 기획 · 개발 진행이 와요"` — 종료 코드 2 면 팀즈가 거절한 것(주소가 잘렸거나 틀림) →
           3 을 한 번 더. AskUserQuestion "채널에 '연결 확인' 카드가 왔나요?" [왔어요 / 안 왔어요]
        5. 왔으면 "다음 프로젝트부터 안 묻게 `~/.base/local.env` 에도 같은 줄을 적어 두면 돼요" 한 줄. 두 번 해도 안 되면 넘어간다 — 기획이 기다리지 않게
