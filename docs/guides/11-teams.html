@@ -10,7 +10,7 @@
 <main>
 <a class="back" href="index.html">← 안내 목록</a>
 <h1>팀즈 알림</h1>
-<p class="lead">자는 동안 돈 개발 · 배포 · 서버 에러를 팀즈 채널로 받아요. 팀즈에서 <b>주소(웹후크) 하나</b>를 만들어 메모장에 붙여 넣으면 끝이에요. 안 써도 아무 문제 없어요 — 언제든 나중에 켤 수 있어요.</p>
+<p class="lead">자는 동안 돈 개발 · 배포 · 서버 에러를 팀즈 채팅(또는 채널)으로 받아요. 팀즈에서 <b>주소(웹후크) 하나</b>를 만들어 메모장에 붙여 넣으면 끝이에요. 안 써도 아무 문제 없어요 — 언제든 나중에 켤 수 있어요.</p>
 <ul class="meta"><li>5분</li><li>필요: 회사 · 학교 Microsoft 365 계정의 팀즈</li><li><code>/start</code> 가 물어봐요</li></ul>
 
 <h2>무엇이 오나</h2>
@@ -22,17 +22,18 @@
   <tr><td>서버 에러</td><td>처리 못 한 에러(500) — 어디서 났는지만. 같은 에러는 10분에 한 번</td></tr>
 </table>
 
-<h2>주소 만들기</h2>
+<h2>주소 만들기 — 채팅으로 받기</h2>
+<p>팀이나 채널을 만들 필요가 없어서 가장 쉬워요. 알림을 받을 <b>그룹 채팅</b>이 하나 필요해요 — 나 혼자 있는 "나와의 채팅"에는 워크플로 메뉴가 없어요. 함께 볼 사람과 그룹 채팅을 만들거나, 이미 있는 그룹 채팅을 써요.</p>
 <ol class="steps">
   <li>
-    <strong>채널에서 워크플로 열기</strong>
-    알림을 받을 채널 이름 옆 <b>⋯</b> → <b>워크플로</b>.
-    <figure class="shot" data-shot="11-1.png" data-what="팀즈 채널 이름 옆 ⋯ 메뉴 — 워크플로"></figure>
+    <strong>채팅에서 워크플로 열기</strong>
+    채팅 목록에서 그 채팅에 마우스를 올리고 <b>⋯</b>(또는 오른쪽 클릭) → <b>워크플로</b>(Workflows).
+    <figure class="shot" data-shot="11-1.png" data-what="채팅 이름 옆 ⋯ 메뉴 — 워크플로"></figure>
   </li>
   <li>
     <strong>템플릿 고르기</strong>
-    <b>웹후크 요청이 수신되면 채널에 게시</b> (영문: <i>Post to a channel when a webhook request is received</i>) → 이름을 정하고 → 팀 · 채널 확인 → <b>워크플로 추가</b>.
-    <figure class="shot" data-shot="11-2.png" data-what="워크플로 템플릿 목록 — 웹후크 요청이 수신되면 채널에 게시"></figure>
+    <b>채팅에 웹후크 알림 보내기</b>(영문: <i>Send webhook alerts to a chat</i>) → 이름을 정하고 → <b>다음</b> → 받을 채팅 확인 → <b>워크플로 추가</b>.
+    <figure class="shot" data-shot="11-2.png" data-what="워크플로 템플릿 목록 — Send webhook alerts to a chat"></figure>
   </li>
   <li>
     <strong>주소 복사</strong>
@@ -42,11 +43,14 @@
     <strong>메모장에 붙여 넣기</strong>
     Claude 가 여는 <code>backend/.env</code> 의 이 줄에 넣고 저장해요. 대화창에는 붙이지 않아요.
     <pre><code>teams_webhook_url=https://...</code></pre>
-    Claude 가 "연결 확인" 카드를 보내요 — 채널에 오면 끝이에요.
+    Claude 가 "연결 확인" 카드를 보내요 — 채팅에 오면 끝이에요.
   </li>
 </ol>
 
-<div class="box"><strong>주소는 비밀번호처럼</strong><p>이 주소만 있으면 누구나 그 채널에 글을 쓸 수 있어요. 대화 · 코드 · 캡처에 남기지 말고 <code>.env</code> 에만 둬요. 새어 나갔으면 워크플로를 지우고 새로 만들어요.</p></div>
+<h2>채널로 받고 싶으면</h2>
+<p>팀 채널 이름 옆 <b>⋯</b> → <b>워크플로</b> → <b>웹후크 요청이 수신되면 채널에 게시</b>(영문: <i>Post to a channel when a webhook request is received</i>). 나머지는 위와 같아요. 카드 모양도 같아서 채팅 · 채널 어느 쪽이든 그대로 돼요.</p>
+
+<div class="box"><strong>주소는 비밀번호처럼</strong><p>이 주소만 있으면 누구나 그 채팅 · 채널에 글을 쓸 수 있어요. 대화 · 코드 · 캡처에 남기지 말고 <code>.env</code> 에만 둬요. 새어 나갔으면 워크플로를 지우고 새로 만들어요.</p></div>
 
 <h2>알아 두기</h2>
 <ul>

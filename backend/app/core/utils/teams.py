@@ -1,5 +1,5 @@
 # app/core/utils/teams.py
-"""팀즈 알림 — 운영에서 처리 못 한 에러(500)를 채널로 보낸다.
+"""팀즈 알림 — 운영에서 처리 못 한 에러(500)를 팀즈 채팅 · 채널로 보낸다.
 
 - 주소는 `teams_webhook_url`(운영은 SSM `/<project>/backend/teams_webhook_url`).
   비어 있거나 운영이 아니면 아무것도 안 한다

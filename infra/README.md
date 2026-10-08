@@ -137,7 +137,7 @@ uv run --no-project --with boto3 python infra/ssm_put.py teams_webhook_url      
 |---|---|---|
 | `/<project>/backend/kakao_client_id` · `kakao_client_secret` | SecureString | 카카오 REST API 키 · 시크릿 |
 | `/<project>/backend/google_client_id` · `google_client_secret` | SecureString | 구글 OAuth |
-| `/<project>/backend/teams_webhook_url` | SecureString | 팀즈 알림(선택) — 배포 결과 · 롤백 · 운영 500 에러가 이 채널로 간다 |
+| `/<project>/backend/teams_webhook_url` | SecureString | 팀즈 알림(선택) — 배포 결과 · 롤백 · 운영 500 에러가 이 채팅 · 채널로 간다 |
 | `/<project>/backend/<RawEnv 필드>` | SecureString | 외부 API 키 — 모듈 · 연동을 넣을 때 그 이름으로 |
 | `/<project>/frontend/VITE_APP_PUBLIC_KAKAO_REST_API_KEY` | String | 카카오 REST API 키 (위와 같은 값) |
 | `/<project>/frontend/VITE_APP_PUBLIC_GOOGLE_CLIENT_ID` | String | 구글 클라이언트 ID (위와 같은 값) |

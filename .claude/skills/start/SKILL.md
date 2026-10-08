@@ -240,16 +240,16 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
 7. **화면 쪽** — `npm --prefix frontend install`, 이어서 `npm --prefix frontend exec -- playwright install chromium`(자동 확인용 브라우저, 처음 한 번 · 수백 MB)
 8. **이름 입히기** — `frontend/index.html` 의 `BASE`(제목 · og:title · og:site_name · JSON-LD name) → 표시명,
    "프로젝트 한 줄 소개" 두 곳 → 한 줄 소개. `example.com`(도메인)은 그대로 — 운영 도메인을 정할 때 `/setup` ②
-9. **팀즈 알림 (선택)** — 기획 · 개발 · 배포 · 서버 에러를 채널로 받는다. 주소(웹후크)는 비밀값이라 메모장으로. `node scripts/teams.mjs status`:
-   - `있음` (1 의 `PP pc` 가 PC 기본값에서 옮겼다) → **묻지 않고** `node scripts/teams.mjs text "{표시명} 연결 확인" "이 채널로 기획 · 개발 진행이 와요"` 를 보내고 한 줄로 알린다
-   - `없음` → AskUserQuestion "기획 · 개발 진행을 팀즈 채널로 받아 볼래요? 단계마다 카드가 한 장씩 와서, 자리를 비워도 휴대폰으로 볼 수 있어요" [받을래요 / 안 받아요]
+9. **팀즈 알림 (선택)** — 기획 · 개발 · 배포 · 서버 에러를 팀즈 채팅(또는 채널)으로 받는다. 주소(웹후크)는 비밀값이라 메모장으로. `node scripts/teams.mjs status`:
+   - `있음` (1 의 `PP pc` 가 PC 기본값에서 옮겼다) → **묻지 않고** `node scripts/teams.mjs text "{표시명} 연결 확인" "이 채팅으로 기획 · 개발 진행이 와요"` 를 보내고 한 줄로 알린다
+   - `없음` → AskUserQuestion "기획 · 개발 진행을 팀즈 채팅으로 받아 볼래요? 단계마다 카드가 한 장씩 와서, 자리를 비워도 휴대폰으로 볼 수 있어요" [받을래요 / 안 받아요]
      - 안 받아요 → 넘어간다. "나중에 `backend/.env` 의 `teams_webhook_url` 한 줄로 켤 수 있어요" 한 줄
      - 받을래요 →
        1. `docs/guides/11-teams.html` 을 브라우저로 연다 (팀즈에서 주소 만드는 법)
        2. `PP line teams_webhook_url` 로 줄 번호를 얻고, 위 MySQL 비밀번호처럼 `backend/.env` 를 메모장으로 연다 (줄이 없으면 맨 아래에 새로 적게)
        3. AskUserQuestion "열린 안내대로 팀즈에서 주소를 만들어, 메모장 ○번째 줄 `teams_webhook_url=` 뒤에 붙여 넣고 저장해 주세요 (메모장이 안 보이면 작업 표시줄에서 깜빡이는 메모장)"
           [넣었어요 / 막혔어요 / 메모장이 안 보여요] — "안 보여요" 는 위 MySQL 비밀번호와 같게
-       4. `node scripts/teams.mjs text "{표시명} 연결 확인" "이 채널로 기획 · 개발 진행이 와요"` — 종료 코드 2 면 팀즈가 거절한 것(주소가 잘렸거나 틀림) →
+       4. `node scripts/teams.mjs text "{표시명} 연결 확인" "이 채팅으로 기획 · 개발 진행이 와요"` — 종료 코드 2 면 팀즈가 거절한 것(주소가 잘렸거나 틀림) →
           3 을 한 번 더. AskUserQuestion "채널에 '연결 확인' 카드가 왔나요?" [왔어요 / 안 왔어요]
        5. 왔으면 "다음 프로젝트부터 안 묻게 `~/.base/local.env` 에도 같은 줄을 적어 두면 돼요" 한 줄. 두 번 해도 안 되면 넘어간다 — 기획이 기다리지 않게
           (주소가 틀려도 알림만 안 갈 뿐 개발은 그대로 돈다)

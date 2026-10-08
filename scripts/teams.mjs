@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// 팀즈 알림 — Workflows 앱의 웹후크("웹후크 요청을 받으면 채널에 게시")로 Adaptive Card 를 보낸다.
+// 팀즈 알림 — Workflows 의 웹후크(채팅: "채팅에 웹후크 알림 보내기" · 채널: "웹후크 요청이 수신되면 채널에 게시")로
+// Adaptive Card 를 보낸다. 두 템플릿이 받는 모양이 같다.
 // 주소는 환경변수 TEAMS_WEBHOOK_URL, 없으면 backend/.env 의 teams_webhook_url. 비어 있으면 아무것도 하지 않는다.
 //
 //   node scripts/teams.mjs phase <커밋>          phase 커밋 본문([v] · [ ] · 다음:)을 카드로

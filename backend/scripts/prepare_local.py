@@ -47,7 +47,7 @@ REDIS_MEMORY = "memory"  # settings.REDIS_MEMORY — 여기서 settings 를 불�
 # 0 은 기본값이라 다른 프로젝트가 쓰고 있을 가능성이 가장 크고, 15 는 E2E 가 쓴다
 CANDIDATE_REDIS_DBS = range(1, 15)
 # 이 PC 에 깔린 MySQL · Redis 접속값 — 프로젝트를 새로 받을 때마다 같으니 한 번만 적는다 (`pc` 명령).
-# 팀즈 알림 주소도 — 카드에 프로젝트 이름이 찍혀서 한 채널로 받아도 된다
+# 팀즈 알림 주소도 — 카드에 프로젝트 이름이 찍혀서 한 채팅으로 받아도 된다
 PC_DEFAULTS = Path.home() / ".base" / "local.env"
 PC_KEYS = (
     "local_mysql_user", "local_mysql_password", "local_mysql_host", "mysql_port",

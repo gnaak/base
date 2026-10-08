@@ -3,6 +3,8 @@
 // 사진: <figure class="shot" data-shot="04-1.png" data-what="무엇을 찍으면 되는지">
 //   img/04-1.png 가 있으면 그 사진을 보여 주고, 없으면 "무엇을 찍으면 되는지" 를 점선 상자로 보여 준다.
 //   그래서 사진을 넣을 때 HTML 을 고칠 필요가 없다 — 그 이름으로 img/ 에 넣기만 하면 된다.
+//   남의 사진(자유 라이선스)이면 출처를 단다 — data-credit="저작자" data-source="원본 URL"
+//   data-license="CC BY 4.0" data-license-url="…" (data-similar 가 있으면 "비슷한 화면")
 document.querySelectorAll("figure.shot[data-shot]").forEach((figure) => {
   const name = figure.dataset.shot;
   const what = figure.dataset.what || "";
@@ -10,6 +12,21 @@ document.querySelectorAll("figure.shot[data-shot]").forEach((figure) => {
   img.alt = what;
   img.onload = () => {
     figure.prepend(img);
+    const { credit, source, license, licenseUrl, similar } = figure.dataset;
+    if (!credit) return;
+    const caption = document.createElement("figcaption");
+    const link = (text, href) => {
+      const a = document.createElement("a");
+      a.href = href;
+      a.textContent = text;
+      a.rel = "noopener";
+      return a;
+    };
+    caption.append(`${similar !== undefined ? "비슷한 화면 · " : ""}사진: ${credit} · `);
+    caption.append(source ? link("원본", source) : "원본");
+    caption.append(" · ");
+    caption.append(licenseUrl ? link(license, licenseUrl) : license);
+    figure.append(caption);
   };
   img.onerror = () => {
     const todo = document.createElement("div");
