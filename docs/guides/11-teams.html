@@ -22,42 +22,57 @@
   <tr><td>서버 에러</td><td>처리 못 한 에러(500) — 어디서 났는지만. 같은 에러는 10분에 한 번</td></tr>
 </table>
 
-<h2>주소 만들기 — 채팅으로 받기</h2>
-<p>팀이나 채널을 만들 필요가 없어서 가장 쉬워요. 알림을 받을 <b>그룹 채팅</b>이 하나 필요해요 — 나 혼자 있는 "나와의 채팅"에는 워크플로 메뉴가 없어요. 함께 볼 사람과 그룹 채팅을 만들거나, 이미 있는 그룹 채팅을 써요.</p>
+<h2>주소 만들기 — 나한테만 받기 (추천)</h2>
+<p>팀 · 채널 · 그룹 채팅 없이, 팀즈의 <b>Workflows</b>(흐름 봇) 채팅으로 나한테만 와요. <a href="https://make.powerautomate.com">Power Automate</a> 에서 흐름 하나를 만들어요 — 회사 계정으로 로그인돼 있으면 바로 들어가져요.</p>
 <ol class="steps">
   <li>
-    <strong>채팅에서 워크플로 열기</strong>
-    채팅 목록에서 그 채팅에 마우스를 올리고 <b>⋯</b>(또는 오른쪽 클릭) → <b>워크플로</b>(Workflows).
-    <figure class="shot" data-shot="11-1.png" data-what="채팅 이름 옆 ⋯ 메뉴 — 워크플로"></figure>
+    <strong>흐름 만들기</strong>
+    <span class="path"><span>만들기</span><span>인스턴트 클라우드 흐름</span></span> → 이름 <code>개발 알림</code> → 트리거 <b>Teams 웹후크 요청이 수신된 경우</b> → <b>만들기</b>.
+    <figure class="shot" data-shot="11-3.png" data-what="인스턴트 클라우드 흐름 작성 — Teams 웹후크 요청이 수신된 경우"></figure>
   </li>
   <li>
-    <strong>템플릿 고르기</strong>
-    <b>채팅에 웹후크 알림 보내기</b>(영문: <i>Send webhook alerts to a chat</i>) → 이름을 정하고 → <b>다음</b> → 받을 채팅 확인 → <b>워크플로 추가</b>.
-    <figure class="shot" data-shot="11-2.png" data-what="워크플로 템플릿 목록 — Send webhook alerts to a chat"></figure>
+    <strong>누구나 보낼 수 있게</strong>
+    맨 위 <b>Teams 웹후크 요청이 수신된 경우</b>를 눌러 <b>누가 흐름을 트리거할 수 있나요?</b> → <b>모든 사용자</b>. (기본값 "내 테넌트의 모든 사용자"면 서버가 보낼 수 없어요)
   </li>
   <li>
-    <strong>주소 복사</strong>
-    마지막 화면에 나오는 주소(<code>https://…</code>)를 복사해요.
+    <strong>카드 게시 동작 넣기</strong>
+    아래 <b>+</b> → <b>카드 게시</b> 검색 → <b>채팅 또는 채널에서 카드 게시</b> (적응형 카드가 붙은 다른 동작 말고):
+    <table>
+      <tr><td>다음으로 게시</td><td>흐름 봇</td></tr>
+      <tr><td>게시 위치</td><td>흐름 봇과 채팅</td></tr>
+      <tr><td>Recipient</td><td>내 이메일</td></tr>
+      <tr><td>적응형 카드</td><td>칸 옆 <b>fx</b> → 아래 식을 붙여 넣고 <b>추가</b></td></tr>
+    </table>
+    <pre><code>triggerBody()?['attachments']?[0]?['content']</code></pre>
+    <figure class="shot" data-shot="11-4.png" data-what="채팅 또는 채널에서 카드 게시 — 흐름 봇 · 흐름 봇과 채팅 · 받는 사람 · 식"></figure>
+  </li>
+  <li>
+    <strong>저장하고 주소 복사</strong>
+    오른쪽 위 <b>저장</b> → 맨 위 트리거를 다시 누르면 <b>HTTP URL</b> 이 생겨 있어요. 옆 복사 버튼으로 복사해요.
+    <figure class="shot" data-shot="11-5.png" data-what="저장 뒤 트리거 — 모든 사용자 · HTTP URL 과 복사 버튼"></figure>
   </li>
   <li>
     <strong>메모장에 붙여 넣기</strong>
-    Claude 가 여는 <code>backend/.env</code> 의 이 줄에 넣고 저장해요. 대화창에는 붙이지 않아요.
+    Claude 가 여는 메모장의 이 줄에 넣고 저장해요. 대화창에는 붙이지 않아요.
     <pre><code>teams_webhook_url=https://...</code></pre>
-    Claude 가 "연결 확인" 카드를 보내요 — 채팅에 오면 끝이에요.
+    Claude 가 "연결 확인" 카드를 보내요 — 팀즈 왼쪽 채팅 목록의 <b>Workflows</b> 에 오면 끝이에요.
   </li>
 </ol>
 
-<h2>채널로 받고 싶으면</h2>
-<p>팀 채널 이름 옆 <b>⋯</b> → <b>워크플로</b> → <b>웹후크 요청이 수신되면 채널에 게시</b>(영문: <i>Post to a channel when a webhook request is received</i>). 나머지는 위와 같아요. 카드 모양도 같아서 채팅 · 채널 어느 쪽이든 그대로 돼요.</p>
+<h2>여럿이 같이 보려면 — 그룹 채팅 · 채널</h2>
+<p>그룹 채팅에 마우스를 올리고 <b>⋯</b> → <b>워크플로</b>(Workflows) → <b>채팅에 웹후크 알림 보내기</b>(<i>Send webhook alerts to a chat</i>) → 이름 → 받을 채팅 확인 → <b>워크플로 추가</b> → 나오는 주소를 복사해요. "나와의 채팅"에는 이 메뉴가 없어요.</p>
+<figure class="shot" data-shot="11-1.png" data-what="채팅 이름 옆 ⋯ 메뉴 — 워크플로"></figure>
+<figure class="shot" data-shot="11-2.png" data-what="워크플로 템플릿 목록 — Send webhook alerts to a chat"></figure>
+<p>채널이면 채널 이름 옆 <b>⋯</b> → <b>워크플로</b> → <b>웹후크 요청이 수신되면 채널에 게시</b>. 카드 모양이 같아서 어느 쪽이든 그대로 돼요.</p>
 
-<div class="box"><strong>주소는 비밀번호처럼</strong><p>이 주소만 있으면 누구나 그 채팅 · 채널에 글을 쓸 수 있어요. 대화 · 코드 · 캡처에 남기지 말고 <code>.env</code> 에만 둬요. 새어 나갔으면 워크플로를 지우고 새로 만들어요.</p></div>
+<div class="box"><strong>주소는 비밀번호처럼</strong><p>이 주소만 있으면 누구나 그 채팅 · 채널에 글을 쓸 수 있어요 ("모든 사용자" 로 연 이유가 그거예요). 대화 · 코드 · 캡처에 남기지 말고 <code>.env</code> 에만 둬요. 새어 나갔으면 흐름을 지우고 새로 만들어요.</p></div>
 
 <h2>알아 두기</h2>
 <ul>
   <li>다음 프로젝트부터 다시 안 물어보게 하려면 <code>내 사용자 폴더\.base\local.env</code> 에도 같은 줄을 적어 둬요 — <code>/start</code> 가 새 프로젝트마다 옮겨요.</li>
   <li>서버(운영)에는 "배포해줘" 할 때 Claude 가 같이 옮겨요. 그 배포부터 배포 결과 · 서버 에러가 와요.</li>
-  <li>워크플로는 만든 사람 계정으로 돌아요. 그 계정이 없어지면 알림도 멈춰요.</li>
-  <li><b>워크플로</b> 메뉴나 템플릿이 안 보이면 회사 관리자가 막아 둔 거예요 — 관리자에게 Power Automate(워크플로)를 열어 달라고 해요.</li>
+  <li>흐름은 만든 사람 계정으로 돌아요. 그 계정이 없어지면 알림도 멈춰요. 보낸 기록은 Power Automate <b>내 흐름 → 개발 알림</b> 의 실행 기록에서 봐요.</li>
+  <li>Power Automate 나 <b>워크플로</b> 메뉴가 안 보이면 회사 관리자가 막아 둔 거예요 — 관리자에게 열어 달라고 해요.</li>
 </ul>
 </main>
 <script src="guide.js"></script>

@@ -106,7 +106,7 @@ class RawEnv(BaseSettings):
     cookie_samesite: str = "lax"
 
     # 팀즈 웹후크 — 운영에서 처리 못 한 에러(500)를 팀즈로 보낸다 (core/utils/teams.py). 비우면 안 보낸다.
-    # Teams 워크플로 "채팅에 웹후크 알림 보내기"(채널은 "웹후크 요청이 수신되면 채널에 게시")가 준 주소.
+    # Power Automate "Teams 웹후크 요청이 수신된 경우" 흐름의 HTTP URL (만드는 법: docs/guides/11-teams.html).
     # 배포 결과 알림(infra/server/lib.sh)도 같은 값을 쓴다
     teams_webhook_url: str | None = None
 
