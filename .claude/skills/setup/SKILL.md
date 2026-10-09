@@ -70,7 +70,7 @@ uv --directory backend run python -m scripts.prepare_local secrets
 | ---- | ------------- | ---- |
 | `frontend/index.html` | `<title>BASE</title>` | 프로젝트명으로 |
 | `frontend/index.html` | `google-site-verification` | **다른 프로젝트의 값이다. 지우거나 교체** |
-| `frontend/index.html` | favicon `/image.png` | 교체 |
+| `frontend/index.html` | favicon `/image.png` | 파일을 교체 (`og:image` · 관리자 로그인 로고도 같은 파일). `/plan` 을 거쳤으면 phase 1 이 앱 아이콘으로 덮었다 |
 | `frontend/src/container/admin/layout.tsx` | `adminMenu` 샘플 | 실제 메뉴로 |
 | `CLAUDE.md` | 템플릿 설명 | 프로젝트 설명으로 (템플릿 `README.md` 는 `/start` 의 git 끊기가 지운다 — 남아 있으면 지우거나 프로젝트 것으로) |
 

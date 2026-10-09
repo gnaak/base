@@ -75,6 +75,7 @@ Tailwind 클래스로 노출한다. **색을 직접 쓰지 말고 항상 토큰�
 - 모양: 앱 아이콘 = 단색 타일(주 색) + 이름 · 서비스에서 나온 단순한 심볼 하나, 워드마크 = 앱 이름을 `font-brand` 로 + 심볼과 이어지는 작은 포인트.
   아이콘 모음(lucide) 그대로 · 이모지 · 그라데이션 · 빛 번짐은 쓰지 않는다 (AI 가 만든 티가 난다)
 - 넣을 곳: `assets/client/brand/app-icon.svg` · `component/client/brand/logo.tsx`(아이콘 · 이름 · 둘 다) · 저장소 루트 `brand/app-icon-600.png`(스토어 · 콘솔 제출용, Playwright 로 SVG 를 그려 저장)
+  · **`frontend/public/image.png` 를 같은 PNG 로 덮어쓴다** — 탭 아이콘(favicon) · `og:image` · 관리자 로그인 로고가 전부 이 파일 하나를 본다. 안 덮으면 템플릿 그림이 그대로 나간다
 - 같은 로고를 Claude Design 캔버스(Design 타입 Artifact) 한 장에 올리고 링크를 `DECISIONS.md` 🟡 에 — 사람이 거기서 다듬고 "로고 반영해줘" 하면 SVG 를 다시 뽑아 넣는다
 
 **빈 화면 · 하단 메뉴 (고객)**
