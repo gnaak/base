@@ -6,6 +6,7 @@
 
 | 날짜 | 커밋 | 영역 | 바뀐 것 | 왜 |
 | --- | --- | --- | --- | --- |
+| 10-09 | `7354c88` | 디자인 | phase 1 이 `frontend/public/image.png` 를 앱 아이콘 PNG 로 덮는다 (DESIGN.md 0장 "로고" · `/plan` · `/setup`) | 탭 아이콘 · `og:image` · 관리자 로그인 로고가 이 파일 하나를 보는데 템플릿 그림이 그대로 나갔다 (kpop-trip) |
 | 10-09 | `c7edcca` | 보안 | `/start` 의 git 끊기가 첫 커밋을 만들 때 템플릿 문서(`README.md` · `CHANGELOG.md` · `need.md` · `docs/img/`)를 지우고 `.claude/` 를 `.gitignore` 에 넣어 git 에서만 뺀다 · CI 훅 테스트는 있을 때만 · 문서의 루트 `README.md` 참조를 "있으면" 으로 | 새 프로젝트 저장소로 내 스킬 · 에이전트가 새지 않게 · 템플릿 소개 문서는 새 프로젝트의 것이 아니다 |
 | 10-09 | `b177541` | 비용 | `autoCompactWindow` 20만(새 폴더는 `settings.local.json` 으로도) · be-api-builder → Sonnet · 구현 · 테스트 에이전트에 셸(자기 확인만) · `effort: medium`(탐색 · 구현 · 정리) · autopilot 구현에 general-purpose 금지 | 실측 한 프로젝트 약 $342 — 범용 구현 에이전트(Opus) 37% · 메인 34%, 메인 평균 문맥 45만 토큰. 자동 정리 20만 재현으로 다시 읽기 −58% |
 | 10-08 | `1a4dd08` | 문서 | README 진행 방식을 움직이는 그림(`docs/img/flow-*.svg`, 라이트 · 다크) | 글자 그림보다 한눈에 |
