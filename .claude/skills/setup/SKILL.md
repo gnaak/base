@@ -72,7 +72,7 @@ uv --directory backend run python -m scripts.prepare_local secrets
 | `frontend/index.html` | `google-site-verification` | **다른 프로젝트의 값이다. 지우거나 교체** |
 | `frontend/index.html` | favicon `/image.png` | 교체 |
 | `frontend/src/container/admin/layout.tsx` | `adminMenu` 샘플 | 실제 메뉴로 |
-| `README.md` · `CLAUDE.md` | 템플릿 설명 | 프로젝트 설명으로 |
+| `CLAUDE.md` | 템플릿 설명 | 프로젝트 설명으로 (템플릿 `README.md` 는 `/start` 의 git 끊기가 지운다 — 남아 있으면 지우거나 프로젝트 것으로) |
 
 > `google-site-verification` 은 특히 챙길 것 — 남의 서치 콘솔 확인 토큰이 박혀 있으면
 > 내 사이트를 내가 소유 확인하지 못한다.
@@ -81,7 +81,8 @@ uv --directory backend run python -m scripts.prepare_local secrets
 
 - **`backend/alembic/versions/`** — `User`·`Admin` 테이블을 그대로 쓸지 결정한다.
   새로 시작하려면 리비전을 지우고 `sh migrate.sh "init"` 으로 다시 만든다
-- **`need.md`** — 템플릿 개선 기록이다. 새 프로젝트에서는 지워도 된다
+- **`need.md` · `CHANGELOG.md`** — 템플릿 개선 기록이다. `/start` 의 git 끊기(`scripts/fresh-git.mjs`)가 지운다 — 남아 있으면 지운다
+- **`.claude/`** — 내 스킬 · 에이전트다. 같은 스크립트가 `.gitignore` 에 넣고 git 에서만 뺀다 (`git ls-files .claude` 가 비어 있어야 한다)
 - **`PROJECT.md` · `PROGRESS.md` · `DECISIONS.md`** — 템플릿에 없다. 이 커맨드가 끝나면 **`/plan {아이디어}`** 로 만든다
   (기획이 이미 있으면 `CLAUDE.md` 의 phase 양식대로 직접 써도 된다)
 - **`frontend/src/assets/`** · `public/image.png` — 샘플 이미지 교체

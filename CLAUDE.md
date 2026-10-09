@@ -258,6 +258,9 @@ nginx 가 443 을 듣는지가 갈린다.
 | `frontend/index.html`                     | `BASE` · `example.com` — title·description·OG·canonical·JSON-LD. `/setup`이 채워준다                               |
 
 `/start` 가 이 표의 로컬 부분(시크릿 · DB 이름 · Redis 번호 · `index.html`)을 처리한다.
+그 git 끊기(`scripts/fresh-git.mjs`)는 템플릿 문서(`README.md` · `CHANGELOG.md` · `need.md` · `docs/img/`)를 지우고 **`.claude/` 를 `.gitignore` 에 넣는다** —
+스킬 · 에이전트가 새 저장소로 새지 않게. 파일은 디스크에 그대로라 이 PC 에서는 그대로 돈다 (다른 PC 에서는 base 에서 `.claude/` 를 복사).
+Grep 도구는 git 밖 폴더를 루트 검색에서 건너뛰니 `.claude/` 안을 찾을 때는 경로를 그 폴더로 준다.
 
 **개발 서버가 바뀐 걸 못 읽을 때가 있다** — `tailwind.config.js` 를 고쳤거나 라우터 파일을 새로 만들었는데 화면 · API 에 안 보이면 `node scripts/dev.mjs stop && node scripts/dev.mjs` 로 다시 띄운다.
 

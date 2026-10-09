@@ -123,7 +123,7 @@ ai_system_prompt=
 
 - `backend/CLAUDE.md` — infra 표에 `infra/ai/` (어댑터 — 하나만), "AI 채팅" 몇 줄 (SSE 이벤트 셋 · 첫 글자 전 실패는 JSON · 원문은 로그에 안 남긴다)
 - `frontend/CLAUDE.md` — API 호출 절의 `useChatStream` 줄을 실제 사용법으로 (`sendMessage(messages, onText)` · `ChatStreamError`)
-- `README.md` — API 표에 `POST /api/ai/chat` (user · SSE · 분당 10 · 하루 `ai_daily_limit`)
+- `README.md`(있으면 — 새 프로젝트는 `/start` 가 지운다) — API 표에 `POST /api/ai/chat` (user · SSE · 분당 10 · 하루 `ai_daily_limit`)
 - `infra/README.md` — Parameter Store 표에 `ai_api_key`
 - `PROJECT.md` 해당 phase 의 "모듈" 줄 `+ai` 를 ✅ 로
 

@@ -12,12 +12,21 @@
 // 임시 브랜치를 만들지 않는다 — 지금 파일로 부모 없는 커밋을 만들고(commit-tree) 지금 브랜치를 거기로 옮긴다(reset --soft).
 // 옛 기록은 지우지 않는다 (어느 브랜치에서도 닿지 않게 될 뿐, `rm -rf .git` 없이).
 // git 사용자 이름 · 이메일이 비어 있으면(처음 쓰는 PC) 이 폴더에만 임시로 `me` · `me@localhost` 를 둔다.
+//
+// 첫 커밋을 새로 만들 때(init · fresh) 템플릿 정리도 같이 한다:
+// - 템플릿 문서(소개 README · CHANGELOG · need.md · README 그림)는 지운다 — 새 프로젝트의 것이 아니다
+// - `.claude/`(스킬 · 커맨드 · 에이전트 · 훅 · 설정)는 .gitignore 에 넣고 git 에서만 뺀다 — 새 저장소로 새지 않게.
+//   파일은 그대로라 이 PC 에서는 그대로 돈다 (Claude Code 는 디스크를 읽지 git 을 보지 않는다). 다른 PC 에서는 base 에서 복사
+// "Use this template" 저장소(kept)는 첫 커밋에 이미 들어 있어 여기서 빼도 기록에 남는다 — 건드리지 않는다.
 
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const INIT_MESSAGE = "init: base 템플릿에서 시작";
+export const TEMPLATE_ONLY = ["README.md", "CHANGELOG.md", "need.md", "docs/img"];
+export const PRIVATE_DIR = ".claude/";
 
 /**
  * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, message?: string }} [options]
@@ -46,9 +55,21 @@ export const freshGit = ({ cwd = process.cwd(), env = process.env, message = INI
     return temp;
   };
 
+  const stripTemplate = () => {
+    for (const p of TEMPLATE_ONLY) rmSync(join(cwd, p), { recursive: true, force: true });
+    const ignore = join(cwd, ".gitignore");
+    const text = existsSync(ignore) ? readFileSync(ignore, "utf8") : "";
+    if (!text.split(/\r?\n/).includes(PRIVATE_DIR)) {
+      const gap = text && !text.endsWith("\n") ? "\n\n" : text ? "\n" : "";
+      appendFileSync(ignore, `${gap}# 내 Claude Code 작업 방식 — 이 PC 에만 두고 저장소에는 올리지 않는다 (/start 가 넣었다)\n${PRIVATE_DIR}\n`);
+    }
+    git("rm", "-r", "-q", "--cached", "--ignore-unmatch", PRIVATE_DIR);
+  };
+
   if (tryGit("rev-parse", "--is-inside-work-tree") !== "true") {
     git("init", "-b", "main");
     const tempIdentity = ensureIdentity();
+    stripTemplate();
     git("add", "-A");
     git("commit", "-q", "-m", message);
     return { action: "init", tempIdentity };
@@ -58,6 +79,7 @@ export const freshGit = ({ cwd = process.cwd(), env = process.env, message = INI
 
   if (git("remote").split("\n").includes("origin")) git("remote", "remove", "origin");
   const tempIdentity = ensureIdentity();
+  stripTemplate();
   git("add", "-A");
   const commit = git("commit-tree", git("write-tree"), "-m", message);
   git("reset", "-q", "--soft", commit);
@@ -73,5 +95,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     fresh: "템플릿 기록과 원격(origin)을 떼고 새로 시작했어요 (main · 커밋 하나)",
   }[action];
   console.log(text);
+  if (action !== "kept") console.log("템플릿 문서(README · CHANGELOG · need.md)를 지우고, .claude/ 는 git 에서 뺐어요 — 이 PC 에서는 그대로 써요");
   if (tempIdentity) console.log("git 사용자 이름이 없어서 이 폴더에만 임시로 me · me@localhost 를 넣었어요");
 }

@@ -65,6 +65,9 @@ node scripts/fresh-git.mjs
 | 커밋이 하나뿐 (GitHub "Use this template" 으로 만든 내 저장소) | 그대로 — 원격은 이미 내 저장소다 |
 | 커밋이 여럿 (base 를 그대로 받음) | origin 을 떼고, 지금 파일 그대로 커밋 하나인 main 으로 (임시 브랜치 없이) |
 
+첫 커밋을 새로 만들 때(위 첫째 · 셋째 줄)는 템플릿 정리도 같이 한다 — 템플릿 문서(`README.md` · `CHANGELOG.md` · `need.md` · `docs/img/`)를 지우고,
+`.claude/`(스킬 · 커맨드 · 에이전트 · 훅 · 설정)는 `.gitignore` 에 넣어 **git 에서만** 뺀다. 파일은 그대로라 이 PC 에서는 그대로 돈다 — 새 저장소로 새지 않게.
+
 - **git 명령을 하나씩 부르지 않는다** — 새로 받은 폴더(아직 신뢰 전)에서는 `git remote` · `git branch` 마다 확인 창이 뜬다
 - `rm -rf .git` 은 쓰지 않는다 — 옛 기록은 브랜치에서 떨어질 뿐 지우지 않는다
 - git 사용자 이름 · 이메일이 비어 있으면(처음 쓰는 PC) 스크립트가 이 폴더에만 임시로 `me` · `me@localhost` 를 넣고 그렇다고 출력한다 —

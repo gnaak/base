@@ -42,7 +42,7 @@
 
 ## 문서 · 스킬 · 에이전트
 
-`README.md`(API 표 · 들어 있는 것) · `CLAUDE.md`(`client_max_body_size` 줄) · `backend/CLAUDE.md`(트리 · "파일 업로드" 절 · 로깅 절의 `/media/*`) · `deploy/README.md` ·
+`README.md`(있으면 — API 표 · 들어 있는 것) · `CLAUDE.md`(`client_max_body_size` 줄) · `backend/CLAUDE.md`(트리 · "파일 업로드" 절 · 로깅 절의 `/media/*`) · `deploy/README.md` ·
 `skills/deploy/SKILL.md`(`{logs,media}`) · `references/troubleshoot.md` · `references/rollback.md` ·
 `skills/security/SKILL.md`(frontmatter description 의 "업로드" · 5단계 — 뒤 단계 번호를 당긴다) + `references/upload.md` 삭제 · `references/nginx-headers.md` · `skills/seo/SKILL.md` ·
 에이전트 `plan-researcher` · `prd-writer` · `skills/setup`

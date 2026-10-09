@@ -122,7 +122,7 @@ deploy/       nginx · systemd (자동 배포가 자리표시만 바꿔 깐다)
 infra/        Terraform · deploy.sh · rollback.sh
 docs/guides/  처음 쓰는 사람용 안내 페이지
 scripts/      dev.mjs — 개발 서버를 빈 포트로
-.claude/      commands · agents(plan · dev · verify) · hooks · skills(security · deploy · modules · seo)
+.claude/      commands · agents(plan · dev · verify) · hooks · skills(security · deploy · modules · seo) — 새 프로젝트에서는 git 밖(`/start` 가 뺀다)
 ```
 
 ## 5. 더 자세히

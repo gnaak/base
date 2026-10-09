@@ -49,7 +49,7 @@ tools: Read, Glob, Grep, Write
 
 ## 템플릿이 이미 가진 것
 
-기능을 "신규"로 적기 전에 루트 `CLAUDE.md`·`README.md` 를 Grep 해서 이미 있는지 확인한다.
+기능을 "신규"로 적기 전에 루트 · `backend/` · `frontend/` 의 `CLAUDE.md` 를 Grep 해서 이미 있는지 확인한다 (템플릿 `README.md` 는 `/start` 가 지운다).
 확인할 후보 — 쿠키 JWT 인증(refresh 로테이션·세션 무효화), Google·Kakao OAuth, 관리자 이메일 로그인과
 관리자 레이아웃, 로그인 빈도 제한, 파일 업로드(서버 로컬 `media/`), WebSocket 골격, 다크모드 디자인 토큰,
 AWS·Cloudflare 자동 배포. **웹 전용이다** — 네이티브 앱·앱 푸시는 템플릿으로 안 된다.
