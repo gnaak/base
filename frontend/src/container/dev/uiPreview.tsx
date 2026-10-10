@@ -37,7 +37,7 @@ type Vars = Record<string, string>;
 type DemoTheme = { label: string; desc: string; light: Vars; dark: Vars };
 
 const DEMO_THEMES: Record<"base" | "warm" | "solid", DemoTheme> = {
-  base: { label: "기본", desc: "토큰 기본값 — 관리자 화면과 같은 모양", light: {}, dark: {} },
+  base: { label: "기본", desc: "토큰 기본값 - 관리자 화면과 같은 모양", light: {}, dark: {} },
   warm: {
     label: "둥글고 따뜻한",
     desc: "주황 · 크림 배경 · 큰 모서리 · 높은 버튼 · Pretendard",
@@ -280,7 +280,7 @@ const UiPreview = () => {
           />
         </section>
 
-        <Section title="버튼" desc="Button — variant · size · 아이콘 · disabled · loading / IconButton">
+        <Section title="버튼" desc="Button - variant · size · 아이콘 · disabled · loading / IconButton">
           <Row label="variant (md)">
             <Button variant="main">주문하기</Button>
             <Button variant="sub1">장바구니</Button>
@@ -327,7 +327,7 @@ const UiPreview = () => {
               24,000원 결제하기
             </Button>
           </Row>
-          <Row label="IconButton — ghost · sub1 · sub2 · main / sm · md · lg">
+          <Row label="IconButton - ghost · sub1 · sub2 · main / sm · md · lg">
             <IconButton icon={<Bell />} label="알림" />
             <IconButton icon={<Search />} label="검색" variant="sub1" />
             <IconButton icon={<ShoppingBag />} label="장바구니" variant="sub2" />
@@ -338,7 +338,7 @@ const UiPreview = () => {
           </Row>
         </Section>
 
-        <Section title="입력" desc="TextField · TextArea · Select · Checkbox · Toggle · RadioGroup — 라벨·도움말·오류가 aria 로 연결된다">
+        <Section title="입력" desc="TextField · TextArea · Select · Checkbox · Toggle · RadioGroup - 라벨·도움말·오류가 aria 로 연결된다">
           <div className="grid gap-5 md:grid-cols-2">
             <TextField label="받는 분" required placeholder="이름" hint="주문서에만 쓰여요" value={name} onChange={setName} autoComplete="name" />
             <TextField
@@ -364,28 +364,28 @@ const UiPreview = () => {
             showCount
           />
           <div className="grid gap-5 md:grid-cols-2">
-            <Select label="카테고리" options={CATEGORY_OPTIONS} value={category} onChange={setCategory} hint="네이티브 선택 — 휴대폰은 OS 시트가 뜬다" />
+            <Select label="카테고리" options={CATEGORY_OPTIONS} value={category} onChange={setCategory} hint="네이티브 선택 - 휴대폰은 OS 시트가 뜬다" />
             <Select label="필수 선택" required options={CATEGORY_OPTIONS} value={null} error="카테고리를 골라 주세요" />
           </div>
-          <Row label="Checkbox — sm · md · lg · disabled">
+          <Row label="Checkbox - sm · md · lg · disabled">
             <Checkbox size="sm" label="작게" defaultChecked />
             <Checkbox label="(필수) 이용약관 동의" checked={agree} onChange={setAgree} />
             <Checkbox size="lg" label="(선택) 마케팅 수신" checked={marketing} onChange={setMarketing} />
             <Checkbox label="비활성" disabled />
             <Checkbox label="비활성 체크" disabled checked />
           </Row>
-          <Row label="Toggle — sm · md · lg · disabled (role=switch)">
+          <Row label="Toggle - sm · md · lg · disabled (role=switch)">
             <Toggle size="sm" aria-label="작은 스위치" defaultChecked />
             <Toggle aria-label="푸시 알림" checked={push} onChange={setPush} />
             <Toggle size="lg" aria-label="큰 스위치" />
             <Toggle aria-label="비활성 스위치" disabled />
             <Toggle aria-label="비활성 켜짐" disabled checked />
           </Row>
-          <RadioGroup label="받는 방법" options={PICKUP_OPTIONS} value={pickup} onChange={setPickup} hint="카드형 단일 선택 — 고른 카드는 주 색 링" />
+          <RadioGroup label="받는 방법" options={PICKUP_OPTIONS} value={pickup} onChange={setPickup} hint="카드형 단일 선택 - 고른 카드는 주 색 링" />
         </Section>
 
         <Section title="표시" desc="Badge · Card · ListRow · EmptyState · Skeleton">
-          <Row label="Badge — tone · size">
+          <Row label="Badge - tone · size">
             <Badge>기본</Badge>
             <Badge tone="success">결제 완료</Badge>
             <Badge tone="warning">배달 지연</Badge>
@@ -400,11 +400,11 @@ const UiPreview = () => {
           </Row>
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
-              <p className="text-[15px] font-semibold">Card — flat</p>
+              <p className="text-[15px] font-semibold">Card - flat</p>
               <p className="mt-1 text-[13px] text-text-sub">흰 면 + 1px 링, rounded-card</p>
             </Card>
             <Card variant="raised">
-              <p className="text-[15px] font-semibold">Card — raised</p>
+              <p className="text-[15px] font-semibold">Card - raised</p>
               <p className="mt-1 text-[13px] text-text-sub">화면의 주인공 하나에만</p>
             </Card>
           </div>
@@ -452,7 +452,7 @@ const UiPreview = () => {
           </div>
         </Section>
 
-        <Section title="피드백" desc="Modal(모바일은 바텀시트) · ConfirmModal · Toast — 창 너비를 640px 아래로 줄이면 시트로 바뀐다">
+        <Section title="피드백" desc="Modal(모바일은 바텀시트) · ConfirmModal · Toast - 창 너비를 640px 아래로 줄이면 시트로 바뀐다">
           <Row label="Modal">
             <Button variant="sub1" onClick={() => setModalOpen(true)}>
               입력 모달
@@ -461,7 +461,7 @@ const UiPreview = () => {
               본문 있는 시트
             </Button>
           </Row>
-          <Row label="ConfirmModal — default · warning · danger(loading)">
+          <Row label="ConfirmModal - default · warning · danger(loading)">
             <Button variant="sub1" onClick={() => setConfirm("default")}>
               기본 확인
             </Button>
@@ -481,26 +481,51 @@ const UiPreview = () => {
           </Row>
         </Section>
 
-        <Section title="레이아웃" desc="ClientHeader · PageContainer · BottomTab — 아래는 375px 폰 틀 (탭을 눌러 보면 활성 탭이 바뀐다)">
-          {/* transform-gpu: 안의 fixed(BottomTab)가 화면이 아니라 이 틀에 붙는다. clip-path: 크롬은 backdrop-blur 인
-              자식(헤더)을 overflow-hidden 의 둥근 모서리로 자르지 않는다 */}
-          <div className="mx-auto w-[375px] max-w-full h-[600px] overflow-hidden rounded-card bg-bg shadow-card dark:shadow-card-dark transform-gpu">
-            <div className="h-full overflow-y-auto scrollbar-hide [clip-path:inset(0_round_var(--radius-card))]">
-              <ClientHeader title="주문 내역" onBack={() => navigate("/dev/ui")} right={<IconButton icon={<Search />} label="주문 검색" />} />
-              <PageContainer bottomTab className="flex flex-col gap-3">
-                {["오늘", "어제", "9월 28일", "9월 21일", "9월 14일"].map((day, i) => (
-                  <Card key={day} padding="none">
-                    <ListRow
-                      leading={<ShoppingBag />}
-                      title={`동네 김밥 · ${day}`}
-                      sub="참치김밥 외 2개 · 14,500원"
-                      trailing={i === 0 ? <Badge tone="info">배달 중</Badge> : <Badge>완료</Badge>}
-                      onClick={() => setToast("info")}
-                    />
-                  </Card>
-                ))}
-              </PageContainer>
-              <BottomTab items={TABS} />
+        <Section
+          title="레이아웃"
+          desc="ClientHeader · PageContainer · BottomTab - 아래는 375px 폰 틀 (탭을 눌러 보면 활성 탭이 바뀐다). 오른쪽은 빈 화면 - 스크롤 없이 한 장, 빈 상태는 본문 가운데"
+        >
+          <div className="flex flex-wrap justify-center gap-6">
+            {/* transform-gpu: 안의 fixed(BottomTab)가 화면이 아니라 이 틀에 붙는다. clip-path: 크롬은 backdrop-blur 인
+                자식(헤더)을 overflow-hidden 의 둥근 모서리로 자르지 않는다 */}
+            <div className="w-[375px] max-w-full h-[600px] overflow-hidden rounded-card bg-bg shadow-card dark:shadow-card-dark transform-gpu">
+              <div className="h-full overflow-y-auto scrollbar-hide [clip-path:inset(0_round_var(--radius-card))]">
+                <ClientHeader title="주문 내역" onBack={() => navigate("/dev/ui")} right={<IconButton icon={<Search />} label="주문 검색" />} />
+                <PageContainer bottomTab className="flex flex-col gap-3">
+                  {["오늘", "어제", "9월 28일", "9월 21일", "9월 14일"].map((day, i) => (
+                    <Card key={day} padding="none">
+                      <ListRow
+                        leading={<ShoppingBag />}
+                        title={`동네 김밥 · ${day}`}
+                        sub="참치김밥 외 2개 · 14,500원"
+                        trailing={i === 0 ? <Badge tone="info">배달 중</Badge> : <Badge>완료</Badge>}
+                        onClick={() => setToast("info")}
+                      />
+                    </Card>
+                  ))}
+                </PageContainer>
+                <BottomTab items={TABS} />
+              </div>
+            </div>
+            {/* 빈 화면 — 레이아웃이 화면 한 장(min-h-svh-safe)을 주고, PageContainer fill 이 남는 높이를, EmptyState fill 이 그 가운데를 */}
+            <div className="w-[375px] max-w-full h-[600px] overflow-hidden rounded-card bg-bg shadow-card dark:shadow-card-dark transform-gpu">
+              <div className="flex h-full flex-col [clip-path:inset(0_round_var(--radius-card))]">
+                <ClientHeader title="공연장" onBack={() => navigate("/dev/ui")} />
+                <PageContainer fill bottomTab>
+                  <EmptyState
+                    fill
+                    icon={<Search />}
+                    title="공연장 정보가 없습니다"
+                    description="주소가 바뀌었거나 아직 등록되지 않았어요."
+                    action={
+                      <Button size="sm" variant="sub1" onClick={() => navigate("/dev/ui")}>
+                        목록으로
+                      </Button>
+                    }
+                  />
+                </PageContainer>
+                <BottomTab items={TABS} />
+              </div>
             </div>
           </div>
         </Section>

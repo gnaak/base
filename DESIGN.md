@@ -78,9 +78,17 @@ Tailwind 클래스로 노출한다. **색을 직접 쓰지 말고 항상 토큰�
   · **`frontend/public/image.png` 를 같은 PNG 로 덮어쓴다** — 탭 아이콘(favicon) · `og:image` · 관리자 로그인 로고가 전부 이 파일 하나를 본다. 안 덮으면 템플릿 그림이 그대로 나간다
 - 같은 로고를 Claude Design 캔버스(Design 타입 Artifact) 한 장에 올리고 링크를 `DECISIONS.md` 🟡 에 — 사람이 거기서 다듬고 "로고 반영해줘" 하면 SVG 를 다시 뽑아 넣는다
 
+**빈 값 · 빈 화면 (관리자 · 고객 공통)**
+- **데이터가 없으면 아이콘 + 한 줄을 그 칸의 가운데에** — 글자 한 줄만 띄우지 않는다. 관리자 `component/admin/ui/emptyState` · 고객 `component/client/ui/emptyState`.
+  관리자 `Table` 은 데이터가 없으면 이미 그렇게 그린다 (`rowCount` 줄만큼 높이도 지킨다)
+- **줄표는 `-`** — 화면 글자에 긴 줄표(`—` · `–` · `ㅡ`)를 쓰지 않는다. 빈 값은 `-`(`Table` 기본 칸이 그렇다), 구분은 `·` · 쉼표. `npm run lint` 가 막는다
+
 **빈 화면 · 하단 메뉴 (고객)**
 - 페이지 위아래 여백은 **같게 16px** (`PageContainer` 기본) — 화면마다 `pt-8` 같은 걸 더하지 않는다. 하단 메뉴가 있으면 아래만 메뉴 높이만큼
-- 화면에 빈 상태(`EmptyState`)만 있으면 **세로 가운데** — `<EmptyState fill …>`, 페이지는 `PageContainer className="flex flex-1 flex-col"`. 위에 제목 · 탭이 있어도 남는 칸의 가운데
+- **머리 · 본문 · 바닥만 있는 화면은 한 장** — 고객 레이아웃이 화면 높이(`min-h-svh-safe`, safe-area 를 뺀 100svh)를 주고 화면이 그걸 채운다.
+  내용이 짧으면 스크롤이 생기지 않고, 길면 그대로 자란다. `h-screen` · `h-[100svh]` 를 화면마다 다시 박지 않는다 (노치 폰에서 safe-area 만큼 스크롤된다)
+- 화면에 빈 상태(`EmptyState`)만 있으면 **본문의 세로 가운데** — `<PageContainer fill><EmptyState fill …/></PageContainer>`.
+  "공연장 정보가 없습니다" · 검색 결과 없음 · 불러오기 실패 · 404 전부. 위에 제목 · 탭이 있어도 남는 칸의 가운데, `PageFrame` 본문 안이면 `EmptyState fill` 만
 - 하단 메뉴는 **4개**가 기본이다. 3개면 비어 보인다 — 기능이 적으면 앱의 성격을 보여 줄 화면(랭킹 · 같이하기 등)을 하나 더 정한다
 - 하단 메뉴가 있는 탭 화면은 **머리 고정** — `<PageFrame header={…}>목록</PageFrame>`. 위 `<header>` 는 스크롤해도 제자리, 아래 `<main>` 만 스크롤된다.
   머리에는 제목과, 늘 보여야 하는 것(보기 전환 · 기간 요약 · 내 기록)까지. 밀려 올라가는 건 목록뿐이다

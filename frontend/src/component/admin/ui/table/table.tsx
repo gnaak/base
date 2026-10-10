@@ -69,6 +69,9 @@ const sizeStyles: Record<Size, string> = {
   lg: "text-base h-12",
 };
 
+/** 행 높이(px) — 데이터가 없을 때 `rowCount` 줄만큼 자리를 잡는 데 쓴다 (위 h-8 · h-10 · h-12 와 같다) */
+const rowHeights: Record<Size, number> = { sm: 32, md: 40, lg: 48 };
+
 /**
  * 재사용 가능한 Table 컴포넌트
  *
@@ -123,6 +126,7 @@ const Table = <Row extends TableRow>({
           columns={columns}
           data={data}
           rowSizeClass={rowSizeClass}
+          rowHeight={rowHeights[size]}
           striped={striped}
           rowCount={rowCount}
           loading={loading}

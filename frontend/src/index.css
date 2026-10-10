@@ -223,6 +223,13 @@ body {
   overflow-wrap: break-word;
 }
 
+/* 화면 한 장 높이 — body 가 safe-area 만큼 위아래를 비우므로 100svh 를 그대로 쓰면 노치 폰에서 그만큼 스크롤된다.
+   고객 레이아웃의 최소 높이 (머리 · 본문 · 바닥이 한 화면에 들고, 본문이 짧으면 스크롤이 생기지 않는다) */
+.min-h-svh-safe {
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
 .hide_scroll {
   -ms-overflow-style: none;
   scrollbar-width: none;

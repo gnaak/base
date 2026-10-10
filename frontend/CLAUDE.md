@@ -14,7 +14,7 @@ src/
 ├── component/               # 순수 UI (props만 받아 렌더링)
 │   ├── common/              # errorBoundary · themeToggle (관리자·고객 공통)
 │   ├── admin/               # layout/(sideBar, login) modal/
-│   │                        # ui/(form, feedback, table) + statCard skeleton pagination loading
+│   │                        # ui/(form, feedback, table) + statCard skeleton pagination loading emptyState
 │   └── client/              # 고객 화면 킷 — ui/(button, textField, modal …) layout/(clientHeader, bottomTab, pageContainer)
 ├── hooks/
 │   ├── auth/                # OAuth 로그인·콜백, publicRoute, privateRoute
@@ -265,8 +265,9 @@ hover·focus에서 요소가 밀리지 않는다. 그 외 `shadow-subtle` `shado
 조용히 무시된다 — 실제로 어드민 레이아웃이 `bg-adminMain`(존재하지 않는 클래스)을 쓰고 있어서
 배경색이 통째로 안 먹고 있었다.
 
-**`npm run lint` 가 이걸 막는다 (디자인 린트, `eslint.config.js`)** — 넷 다 에러로 잡는다:
+**`npm run lint` 가 이걸 막는다 (디자인 린트, `eslint.config.js`)** — 전부 에러로 잡는다:
 - 고정색 (`bg-white`·`gray-*`·`[#hex]`) — `no-restricted-syntax`
+- 화면 글자(문자열 · JSX 글자)의 긴 줄표 `—`·`–`·`ㅡ` — 빈 값은 `-`, 구분은 `·`. 주석 · 테스트 이름은 상관없다 (테스트 블록이 맨 뒤에서 뺀다)
 - `tailwind.config.js`·`src/**/*.css` 에 없는 클래스 — `tailwindcss/no-custom-classname`.
   런타임에 붙이는 클래스는 `whitelist` 에 넣는다 (지금은 `theme-client`)
 - `-DEFAULT` 클래스 (`rounded-DEFAULT` 등) — 플러그인이 놓치는 패턴이라 따로 막는다. Tailwind 는 `rounded` 만 만든다

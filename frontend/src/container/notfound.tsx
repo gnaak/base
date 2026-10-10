@@ -10,8 +10,9 @@ interface NotFoundPageProps {
 const NotFoundPage = ({ homePath = "/" }: NotFoundPageProps) => {
   const navigate = useNavigate();
 
+  // flex-1 — 고객 레이아웃 안에서 화면 한 장을 채우고 가운데 (min-h-full 만으로는 부모 높이가 min-height 라 안 늘어난다)
   return (
-    <div className="min-h-full flex flex-col items-center justify-center bg-bg px-6 py-16">
+    <div className="flex min-h-full flex-1 flex-col items-center justify-center bg-bg px-6 py-16">
       <div className="text-center flex flex-col items-center gap-6">
         <h1 className="text-[200px] font-extrabold text-text-main leading-none">
           404

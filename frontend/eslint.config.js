@@ -31,11 +31,21 @@ const DEFAULT_SUFFIX = '(^|[\\s:])[a-z][a-z0-9-]*-DEFAULT(?=$|\\s)'
 const DEFAULT_SUFFIX_MESSAGE =
   '`-DEFAULT` 클래스는 생성되지 않는다 — 접미사를 뺀다 (`rounded-DEFAULT` → `rounded`, `bg-primary-DEFAULT` → `bg-primary`)'
 
+// 4) 긴 줄표 — 화면 글자에 `—` · `–` · `ㅡ` 를 쓰지 않는다. 빈 값은 `-`, 구분은 `·` · 쉼표 (DESIGN.md 0장 "빈 값 · 빈 화면").
+//    문자열 · JSX 글자만 본다 — 주석은 상관없다. 테스트 이름은 화면이 아니라 맨 아래 블록에서 뺀다
+const LONG_DASH = '[—–ㅡ]'
+const LONG_DASH_MESSAGE = '화면 글자에 긴 줄표(— · – · ㅡ)를 쓰지 않는다 — 빈 값은 `-`, 구분은 `·` · 쉼표. DESIGN.md 0장 "빈 값 · 빈 화면"'
+
 const DESIGN_SYNTAX_RULES = [
   { selector: `Literal[value=/${FIXED_COLOR}/]`, message: FIXED_COLOR_MESSAGE },
   { selector: `TemplateElement[value.raw=/${FIXED_COLOR}/]`, message: FIXED_COLOR_MESSAGE },
   { selector: `Literal[value=/${DEFAULT_SUFFIX}/]`, message: DEFAULT_SUFFIX_MESSAGE },
   { selector: `TemplateElement[value.raw=/${DEFAULT_SUFFIX}/]`, message: DEFAULT_SUFFIX_MESSAGE },
+]
+const LONG_DASH_RULES = [
+  { selector: `Literal[value=/${LONG_DASH}/]`, message: LONG_DASH_MESSAGE },
+  { selector: `TemplateElement[value.raw=/${LONG_DASH}/]`, message: LONG_DASH_MESSAGE },
+  { selector: `JSXText[value=/${LONG_DASH}/]`, message: LONG_DASH_MESSAGE },
 ]
 
 // 3) 고객 화면은 킷만 — 페이지마다 버튼·입력칸을 새로 그리면 화면마다 모양이 달라지고 테마(모양 토큰)가 안 닿는다.
@@ -80,7 +90,7 @@ export default tseslint.config(
           whitelist: ['theme-client'],
         },
       ],
-      'no-restricted-syntax': ['error', ...DESIGN_SYNTAX_RULES],
+      'no-restricted-syntax': ['error', ...DESIGN_SYNTAX_RULES, ...LONG_DASH_RULES],
     },
   },
   {
@@ -88,7 +98,14 @@ export default tseslint.config(
     files: ['src/container/client/**/*.{ts,tsx}', 'src/component/client/**/*.{ts,tsx}'],
     ignores: ['src/component/client/ui/**', 'src/component/client/layout/**'],
     rules: {
-      'no-restricted-syntax': ['error', ...DESIGN_SYNTAX_RULES, ...CLIENT_KIT_RULES],
+      'no-restricted-syntax': ['error', ...DESIGN_SYNTAX_RULES, ...LONG_DASH_RULES, ...CLIENT_KIT_RULES],
+    },
+  },
+  {
+    // 테스트 · E2E — 테스트 이름은 화면이 아니라 긴 줄표를 뺀다 (맨 뒤에 둬야 위 블록을 덮는다)
+    files: ['**/*.test.{ts,tsx}', 'e2e/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...DESIGN_SYNTAX_RULES],
     },
   },
 )

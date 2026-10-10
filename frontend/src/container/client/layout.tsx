@@ -14,15 +14,17 @@ const ClientLayOut = () => {
   const { user, isLoading } = useAuth();
   const { data: meData } = useGet<UserDetail>("api/user/me", ["me"], !!user);
 
-  // min-h-svh — 테마 배경이 화면 끝까지 (min-h-full 은 부모 높이가 없어 내용 높이에서 끊기고 아래가 :root 색으로 비었다)
+  // min-h-svh-safe — 화면 한 장 (min-h-full 은 부모 높이가 없어 내용 높이에서 끊기고 아래가 :root 색으로 비었다).
+  // 그 안을 화면이 flex-1 로 채운다 — 머리 · 본문 · 바닥만 있는 화면은 스크롤 없이 한 장, 본문은 `PageContainer fill`.
+  // 바닥(footer)을 레이아웃에 두면 아래 flex-1 칸 다음에 둔다
   return (
-    <div className="theme-client relative flex min-h-svh flex-col bg-bg text-text-main">
+    <div className="theme-client relative flex min-h-svh-safe flex-col bg-bg text-text-main">
       {isLoading ? (
-        <div className="w-full h-[100svh] flex items-center justify-center text-primary">
+        <div className="flex w-full flex-1 items-center justify-center text-primary">
           <Spinner size="lg" label="불러오는 중" />
         </div>
       ) : (
-        <div className="flex w-full h-full flex-col">
+        <div className="flex w-full flex-1 flex-col">
           <Outlet context={{ user, meData }} />
         </div>
       )}

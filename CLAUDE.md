@@ -91,7 +91,7 @@ bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드�
 ```
 
 CI(`.github/workflows/ci.yml`)가 돌리는 것과 같다. terraform 은 `./infra/tf.ps1` 을 한 번 부르면 `infra/.bin/` 에 받아진다.
-`npm run lint` 에 **디자인 린트**(고정색 · 없는 클래스 · `-DEFAULT`)가 들어 있다 — 빌드 에러 없이 조용히 틀리는 것들.
+`npm run lint` 에 **디자인 린트**(고정색 · 없는 클래스 · `-DEFAULT` · 화면 글자의 긴 줄표 `—`)가 들어 있다 — 빌드 에러 없이 조용히 틀리는 것들.
 **`/verify`** 가 위 명령 + 보안 검토 + 의존성 취약점 + 완료 기준 대조를 한 번에 돌린다.
 
 도메인 라우터를 하나 끝낼 때마다 `/test {도메인}` 으로 엣지 케이스까지 테스트를 붙인다.
