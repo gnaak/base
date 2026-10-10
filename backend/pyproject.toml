@@ -12,7 +12,9 @@
 #   uv export --no-dev --no-emit-project > requirements.txt   # pip 만 되는 곳용 탈출구
 
 [project]
-name = "base-backend"
+# 터미널의 가상환경 이름 `(backend)` 이 된다 (venv 를 만들 때 박힌다). 프로젝트마다 바꾸지 않는다 —
+# 바꾸면 이미 만든 venv 는 그대로라 `uv venv --clear` 후 `uv sync`, `uv.lock` 도 같이 커밋.
+name = "backend"
 version = "0.1.0"
 description = "FastAPI + SQLAlchemy 풀스택 템플릿의 백엔드"
 # `.python-version` 과 CI, 서버(Ubuntu 24.04 기본 파이썬)가 모두 3.12 다.
