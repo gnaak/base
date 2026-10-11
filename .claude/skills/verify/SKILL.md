@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "검증을 한 번에 — 기계 검사(린트·타입·테스트·빌드·디자인 린트) + 보안 검토(sec-reviewer) + 의존성 취약점 + 완료 기준 대조(spec-checker). phase 를 끝낼 때, 푸시 전에, 무인 개발의 각 phase 끝에 사용. 인자: 없음(main 대비 변경분) · full(전체) · phase N · phase N quick(무인 실행의 phase 끝 — 린트 · 타입 · 단위 테스트 · 그 phase E2E · 완료 기준만)."
+description: "검증을 한 번에 — 기계 검사(린트·타입·테스트·빌드·디자인 린트) + 보안 검토(sec-reviewer) + 의존성 취약점 + 완료 기준 대조(spec-checker). phase 를 끝낼 때, 푸시 직전(수정 모드는 이때 한 번만), 무인 개발의 각 phase 끝에 사용. 인자: 없음(아직 안 올린 커밋 + 안 커밋한 변경) · full(전체) · phase N · phase N quick(무인 실행의 phase 끝 — 린트 · 타입 · 단위 테스트 · 그 phase E2E · 완료 기준만)."
 allowed-tools: Bash PowerShell Skill WebSearch WebFetch Read Write Edit Glob Grep
 ---
 
@@ -12,7 +12,7 @@ $ARGUMENTS
 
 | 인자 | 대상 |
 | --- | --- |
-| (없음) | `git diff --name-only main...HEAD` + 아직 커밋 안 된 변경 (`git status --short`) |
+| (없음) | 푸시될 것 — `git diff --name-only @{u}...HEAD`(upstream 이 없으면 `main...HEAD`) + 아직 커밋 안 된 변경 (`git status --short`). main 에서 바로 고치는 수정 모드도 안 올린 커밋이 잡힌다 |
 | `full` | 저장소 전체 |
 | `phase N` | 변경분 + PROJECT.md 의 phase N 완료 기준 대조 |
 | `phase N quick` | 무인 실행의 phase 끝. 가벼운 기계 검사(아래) + 완료 기준만 — **보안 검토(2) · 의존성(3) · 빌드 · E2E 전체는 마무리의 `full` 에서 한 번** |
@@ -26,7 +26,7 @@ $ARGUMENTS
 ```bash
 cd backend  && uv run ruff check . && uv run pytest -q
 cd frontend && npm run check:types && npm run lint && npm test && npm run build
-cd frontend && npm run e2e                             # 화면·인증·세션 흐름이 바뀌었거나 full 이면 (브라우저 E2E)
+cd frontend && npm run e2e                             # frontend/ · backend/ 가 바뀌었거나 full 이면 (브라우저 E2E) — 수정 모드는 커밋마다 안 돌리고 여기서 한 번
 ./infra/.bin/<버전>/terraform -chdir=infra test        # infra/ 가 바뀌었고 배포를 앞뒀으면 — 무인 실행에선 빼고 CI(push 마다 돈다)에 맡긴다
 ```
 
