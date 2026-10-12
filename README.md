@@ -1,4 +1,6 @@
-# Base — 아이디어 한 줄에서 돌아가는 웹앱까지
+<h1 align="center">Base 템플릿</h1>
+
+<p align="center"><b>아이디어 한 줄에서 돌아가는 웹앱까지</b></p>
 
 FastAPI + React 풀스택 템플릿에 **Claude Code 무인 파이프라인**을 얹은 것.
 만들고 싶은 걸 말하고 자러 가면, 아침에는 기획서 · 화면 · API · 테스트가 브랜치에 커밋돼 있고 사람이 정할 것만 `DECISIONS.md` 에 모여 있다.
