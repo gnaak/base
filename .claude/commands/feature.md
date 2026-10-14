@@ -19,5 +19,5 @@ be-api-builder 보고에 그 두 가지가 포함됐는지 확인할 것.
 6. 바뀐 쪽만 확인 — `uv --directory backend run ruff check .` · 라우터를 새로 만들었으면 `/test {도메인}` (CLAUDE.md 작업 원칙 3)
 
 하위 에이전트는 `run_in_background: false` 로 차례대로 부른다 — 앞 단계 보고를 다음 단계에 넘긴다.
-전체 검증(타입 · 빌드 · 보안 · 완료 기준)은 끝난 뒤 `/verify`.
+전체 검증(타입 · 빌드 · 보안 · 완료 기준)은 배포 전 `/verify` 한 번 — 푸시하면 CI 가 테스트 · E2E 를 돈다.
 완료 후 생성된 파일 목록과 API 엔드포인트 목록 보고.

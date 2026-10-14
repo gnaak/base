@@ -87,17 +87,17 @@ Claude 를 **보이지 않는 창**에서 `/autopilot 이어서` 로 띄운다 �
      `DECISIONS.md` 🔍 에 "생성된 마이그레이션: {파일}" 한 줄 (사람이 운영 적용 전에 본다)
    - 외부 업체 키가 없으면 mock 으로 간다 (`be-external-api`) — 키 발급은 🧑 사람이 할 일
 4. **phase E2E** — `03_PAGE.md` 에서 이 phase 페이지들의 흐름을 `frontend/e2e/phase-{N}.spec.ts` 로 쓴다.
-   - **테스트 이름은 완료 기준 ID 로 시작** — `test("F3-2 남의 주문은 볼 수 없다", …)`. spec-checker 가 ID 로 찾는다
+   - **테스트 이름은 완료 기준 ID 로 시작** — `test("F3-2 남의 주문은 볼 수 없다", …)`. 커밋 본문의 `[v]` 와 마무리의 spec-checker 가 이 ID 로 찾는다
    - 로그인은 `e2e/helpers.ts` 의 `loginNewUser` · `loginAdmin`. 화면이 없는 phase 는 건너뛰고 `PROGRESS.md` 메모에 이유
    - 사람이 화면을 안 보는 대신 E2E 가 화면을 눌러 본다 — "버튼이 실제로 눌리는가"(다른 요소가 가리는가)까지
 5. **테스트가 앱 버그를 잡으면** (3d) 묻지 말고 앱을 고친다 (최대 3번). 그래도 안 되면 ⛔ 에 적는다.
    테스트를 기대값에 맞춰 느슨하게 고치지 않는다
-6. **`/verify phase {N} quick`** — 린트 · 타입 · 단위 테스트 · **이 phase 의 E2E 만** + 완료 기준 대조 → ❌ 를 고치고 다시 (최대 2라운드).
-   빌드 · E2E 전체 · 보안 · 의존성은 마무리의 `/verify full` 에서 한 번
+6. **`/verify phase {N} quick`** — 린트 · 타입 · 단위 테스트 · **이 phase 의 E2E 만** → ❌ 를 고치고 다시 (최대 2라운드).
+   빌드 · E2E 전체 · 보안 · 의존성 · 완료 기준 대조(spec-checker)는 마무리의 `/verify full` 에서 한 번 — 읽는 에이전트를 phase 마다 부르지 않는다
 7. **판정**
-   - ✅ — quick 의 기계 검사가 초록이고 완료 기준 ❌ 미충족이 없다.
-     🟡 테스트 없음 · ⚠️ 는 ✅ 로 가되 `DECISIONS.md` 🔍 에 남긴다
-   - ❌ — 2라운드 뒤에도 빨간 기계 검사나 미충족 완료 기준이 남았다. 이때는
+   - ✅ — quick 의 기계 검사(이 phase E2E 포함)가 초록이다.
+     ID 붙은 테스트가 없는 완료 기준(테스트 없음)은 ✅ 로 가되 `DECISIONS.md` 🔍 에 남긴다
+   - ❌ — 2라운드 뒤에도 빨간 기계 검사가 남았다. 이때는
      ① `git stash push -u -m "autopilot phase {N}" -- . ":(exclude)PROGRESS.md" ":(exclude)DECISIONS.md"` 로
         이 phase 의 변경을 치운다 (지우지 않는다 — 사람이 본다. 두 파일을 빼는 건 그 기록까지 치워지지 않게)
      ② `PROGRESS.md` 를 `- 상태: ❌ 실패 — {이유 한 줄}` ③ `DECISIONS.md` ⛔ 에 무엇이 막혔고 stash 이름이 무엇인지
@@ -107,7 +107,7 @@ Claude 를 **보이지 않는 창**에서 `/autopilot 이어서` 로 띄운다 �
    - 상태: ✅ 완료
    - 완료 시각: YYYY-MM-DD HH:MM   ← `date '+%Y-%m-%d %H:%M'` 의 출력 그대로 (짐작해 적지 않는다)
    - 수행 내용: (한두 줄)
-   - 검증: /verify phase N quick — 기계 ✅ · 완료 기준 충족 5 / 테스트 없음 1 · E2E 3
+   - 검증: /verify phase N quick — 기계 ✅ · E2E 3 · 완료 기준 테스트 있음 5 / 없음 1
    ```
 9. **커밋** — `feat: phase {N}: {이름}`. **제목에 `phase {N}` 이 있어야 한다** — 게이트가 이걸 근거로 본다.
    본문은 완료 기준 체크리스트 — 게이트가 이 본문을 그대로 팀즈 카드로 보낸다 (`scripts/teams.mjs`):
@@ -120,7 +120,8 @@ Claude 를 **보이지 않는 창**에서 `/autopilot 이어서` 로 띄운다 �
 
    다음: phase 3 결제
    ```
-   완료 기준은 PROJECT.md 의 문장을 ID 째로, 충족이면 `[v]` · 미충족 · 테스트 없음이면 `[ ]` 뒤 괄호에 사유. 마지막 phase 면 `다음: 마무리`
+   완료 기준은 PROJECT.md 의 문장을 ID 째로. 그 ID 로 `frontend/e2e/` · `backend/tests/` 를 Grep 해서 통과한 테스트가 있으면 `[v]`,
+   없으면 `[ ]` 뒤 괄호에 사유(테스트 없음). 마지막 phase 면 `다음: 마무리`
 10. 바로 다음 phase 로 간다. 멈출 필요 없다 (멈추면 게이트가 다음 지시를 준다)
 
 ## 4. 결정이 필요할 때 — 묻지 않는다
@@ -144,7 +145,7 @@ Claude 를 **보이지 않는 창**에서 `/autopilot 이어서` 로 띄운다 �
 ## 6. 마무리 — phase 가 전부 ✅ 또는 ❌
 
 1. 커밋 안 된 변경을 정리한다 (phase 의 것이면 커밋, 아니면 stash)
-2. **`/verify full`** — 빌드 · E2E 전체 · 보안 · 의존성은 여기서 한 번이다. 인프라 테스트(terraform · 배포 스모크)는 돌리지 않는다 — 배포 전이고, push 하면 CI 가 돌린다. ❌ 는 고치고 다시 (최대 2라운드) —
+2. **`/verify full`** — 빌드 · E2E 전체 · 보안 · 의존성 · 완료 기준 대조(phase 전부)는 여기서 한 번이다. 인프라 테스트(terraform · 배포 스모크)는 돌리지 않는다 — 배포 전이고, push 하면 CI 가 돌린다. ❌ 는 고치고 다시 (최대 2라운드) —
    뒤 phase 가 앞 phase 의 E2E 를 깼으면 앱을 고친다 (`fix: phase {N} 회귀: {요약}`). 보안은 `fix: 보안: {요약}`. 그래도 남으면 `DECISIONS.md` 🔍 에 파일:줄과 함께
 3. `DECISIONS.md` 맨 위(제목 바로 아래)에 이번 run 의 절을 넣고 "마지막 갱신" 줄을 고친다:
    ```markdown

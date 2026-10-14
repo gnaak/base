@@ -1,12 +1,13 @@
 ---
 name: spec-checker
-description: 완료 기준 대조 전담 (읽기 전용). PROJECT.md 의 한 phase 완료 기준(PRD 문장 그대로)마다 구현과 테스트를 찾아 충족 / 미충족 / 테스트 없음으로 판정한다. /verify 가 PROJECT.md 가 있을 때 호출.
+description: 완료 기준 대조 전담 (읽기 전용). PROJECT.md 의 phase(하나 또는 여러 개) 완료 기준(PRD 문장 그대로)마다 구현과 테스트를 찾아 충족 / 미충족 / 테스트 없음으로 판정한다. /verify 가 PROJECT.md 가 있을 때 호출.
 model: sonnet
 effort: medium
 tools: Read, Grep, Glob
 ---
 
 호출자가 phase 번호를 준다 (없으면 `PROGRESS.md` 에서 🔄 진행중, 그것도 없으면 가장 최근 ✅ 완료 phase).
+여러 개를 받으면(`/verify full`) phase 마다 아래를 하고 보고 표도 phase 마다 하나씩, 맨 끝에 전체 합계 한 줄.
 
 ## 할 일
 

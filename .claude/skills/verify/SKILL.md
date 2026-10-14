@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "검증을 한 번에 — 기계 검사(린트·타입·테스트·빌드·디자인 린트) + 보안 검토(sec-reviewer) + 의존성 취약점 + 완료 기준 대조(spec-checker). phase 를 끝낼 때, 푸시 직전(수정 모드는 이때 한 번만), 무인 개발의 각 phase 끝에 사용. 인자: 없음(아직 안 올린 커밋 + 안 커밋한 변경) · full(전체) · phase N · phase N quick(무인 실행의 phase 끝 — 린트 · 타입 · 단위 테스트 · 그 phase E2E · 완료 기준만)."
+description: "검증을 한 번에 — 기계 검사(린트·타입·테스트·빌드·디자인 린트) + 보안 검토(sec-reviewer) + 의존성 취약점 + 완료 기준 대조(spec-checker). 무인 개발의 각 phase 끝(quick) · 마무리(full), 배포 전(수정 모드는 이때 한 번만 — 푸시마다는 CI 가 E2E 까지 돈다)에 사용. 인자: 없음(아직 안 올린 커밋 + 안 커밋한 변경) · full(전체) · phase N · phase N quick(무인 실행의 phase 끝 — 린트 · 타입 · 단위 테스트 · 그 phase E2E 만)."
 allowed-tools: Bash PowerShell Skill WebSearch WebFetch Read Write Edit Glob Grep
 ---
 
@@ -15,7 +15,7 @@ $ARGUMENTS
 | (없음) | 푸시될 것 — `git diff --name-only @{u}...HEAD`(upstream 이 없으면 `main...HEAD`) + 아직 커밋 안 된 변경 (`git status --short`). main 에서 바로 고치는 수정 모드도 안 올린 커밋이 잡힌다 |
 | `full` | 저장소 전체 |
 | `phase N` | 변경분 + PROJECT.md 의 phase N 완료 기준 대조 |
-| `phase N quick` | 무인 실행의 phase 끝. 가벼운 기계 검사(아래) + 완료 기준만 — **보안 검토(2) · 의존성(3) · 빌드 · E2E 전체는 마무리의 `full` 에서 한 번** |
+| `phase N quick` | 무인 실행의 phase 끝. 가벼운 기계 검사(아래)만 — **보안 검토(2) · 의존성(3) · 완료 기준 대조(4) · 빌드 · E2E 전체는 마무리의 `full` 에서 한 번**. E2E 테스트 이름이 완료 기준 ID 라 phase 에선 그 통과가 근거다 |
 
 변경분이 비어 있으면 그렇게 보고하고 끝낸다 (`full` 을 권한다).
 
@@ -49,10 +49,11 @@ phase 가 쌓일수록 E2E 전체가 길어지는데 앞 phase 를 매번 다시
 `.claude/skills/security/references/deps.md` 의 명령. `pyproject.toml`·`uv.lock`·`package.json`·`package-lock.json` 이
 바뀌었거나 `full` 일 때만. 운영 의존성의 high·critical 은 ❌.
 
-## 4. 완료 기준 대조 — `spec-checker` (PROJECT.md 가 있을 때만)
+## 4. 완료 기준 대조 — `spec-checker` (PROJECT.md 가 있을 때만 · `quick` 이면 건너뛴다)
 
 기계 검사와 겹치지 않으니 **기계 검사를 돌리는 동안 같이** 부른다 (보안 검토가 있으면 sec-reviewer 와 한 메시지에서 병렬 · 포그라운드).
 `phase N` 을 받았거나, `PROGRESS.md` 에 🔄 진행중 phase 가 있으면 그 phase 로 호출한다.
+`full` 이면 ✅ · ❌ 로 끝난 phase 전부를 **한 번 호출에** 목록으로 넘긴다 (phase 마다 따로 부르지 않는다).
 
 ## 5. 보고
 

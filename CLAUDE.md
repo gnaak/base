@@ -66,9 +66,12 @@ refresh 시점에만 하기 때문이고, 그게 "access는 15~30분" 권고의 
 2. 매 phase 완료 시 `PROGRESS.md` 업데이트 후 커밋.
 3. 테스트 통과 후 다음 phase 진행.
    **테스트는 단계에 따라** — 무인 개발(`/autopilot`)은 phase 마다 그 phase E2E + 마무리에 전체 (다음 phase 가 앞 phase 위에 쌓이니 깨진 곳에서 바로 잡는다).
+   완료 기준 대조 · 보안 검토처럼 에이전트가 읽는 검사는 마무리에 한 번 — E2E 테스트 이름이 완료 기준 ID 라 phase 에선 통과가 곧 근거다.
    다 만든 뒤 사람과 화면을 보며 고치는 **수정 모드**는 사람이 화면으로 확인하니 —
    - 고칠 때 · 커밋할 때: **바뀐 쪽만** (프론트 → 타입 · 린트, 백엔드 → ruff + 건드린 도메인의 pytest 파일). 커밋마다 E2E · `/verify` 를 돌리지 않는다
-   - **푸시 직전에만 `/verify` 한 번** — 아직 안 올린 커밋 전체를 대상으로 E2E · 보안 검토까지. 원격이 없으면 사람이 "끝" 할 때 한 번
+   - **푸시할 때도 로컬 E2E · `/verify` 는 돌리지 않는다** — 푸시하면 CI 가 린트 · 타입 · 단위 테스트 · E2E 를 돌리고, E2E 가 통과해야 배포된다
+   - **`/verify`(보안 검토 포함)는 배포 전 한 번** — 첫 "배포해줘" 에서 deploy 스킬이 돌린다. 그 뒤로는 인증 · 권한 · 돈 · 업로드를 건드린 푸시 전에만.
+     원격이 없으면(CI 가 없으면) 사람이 "끝" 할 때 한 번
    흐름 · 라벨이 바뀌면 E2E 파일은 같이 고쳐 둔다.
 4. 불확실하면 멈추고 질문.
 5. 과도한 추상화 금지.
@@ -102,7 +105,7 @@ CI(`.github/workflows/ci.yml`)가 돌리는 것과 같다. terraform 은 `./infr
 
 | | |
 | --- | --- |
-| `.claude/skills/` · `.claude/commands/` | **`/start`**(처음 1회 — 아이디어 대화 · 도구 · 로컬 셋업 · git) → `/plan`(기획 1회) → **`/autopilot`**(phase 전부 무인 — `/start` 부터 묻지 않고 이어진다) 또는 `/feature` `/design` `/fullstack` `/fix` `/test` → `/verify`(phase 끝·푸시 전) · `/seo_check`(푸시 전). `morning-report` 는 autopilot 마무리가 부른다(휴대폰 페이지). |
+| `.claude/skills/` · `.claude/commands/` | **`/start`**(처음 1회 — 아이디어 대화 · 도구 · 로컬 셋업 · git) → `/plan`(기획 1회) → **`/autopilot`**(phase 전부 무인 — `/start` 부터 묻지 않고 이어진다) 또는 `/feature` `/design` `/fullstack` `/fix` `/test` → `/verify`(autopilot 마무리 · 배포 전 — 푸시마다는 CI) · `/seo_check`(푸시 전). `morning-report` 는 autopilot 마무리가 부른다(휴대폰 페이지). |
 | `.claude/hooks/` · `settings.json` | SessionStart(`session-start.sh`, sh) — 막 받은 템플릿이면 첫 메시지부터 `/start`. **`.claude/settings.local.json` 이 없으면 `settings.json` 의 허용 목록으로 만든다** — 새로 받은 폴더(신뢰 전)는 `settings.json` 의 허용도 스킬의 `allowed-tools` 도 안 먹어 셸 명령마다 확인 창이 뜨는데, git 에 안 올라가는 local 파일의 허용은 먹는다 (VS Code 확장은 신뢰 창을 띄우지 않는다). Stop · PreToolUse(`autopilot-gate.mjs`) — `/autopilot` 이 켜진 동안만: 남은 phase 지시 · 진전 없으면 ❌ · push · merge · 배포 차단 · 확인 창에서 멈출 호출(`.claude/` 아래 편집 · 백그라운드 에이전트 · 셸) 거부 (Node 가 없으면 조용히 넘어간다). StopFailure — 사용 한도 · API 오류로 멈춘 시각 기록 + (Windows) 풀리는 시각에 작업 스케줄러로 보이지 않는 Claude 를 띄워 `/autopilot 이어서`. **잠자기 막기**(`awake on/off`) — `/start` · `/plan` 이 켜고 autopilot 이 끝나거나 훅이 6시간 안 오면 풀린다. 위험 명령 deny |
 | `.claude/agents/` | 단계별 서브에이전트 — `plan/`(리서치·PRD·페이지 맵·디자인) · `dev/backend/`(탐색·모델·API·**외부 연동**) · `dev/frontend/`(탐색·작성) · `verify/`(테스트 작성·보안 검토·완료 기준 대조) |
 | `.claude/skills/security/` | 이 템플릿 기준 보안 체크리스트 — sec-reviewer·`/verify` 가 쓴다 |

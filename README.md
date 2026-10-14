@@ -48,7 +48,7 @@ FastAPI + React 풀스택 템플릿에 **Claude Code 무인 파이프라인**을
 | --- | --- |
 | `/feature` `/design` `/fullstack` `/fix` | 기능 하나 · 화면 하나 · 버그 하나 |
 | `/test {도메인}` | 라우터 하나를 끝낸 뒤 엣지 케이스까지 |
-| `/verify` | phase 끝 · 푸시 전 — 검증 명령 + 보안 + 의존성 + 완료 기준 대조 |
+| `/verify` | autopilot 마무리 · 배포 전 — 검증 명령 + 보안 + 의존성 + 완료 기준 대조 (푸시마다는 CI 가 E2E 까지) |
 | `/autopilot status` · `stop` | 무인 실행 상태 보기 · 끄기 |
 | `/setup` · `/seo_check` | 하나씩 확인하며 고칠 때 · 배포 설정 / 푸시 전 SEO |
 
