@@ -94,8 +94,9 @@ const AdminLayout = () => {
         </header>
         <div className="flex-1 overflow-y-auto scrollbar-hide">
           {/* 페이지네이션의 기준 상자 — 표가 짧으면 화면 맨 아래, 길면 표 끝 아래 15px 에 붙는다.
-              아래 여백은 페이지네이션(32px) + 15px + 숨 쉴 틈 */}
-          <div className="relative min-h-full pb-[64px]">
+              아래 여백은 페이지네이션(32px) + 15px + 숨 쉴 틈.
+              flex-col 이라 페이지 맨 바깥의 flex-1 이 남는 높이를 받는다 — 그 안의 EmptyState fill 이 세로 가운데로 간다 */}
+          <div className="relative flex min-h-full flex-col pb-[64px]">
             <Outlet />
           </div>
         </div>

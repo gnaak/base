@@ -83,8 +83,9 @@ const columns: Column<RecentUser>[] = [
 const AdminMain = () => {
   const [page, setPage] = useState(1);
 
+  // flex-1 — 레이아웃이 남는 높이를 넘긴다. 빈 상태 · 불러오기 실패만 남으면 EmptyState fill 이 그 가운데로
   return (
-    <div className="mx-auto w-full max-w-6xl px-6 py-8 flex flex-col gap-8">
+    <div className="mx-auto w-full max-w-6xl flex-1 px-6 py-8 flex flex-col gap-8">
       {/* 페이지 헤더 */}
       <header className="flex flex-col gap-1">
         <h1 className="text-[16px] font-semibold tracking-title text-text-main">

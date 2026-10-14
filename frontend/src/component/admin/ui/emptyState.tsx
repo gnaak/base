@@ -9,7 +9,7 @@ interface EmptyStateProps {
   description?: ReactNode;
   /** 다음 할 일 버튼 (예: `<Button size="sm">첫 상품 등록</Button>`) */
   action?: ReactNode;
-  /** 남는 높이를 채우고 세로 가운데에 둔다 (부모가 `flex flex-col` 이고 높이를 가져야 한다) */
+  /** 남는 높이를 채우고 세로 가운데에 둔다 (부모가 `flex flex-col` 이고 높이를 가져야 한다 — 페이지 맨 바깥이면 `flex-1 flex flex-col`) */
   fill?: boolean;
   className?: string;
 }
