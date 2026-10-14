@@ -398,6 +398,28 @@ test("팀즈: 새 phase 커밋마다 한 번씩 그 커밋으로 알린다", (t)
   assert.deepEqual(repo.state().notified, [sha]);
 });
 
+test("팀즈: 한 턴에 phase 를 이어 가도 다음 셸 호출에서 알린다 (Stop 훅을 기다리지 않는다)", (t) => {
+  const repo = withTeams(t);
+  repo.commit("feat: phase 1: 회원\n\n[v] F1-1 가입");
+  const sha = repo.git("rev-parse", "HEAD").trim();
+  repo.run("pre-tool", { tool_name: "Edit", tool_input: { file_path: join(repo.dir, "a.txt") } });
+  assert.deepEqual(repo.teams(), [], "커밋은 셸로 한다 — 편집 호출에서는 git 을 안 본다");
+  repo.run("pre-tool", { tool_name: "Bash", tool_input: { command: "git status" } });
+  repo.run("pre-tool", { tool_name: "PowerShell", tool_input: { command: "git status" } });
+  repo.run("stop-hook");
+  assert.deepEqual(repo.teams(), [["phase", sha]]);
+  assert.deepEqual(repo.state().notified, [sha]);
+});
+
+test("팀즈: off 로 끄면 못 보낸 phase 커밋을 보내고 끈다", (t) => {
+  const repo = withTeams(t);
+  repo.commit("feat: phase 1: 회원");
+  const sha = repo.git("rev-parse", "HEAD").trim();
+  repo.run("off");
+  assert.deepEqual(repo.teams(), [["phase", sha]]);
+  assert.equal(repo.state().active, false);
+});
+
 test("팀즈: 게이트가 ❌ 로 넘긴 phase 도 알린다", (t) => {
   const repo = withTeams(t);
   for (let i = 0; i < 4; i += 1) repo.run("stop-hook");

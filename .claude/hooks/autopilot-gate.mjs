@@ -185,6 +185,7 @@ const finishMissing = (state) => {
 
 // ── 팀즈 알림 ───────────────────────────────────────────────
 // phase 커밋(제목에 "phase N")이 새로 생기면 그 본문([v] · [ ] · 다음:)을 카드로 보낸다 — scripts/teams.mjs.
+// 보내는 때는 Stop 훅 · 셸 호출 직전(PreToolUse) · off.
 // 웹후크 주소(backend/.env 의 teams_webhook_url)가 없으면 스크립트가 아무것도 안 하고 끝난다. 보낸 커밋은 다시 안 보낸다
 
 const TEAMS_SCRIPT = join(ROOT, "scripts", "teams.mjs");
@@ -209,10 +210,12 @@ const teams = (...args) => {
   });
 };
 
+/** 안 보낸 phase 커밋을 보내고 state.notified 에 더한다. 보낸 개수를 돌려준다 (저장은 부른 쪽이). */
 const notifyPhases = (state) => {
   const shas = newPhaseCommits(state);
   for (const sha of shas) teams("phase", sha);
   if (shas.length) state.notified = [...(state.notified ?? []), ...shas];
+  return shas.length;
 };
 
 const notifyDone = () => {
@@ -452,9 +455,14 @@ const deny = (reason) =>
     }),
   );
 
+const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
+
 export const preToolHook = (input) => {
   heartbeat();
-  if (!loadState()?.active) return;
+  const state = loadState();
+  if (!state?.active) return;
+  // phase 여럿을 한 턴에 끝내면 Stop 훅이 끝까지 안 불린다 — 커밋은 셸로 하니 셸 호출마다 새 phase 커밋을 보낸다
+  if (SHELL_TOOLS.has(input?.tool_name) && notifyPhases(state)) saveState(state);
   const stop = unattendedStopReason(input);
   if (stop) return deny(stop);
   const hit = forbiddenReason(input?.tool_input?.command);
@@ -872,7 +880,10 @@ export const status = () => {
 
 export const off = () => {
   const state = loadState();
-  if (state?.active) saveState({ ...state, active: false, finishedAt: now(), stage: "off" });
+  if (state?.active) {
+    notifyPhases(state);
+    saveState({ ...state, active: false, finishedAt: now(), stage: "off" });
+  }
   awakeOff();
   unscheduleResume();
   console.log(state?.active ? `autopilot 끔 — run ${state.runId}` : "이미 꺼져 있다.");
