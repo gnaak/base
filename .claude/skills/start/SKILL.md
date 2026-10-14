@@ -36,7 +36,8 @@ $ARGUMENTS
 - 숫자 범위는 `~` 로 쓰지 않는다 (화면에서 `20~40분, 30~60분` 의 `~` 두 개가 취소선이 된다) — "30분 안팎", "20–40분"
 - **비밀값(비밀번호 · API 키 · 토큰)은 대화로 묻지도, 화면에 찍지도 않는다** — 대화 기록에 남고 서버로 간다.
   `.env` 는 읽지 않는다(`cat` · Read 금지). 바꿀 땐 `prepare_local` 명령으로, 사람이 적을 땐 메모장으로 열어 준다(5단계).
-  다른 프로젝트 폴더의 파일(옆의 `base/backend/.env` 등)은 읽지 않는다
+  다른 프로젝트 폴더의 파일(옆의 `base/backend/.env` 등)도, 홈 폴더 설정 파일(`~/.npmrc` · `~/.gitconfig` 등 — 토큰이 들어 있고
+  저장소 밖이라 확인 창이 뜬다)도 읽지 않는다
 - **할 수 있는 건 묻지 않고 한다.** 있으면 건너뛰고, 없으면 설치한다 — 사람에게 넘기는 건 Claude 가 할 수 없는 것뿐이다
   (Windows 설치 확인 창의 "예" · 프로그램 첫 실행의 약관 동의 · 재부팅 · 사람만 아는 비밀번호). 설치 확인 창은 보안 장치다 — 우회하지 않는다
 - **명령은 저장소 루트에서, `cd` 를 섞지 않는다.** `cd … && …` 처럼 폴더를 옮기는 묶음 명령은 허용 설정이 있어도 확인 창이 뜬다 —
@@ -240,7 +241,8 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
         다음 프로젝트부터 안 묻게 `~/.base/local.env` 에 적어 두라고 한 줄
 5. **테이블** — `uv --directory backend run alembic upgrade head`
 6. **로컬 관리자** — `PP admin`. 관리자 `admin` / `1234` + 테스트 고객 `test` / `1234` 고정 (로컬 전용 약속이라 비밀값이 아니다 — 운영에서는 명령이 거부한다). OAuth 키가 비어 있으면 개발 서버의 소셜 로그인 버튼이 테스트 고객으로 들어간다
-7. **화면 쪽** — `npm --prefix frontend install`, 이어서 `npm --prefix frontend exec -- playwright install chromium`(자동 확인용 브라우저, 처음 한 번 · 수백 MB)
+7. **화면 쪽** — `npm --prefix frontend ci` (`install` 이 아니다 — npm 10.9 의 `install` 은 `--prefix` 를 무시하고 루트의 `package.json` 을 찾다
+   ENOENT 로 실패한다. PC 의 npm 설정 문제가 아니니 `~/.npmrc` 를 열어 보지 않는다), 이어서 `npm --prefix frontend exec -- playwright install chromium`(자동 확인용 브라우저, 처음 한 번 · 수백 MB)
 8. **이름 입히기** — `frontend/index.html` 의 `BASE`(제목 · og:title · og:site_name · JSON-LD name) → 표시명,
    "프로젝트 한 줄 소개" 두 곳 → 한 줄 소개. `example.com`(도메인)은 그대로 — 운영 도메인을 정할 때 `/setup` ②
 9. **팀즈 알림 (선택)** — 기획 · 개발 · 배포 · 서버 에러를 팀즈 채팅(또는 채널)으로 받는다. 주소(웹후크)는 비밀값이라 메모장으로. `node scripts/teams.mjs status`:

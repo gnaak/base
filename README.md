@@ -81,7 +81,7 @@ uv --directory backend run python -m scripts.prepare_local databases db_example 
 uv --directory backend run python -m scripts.prepare_local secrets   # jwt_secret · hash_key
 uv --directory backend run alembic upgrade head
 uv --directory backend run python -m scripts.prepare_local admin     # admin / 1234
-npm --prefix frontend install
+npm --prefix frontend ci       # install 은 npm 10.9 에서 --prefix 를 무시하고 루트 package.json 을 찾다 실패한다
 node scripts/dev.mjs --open    # 백엔드 + 프론트 한 번에 · 끄기: node scripts/dev.mjs stop
 ```
 
