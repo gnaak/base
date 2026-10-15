@@ -118,6 +118,8 @@ export default {
         "fade-in": "fade-in 180ms ease-out",
         "needle-fade": "needle-fade 1.2s linear infinite",
         "sheet-up": "sheet-up 180ms ease-out",
+        // 스켈레톤은 200ms 뒤에야 나타난다 — 그 안에 데이터가 오면 깜빡이지 않는다. 기다리는 동안도 자리(높이)는 잡는다
+        "skeleton-in": "fade-in 150ms ease-out 200ms both",
       },
       colors: {
         // CSS 변수 기반 시맨틱 토큰 (라이트/다크 자동 전환).

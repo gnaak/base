@@ -4,7 +4,7 @@ import { Inbox } from "lucide-react";
 interface EmptyStateProps {
   /** lucide 아이콘 — 옅은 원 안에 들어간다. 안 주면 `Inbox` */
   icon?: ReactNode;
-  /** 안 주면 "데이터가 없습니다" */
+  /** 안 주면 "데이터가 없어요" */
   title?: ReactNode;
   description?: ReactNode;
   /** 다음 할 일 버튼 (예: `<Button size="sm">첫 상품 등록</Button>`) */
@@ -21,7 +21,7 @@ interface EmptyStateProps {
  */
 const EmptyState = ({
   icon = <Inbox />,
-  title = "데이터가 없습니다",
+  title = "데이터가 없어요",
   description,
   action,
   fill = false,

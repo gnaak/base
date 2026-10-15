@@ -15,9 +15,10 @@ interface RowActionsProps {
   deleteBlockedReason?: string;
 }
 
+// 배경 없이 아이콘만 — 연필은 회색, 쓰레기통은 빨강 (DESIGN.md 0장 "표")
 const iconButton =
-  "inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-sub transition-colors hover:bg-bg-hover " +
-  "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent [&_svg]:h-4 [&_svg]:w-4";
+  "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors " +
+  "disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:h-4 [&_svg]:w-4";
 
 /**
  * 표의 행 동작 — 연필(수정) · 쓰레기통(삭제) 아이콘 한 칸 (DESIGN.md 0장 "표").
@@ -49,7 +50,7 @@ const RowActions = ({
   return (
     <div className="inline-flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
       {onEdit && (
-        <button type="button" aria-label="수정" title="수정" onClick={onEdit} className={`${iconButton} hover:text-text-main`}>
+        <button type="button" aria-label="수정" title="수정" onClick={onEdit} className={`${iconButton} text-text-sub hover:text-text-main`}>
           <Pencil />
         </button>
       )}
@@ -60,7 +61,7 @@ const RowActions = ({
           title={deleteBlockedReason ?? "삭제"}
           disabled={!!deleteBlockedReason}
           onClick={() => setConfirming(true)}
-          className={`${iconButton} hover:text-point-red`}
+          className={`${iconButton} text-point-red hover:text-point-red/70`}
         >
           <Trash2 />
         </button>

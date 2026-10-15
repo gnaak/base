@@ -61,7 +61,7 @@ describe("Table (관리자)", () => {
   it("로딩 중에는 빈 안내 대신 스켈레톤이다 — 데이터가 오기 전에 '없음' 이 번쩍이지 않게", () => {
     render(<Table columns={columns} data={[]} loading rowCount={3} />);
 
-    expect(screen.queryByText("데이터가 없습니다")).toBeNull();
+    expect(screen.queryByText("데이터가 없어요")).toBeNull();
     expect(screen.getAllByRole("row")).toHaveLength(1 + 3);
   });
 });

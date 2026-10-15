@@ -141,7 +141,7 @@ const SelectBox = ({
             ))
           ) : (
             <div className={`${sizeStyles.item} flex items-center justify-center text-text-disabled`}>
-              데이터가 없습니다
+              데이터가 없어요
             </div>
           )}
         </div>

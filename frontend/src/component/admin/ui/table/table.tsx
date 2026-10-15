@@ -54,7 +54,7 @@ interface TableProps<Row extends TableRow> {
   rowCount?: number;
   loading?: boolean;
   icon?: React.ReactNode;
-  /** 데이터가 없을 때 아이콘 아래 한 줄 — 무엇이 없는지 (예: "아직 등록한 부자재가 없어요"). 기본 "데이터가 없습니다" */
+  /** 데이터가 없을 때 아이콘 아래 한 줄 — 무엇이 없는지 (예: "아직 등록한 부자재가 없어요"). 기본 "데이터가 없어요" */
   emptyTitle?: React.ReactNode;
   /** 표의 접근성 이름 (예: "주문 목록") — E2E 도 이 이름으로 찾는다 */
   "aria-label"?: string;

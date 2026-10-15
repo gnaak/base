@@ -59,7 +59,7 @@ const TableBody = <Row extends TableRow>({
   loading,
   onRowClick,
 }: TableBodyProps<Row>) => {
-  // 데이터가 오기 전에 "데이터가 없습니다."를 띄우면 행이 들어올 때 화면이 뒤집힌다.
+  // 데이터가 오기 전에 "데이터가 없어요."를 띄우면 행이 들어올 때 화면이 뒤집힌다.
   if (loading && data.length === 0) {
     const rows = rowCount && rowCount > 0 ? rowCount : SKELETON_ROWS;
     return (
