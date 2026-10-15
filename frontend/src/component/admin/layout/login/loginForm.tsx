@@ -24,6 +24,7 @@ const LoginForm = ({
 }: LoginFormProps) => {
   const disabled = !adminId || !password || isLoading;
 
+  // 입력칸은 md — 아래 꽉 찬 로그인 버튼(40px)과 세로로 쌓여 높이를 맞춘다
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5">
       <div className="flex flex-col gap-1.5">
@@ -31,6 +32,7 @@ const LoginForm = ({
           관리자 ID
         </label>
         <InputBox
+          size="md"
           type="text"
           value={adminId}
           placeholder="admin"
@@ -45,6 +47,7 @@ const LoginForm = ({
           비밀번호
         </label>
         <InputBox
+          size="md"
           type={showPw ? "text" : "password"}
           value={password}
           placeholder="••••••••"

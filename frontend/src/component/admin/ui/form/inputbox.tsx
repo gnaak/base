@@ -38,7 +38,7 @@ const InputBox = ({
   placeholder = "입력하세요",
   type = "text",
   className = "",
-  size = "md",
+  size = "sm",
   disabled = false,
   success = false,
   error = false,
@@ -53,10 +53,11 @@ const InputBox = ({
   const [focused, setFocused] = useState(false);
 
   const sizeStyles = {
+    // 기본 — 버튼 sm 과 같은 32px, 글자는 14px (DESIGN.md 0장 "크기 · 입력")
     sm: {
-      wrapper: "h-8 text-xs px-2 gap-1",
-      input: "text-xs",
-      icon: "w-3 h-3",
+      wrapper: "h-8 text-sm px-3 gap-2",
+      input: "text-sm",
+      icon: "w-4 h-4",
     },
     md: {
       wrapper: "h-10 text-sm px-3 gap-2",

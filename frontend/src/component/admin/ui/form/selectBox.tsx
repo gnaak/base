@@ -34,7 +34,7 @@ const SelectBox = ({
   options,
   placeholder = "선택하세요",
   className = "",
-  size = "md",
+  size = "sm",
   position = "bottom",
   disabled = false,
   listMaxHeight, // 기본값을 여기서 주지 않고 아래 로직에서 처리
@@ -46,12 +46,13 @@ const SelectBox = ({
    * 사이즈별 스타일 및 기본 높이(maxHeight) 맵
    */
   const sizeStyles = {
+    // 기본 — 버튼 sm 과 같은 32px, 글자는 14px (DESIGN.md 0장 "크기 · 입력")
     sm: {
-      input: "h-8 text-xs px-2",
-      item: "h-7 text-xs px-2",
-      list: "text-xs py-1",
-      arrow: "w-3 h-3",
-      defaultMaxHeight: "124px",
+      input: "h-8 text-sm px-3",
+      item: "h-8 text-sm px-3",
+      list: "text-sm py-1",
+      arrow: "w-4 h-4",
+      defaultMaxHeight: "168px",
     },
     md: {
       input: "h-10 text-sm px-3",

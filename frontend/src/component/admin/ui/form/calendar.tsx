@@ -131,7 +131,7 @@ const Calendar = ({
   onChange,
   className = "",
   position = "bottom",
-  size = "md",
+  size = "sm",
   showIcon = true,
   disabled = false,
 }: CalendarProps) => {
@@ -165,12 +165,13 @@ const Calendar = ({
    * 사이즈에 따른 스타일 맵
    */
   const sizeStyles = {
+    // 기본 — 칸은 버튼 sm 과 같은 32px, 글자 · 펼친 달력은 md 와 같다 (DESIGN.md 0장 "크기 · 입력")
     sm: {
-      input: "min-w-[220px] h-8 text-xs",
-      calendar: "w-60 p-2 text-xs",
-      dayHeight: "h-7",
-      icon: "w-3.5 h-3.5",
-      textSize: "text-[10px]",
+      input: "min-w-[240px] h-8 text-sm",
+      calendar: "w-72 p-3 text-sm",
+      dayHeight: "h-8",
+      icon: "w-4 h-4",
+      textSize: "text-[12px]",
     },
     md: {
       input: "min-w-[240px] h-10 text-sm",

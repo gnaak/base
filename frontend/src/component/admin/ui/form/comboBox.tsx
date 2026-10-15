@@ -26,7 +26,7 @@ const ComboBox = ({ value, onChange, options, placeholder = "입력하거나 선
   return (
     <div ref={boxRef} className="relative w-full">
       <div
-        className={`flex items-center h-10 px-3 gap-2 rounded-md border bg-input-bg transition-colors hover:border-line-strong ${
+        className={`flex items-center h-8 px-3 gap-2 rounded-md border bg-input-bg transition-colors hover:border-line-strong ${
           disabled ? "opacity-40 cursor-not-allowed" : ""
         } ${open ? "border-line-strong" : "border-input-border"}`}
       >
@@ -59,7 +59,7 @@ const ComboBox = ({ value, onChange, options, placeholder = "입력하거나 선
               key={opt}
               type="button"
               onClick={() => { onChange(opt); setOpen(false); }}
-              className={`w-full text-center h-9 text-sm px-3 ${
+              className={`w-full text-center h-8 text-sm px-3 ${
                 value === opt ? "bg-primary/80 text-text-inverse" : "hover:bg-bg-hover"
               }`}
             >
