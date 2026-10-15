@@ -102,16 +102,20 @@ const TableBody = <Row extends TableRow>({
             }}
           >
             {columns.map((col) => {
-              // 모든 열 가운데 — 긴 글 · 금액도 (DESIGN.md 0장 "표")
+              // 모든 열 가운데 · 한 칸은 한 줄 — 넘치면 말줄임(…), 기본 칸은 마우스를 올리면 전체 (DESIGN.md 0장 "표").
+              // render 로 그린 칸은 title 을 직접 단다
+              const plain = col.render ? null : defaultCell(row[col.key]);
               return (
                 <td
                   key={col.key}
+                  title={typeof plain === "string" && plain !== "-" ? plain : undefined}
                   className={[
                     "px-4 first:pl-6 last:pr-6 py-2.5 align-middle text-center text-text-main",
+                    "whitespace-nowrap overflow-hidden text-ellipsis",
                     index < data.length - 1 ? "border-b border-line" : "",
                   ].join(" ")}
                 >
-                  {col.render ? col.render(row) : defaultCell(row[col.key])}
+                  {col.render ? col.render(row) : plain}
                 </td>
               );
             })}

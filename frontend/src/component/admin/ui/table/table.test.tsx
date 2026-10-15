@@ -8,6 +8,16 @@ const columns: Column[] = [
 ];
 
 describe("Table (관리자)", () => {
+  it("한 칸은 한 줄 — 넘치면 말줄임, 기본 칸은 마우스를 올리면 전체", () => {
+    const long = "가격 변경: 유효기간이 지나거나 세트 수 · 구성 · 납기 · 수령 방식이 바뀌면 금액이 달라질 수 있습니다";
+    render(<Table columns={columns} data={[{ id: 1, memo: long }, { id: 2, memo: null }]} />);
+    const [, memo, , empty] = screen.getAllByRole("cell");
+
+    expect(memo).toHaveClass("whitespace-nowrap", "overflow-hidden", "text-ellipsis");
+    expect(memo).toHaveAttribute("title", long);
+    expect(empty).not.toHaveAttribute("title");
+  });
+
   it("값이 없는 칸은 - 로 그린다 — 긴 줄표가 아니다", () => {
     render(<Table columns={columns} data={[{ id: 1, memo: null }, { id: 2, memo: "" }]} />);
     const cells = screen.getAllByRole("cell").map((cell) => cell.textContent);
