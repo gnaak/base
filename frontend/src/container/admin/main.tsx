@@ -133,8 +133,8 @@ const AdminMain = () => {
         />
       </section>
 
-      {/* 목록 */}
-      <section className="flex flex-col gap-3">
+      {/* 목록 — flex-1 까지 이어져야 빈 표가 화면 끝까지 늘어난다 (DESIGN.md 0장 "표") */}
+      <section className="flex flex-1 flex-col gap-3">
         <div className="flex items-baseline justify-between">
           <h2 className="text-[15px] font-semibold tracking-tight text-text-main">
             최근 가입

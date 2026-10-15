@@ -33,7 +33,8 @@ const StatCard = ({
   large,
   tone = "default",
 }: StatCardProps) => (
-  <div className="rounded-comfy bg-bg-card shadow-border px-4 py-3.5 flex flex-col gap-1.5">
+  // h-full — 한 줄의 카드 높이를 맞춘다 (설명 줄이 있는 카드만 키가 커지지 않게)
+  <div className="h-full rounded-comfy bg-bg-card shadow-border px-4 py-3.5 flex flex-col justify-start gap-1.5">
     <div className="flex items-center gap-1.5 text-text-sub">
       {icon}
       <span className="text-[11px] font-medium uppercase tracking-tight">

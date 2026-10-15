@@ -15,14 +15,31 @@ describe("Table (관리자)", () => {
     expect(cells).toEqual(["1", "-", "2", "-"]);
   });
 
-  it("데이터가 없으면 아이콘과 함께 안내를 가운데에 둔다 — rowCount 줄만큼 높이는 지킨다", () => {
-    render(<Table columns={columns} data={[]} rowCount={10} />);
-    const cell = screen.getByRole("cell");
+  it("데이터가 없으면 머리줄 아래 상자가 남는 높이를 채우고 가운데에 안내 — rowCount 줄은 최소 높이", () => {
+    render(<Table columns={columns} data={[]} rowCount={10} emptyTitle="아직 등록한 문구가 없어요" />);
+    const box = screen.getByTestId("table-empty");
 
-    expect(cell).toHaveTextContent("데이터가 없습니다");
-    expect(cell).toHaveAttribute("colspan", "2");
-    expect(cell.querySelector("svg")).not.toBeNull();
-    expect(cell).toHaveStyle({ height: "400px" });
+    // 빈 상태는 표 안의 행이 아니라 머리줄 아래 상자 — 부모가 flex 높이를 주면 화면 끝까지 늘어난다
+    expect(screen.queryAllByRole("cell")).toHaveLength(0);
+    expect(screen.getAllByRole("row")).toHaveLength(1);
+    expect(box).toHaveTextContent("아직 등록한 문구가 없어요");
+    expect(box).toHaveClass("flex-1");
+    expect(box.querySelector("svg")).not.toBeNull();
+    expect(box).toHaveStyle({ minHeight: "400px" });
+  });
+
+  it("열 폭이 전부 px 면 그 합보다 좁아지지 않는다 — 표만 가로로 넘친다", () => {
+    render(
+      <Table
+        aria-label="주문 목록"
+        columns={[
+          { key: "id", header: "ID", width: "72px" },
+          { key: "memo", header: "메모", width: "300px" },
+        ]}
+        data={[{ id: 1, memo: "a" }]}
+      />,
+    );
+    expect(screen.getByRole("table", { name: "주문 목록" })).toHaveStyle({ minWidth: "372px" });
   });
 
   it("데이터가 rowCount 보다 적으면 있는 줄만 그린다 — 선만 있는 빈 줄을 깔지 않는다", () => {

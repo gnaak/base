@@ -1,4 +1,3 @@
-import EmptyState from "@/component/admin/ui/emptyState";
 import Skeleton from "@/component/admin/ui/skeleton";
 import type { Column, TableRow } from "./table";
 
@@ -15,16 +14,14 @@ const defaultCell = (value: unknown): React.ReactNode =>
  * @property columns       테이블 컬럼 정보 배열
  * @property data          렌더링할 실제 데이터 배열
  * @property rowSizeClass  테이블 행 높이/텍스트 크기 클래스 (Table 컴포넌트에서 계산해 전달)
- * @property rowHeight     행 높이(px) — 데이터가 없을 때 rowCount 줄만큼 자리를 잡는다
  * @property striped       줄무늬(지브라) 스타일 적용 여부
- * @property rowCount      데이터가 없을 때 · 불러오는 중에 잡을 줄 수. 데이터가 있으면 있는 만큼만 그린다 (빈 줄을 깔지 않는다)
+ * @property rowCount      불러오는 중 스켈레톤 줄 수. 데이터가 있으면 있는 만큼만 그린다 (빈 줄을 깔지 않는다)
  * @property onRowClick    각 행 클릭 시 호출되는 콜백
  */
 interface TableBodyProps<Row extends TableRow> {
   columns: Column<Row>[];
   data: Row[];
   rowSizeClass: string;
-  rowHeight: number;
   striped: boolean;
   rowCount?: number;
   loading?: boolean;
@@ -41,7 +38,7 @@ const SKELETON_ROWS = 8;
  * - render 속성이 있는 경우 커스텀 렌더링 적용
  * - striped 옵션이 true면 홀수 행에 배경색 적용
  * - onRowClick이 전달되면 각 행 클릭 가능
- * - 데이터가 없으면 EmptyState(아이콘 + "데이터가 없습니다")를 가운데에 — 높이는 rowCount 줄만큼 그대로
+ * - 데이터가 없으면 빈 본문 — EmptyState 는 Table 이 머리줄 아래 flex-1 상자로 그린다
  *
  * @example 기본 사용
  * ```tsx
@@ -57,7 +54,6 @@ const TableBody = <Row extends TableRow>({
   columns,
   data,
   rowSizeClass,
-  rowHeight,
   striped,
   rowCount,
   loading,
@@ -84,19 +80,7 @@ const TableBody = <Row extends TableRow>({
     );
   }
 
-  // 데이터가 없으면 아이콘 + 한 줄을 가운데에. rowCount 가 있으면 그 줄 수만큼 높이를 지켜 페이지가 줄어들지 않게
-  if (data.length === 0) {
-    const height = rowCount && rowCount > 0 ? rowCount * rowHeight : undefined;
-    return (
-      <tbody>
-        <tr>
-          <td colSpan={columns.length} className="p-0 align-middle" style={{ height }}>
-            <EmptyState />
-          </td>
-        </tr>
-      </tbody>
-    );
-  }
+  if (data.length === 0) return <tbody />;
 
   return (
     <tbody>

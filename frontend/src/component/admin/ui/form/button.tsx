@@ -9,7 +9,8 @@ import {
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
   variant?: "main" | "sub1" | "sub2" | "danger";
-  size?: "sm" | "md" | "lg";
+  /** 안 적으면 꽉 찬 버튼(`full`)은 md, 나머지는 sm (DESIGN.md 0장 "크기 · 입력"). 표 안 글자 버튼은 xs */
+  size?: "xs" | "sm" | "md" | "lg";
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
   full?: boolean;
@@ -54,6 +55,7 @@ const Button = ({
   };
 
   const sizes = {
+    xs: "h-7 px-2.5 text-[12px] gap-1",
     sm: "px-3 py-1.5 text-sm gap-1.5",
     md: "px-4 py-2 text-base gap-2",
     lg: "px-5 py-2.5 text-lg gap-2.5",
@@ -61,6 +63,7 @@ const Button = ({
 
   // ✅ 버튼 size에 따라 아이콘 크기 클래스
   const iconSizeClassMap: Record<NonNullable<ButtonProps["size"]>, string> = {
+    xs: "w-3.5 h-3.5", // 14px
     sm: "w-4 h-4", // 16px
     md: "w-5 h-5", // 20px
     lg: "w-6 h-6", // 24px
