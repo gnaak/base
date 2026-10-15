@@ -19,7 +19,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const Button = ({
   children,
   variant = "main",
-  size = "md",
+  size: sizeProp,
   leftIcon = null,
   rightIcon = null,
   full = false,
@@ -27,6 +27,9 @@ const Button = ({
   disabled,
   ...props
 }: ButtonProps) => {
+  // 크기를 안 적으면 sm, 꽉 찬 버튼(full)만 md — 고객 킷과 같다 (DESIGN.md 0장 "크기 · 입력")
+  const size = sizeProp ?? (full ? "md" : "sm");
+
   const base =
     "inline-flex shrink-0 items-center justify-center rounded-lg transition-colors";
 
