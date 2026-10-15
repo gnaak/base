@@ -19,6 +19,7 @@ import {
   parsePhases,
   parseProgress,
   parseReset,
+  phaseOfSubject,
   resumeTime,
   scheduleResumeCommand,
   unattendedStopReason,
@@ -201,7 +202,7 @@ test("phase 0(준비)은 건너뛰고 phase 1 부터 지시한다", (t) => {
   const { json } = repo.run("stop-hook");
   assert.equal(json.decision, "block");
   assert.match(json.reason, /phase 1\/2 「회원」 을 시작한다/);
-  assert.match(json.reason, /feat: phase 1: 회원/);
+  assert.match(json.reason, /\[개발\] 1단계 - 회원/);
 });
 
 test("🔄 이면 이어서 한다고 지시한다", (t) => {
@@ -225,6 +226,23 @@ test("phase 커밋과 검증 줄이 있으면 다음 phase 로 간다", (t) => {
   repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "/verify phase 1 — 기계 ✅ · 보안 ❌0 · 완료 기준 3/3" }));
   repo.commit("feat: phase 1: 회원");
   assert.match(repo.run("stop-hook").json.reason, /phase 2\/2 「주문」 을 시작한다/);
+});
+
+test("단계 커밋 제목 '[개발] N단계 - 이름' 도 근거다 — '[수정] N단계 회귀' 는 아니다", (t) => {
+  const repo = started(t);
+  repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "/verify phase 1 quick — 기계 ✅" }));
+  repo.commit("[수정] 1단계 회귀 - 로그인 버튼");
+  assert.match(repo.run("stop-hook").json.reason, /phase 1 「회원」 이 ✅ 인데 근거가 없다: 커밋/);
+  repo.commit("[개발] 1단계 - 회원");
+  assert.match(repo.run("stop-hook").json.reason, /phase 2\/2 「주문」 을 시작한다/);
+});
+
+test("커밋 제목에서 단계 번호를 읽는다", () => {
+  assert.equal(phaseOfSubject("[개발] 2단계 - 예약"), 2);
+  assert.equal(phaseOfSubject("[개발] 12 단계 ❌ - 결제 키 없음"), 12);
+  assert.equal(phaseOfSubject("feat: phase 3: 결제"), 3);
+  assert.ok(Number.isNaN(phaseOfSubject("[수정] 2단계 회귀 - 요약")));
+  assert.ok(Number.isNaN(phaseOfSubject("[문서] 무인 실행 결과 - run 1")));
 });
 
 test("시작 전 커밋의 'phase 1' 은 근거로 치지 않는다", (t) => {
@@ -398,6 +416,16 @@ test("팀즈: 새 phase 커밋마다 한 번씩 그 커밋으로 알린다", (t)
   assert.deepEqual(repo.state().notified, [sha]);
 });
 
+test("팀즈: '[개발] N단계' 커밋도 알리고, '[수정]' · '[문서]' 커밋은 알리지 않는다", (t) => {
+  const repo = withTeams(t);
+  repo.commit("[개발] 1단계 - 회원\n\n[v] F1-1 가입");
+  const sha = repo.git("rev-parse", "HEAD").trim();
+  repo.commit("[수정] 1단계 회귀 - 로그인 버튼");
+  repo.commit("[문서] 무인 실행 결과 - run 1");
+  repo.run("stop-hook");
+  assert.deepEqual(repo.teams(), [["phase", sha]]);
+});
+
 test("팀즈: 한 턴에 phase 를 이어 가도 다음 셸 호출에서 알린다 (Stop 훅을 기다리지 않는다)", (t) => {
   const repo = withTeams(t);
   repo.commit("feat: phase 1: 회원\n\n[v] F1-1 가입");
@@ -425,7 +453,7 @@ test("팀즈: 게이트가 ❌ 로 넘긴 phase 도 알린다", (t) => {
   for (let i = 0; i < 4; i += 1) repo.run("stop-hook");
   const [kind, title, body] = repo.teams().at(-1);
   assert.equal(kind, "text");
-  assert.match(title, /phase 1: 회원 ❌/);
+  assert.match(title, /1단계 - 회원 ❌/);
   assert.match(body, /진전 없이 3번 연속 멈춤/);
 });
 

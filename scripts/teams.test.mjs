@@ -37,6 +37,13 @@ test("phase 커밋 본문 — [v] 는 끝난 것, [ ] 는 남은 것, 다음: �
   assert.equal(info.failed, false);
 });
 
+test("단계 커밋 '[개발] N단계 - 이름' — 태그를 떼고 제목으로", () => {
+  assert.equal(parsePhaseCommit("[개발] 2단계 - 예약", "[v] F2-1 빈 시간대").title, "2단계 - 예약");
+  const failed = parsePhaseCommit("[개발] 3단계 ❌ - 결제 키 없음", "[ ] F3-1 결제");
+  assert.equal(failed.title, "3단계 ❌ - 결제 키 없음");
+  assert.equal(failed.failed, true);
+});
+
 test("제목에 ❌ 가 있으면 실패 카드", () => {
   const info = parsePhaseCommit("docs: phase 3 ❌: 결제 키 없음", "[ ] F3-1 결제");
   assert.equal(info.failed, true);

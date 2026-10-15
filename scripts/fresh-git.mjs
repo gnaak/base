@@ -24,7 +24,7 @@ import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const INIT_MESSAGE = "init: base 템플릿에서 시작";
+export const INIT_MESSAGE = "[시작] base 템플릿에서 시작";
 export const TEMPLATE_ONLY = ["README.md", "CHANGELOG.md", "need.md", "docs/img"];
 export const PRIVATE_DIR = ".claude/";
 

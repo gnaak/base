@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: "PROJECT.md 의 phase 를 사람 없이 끝까지 돈다 — phase 마다 구현 → E2E → 테스트 → /verify → 커밋, 막히면 ❌ 로 적고 다음 phase, 끝나면 DECISIONS.md 요약 + 휴대폰 페이지. /plan 이 끝나면 자동으로 이어진다 (손으로도 부를 수 있다). 인자: 없음(시작·이어서) · status · stop."
+description: "PROJECT.md 의 phase 를 사람 없이 끝까지 돈다 — phase 마다 구현 → 테스트 → 빠른 검사 → 커밋, 막히면 ❌ 로 적고 다음 phase, 마무리에 E2E · /verify full · DECISIONS.md 요약 + 휴대폰 페이지. /plan 이 끝나면 자동으로 이어진다 (손으로도 부를 수 있다). 인자: 없음(시작·이어서) · status · stop."
 allowed-tools: Bash PowerShell Skill Artifact WebSearch WebFetch Read Write Edit Glob Grep
 ---
 
@@ -9,7 +9,7 @@ $ARGUMENTS
 `PROJECT.md` 의 phase 를 끝까지 **사람을 기다리지 않고** 개발한다.
 
 Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈추지 못하게 하고 다음 지시를 준다. **근거로** 본다 —
-✅ 라고 적어도 그 phase 의 커밋(제목에 `phase N`)과 `PROGRESS.md` 의 `- 검증:` 줄이 없으면 넘어가지 않는다.
+✅ 라고 적어도 그 phase 의 커밋(제목 `[개발] N단계 - 이름`)과 `PROGRESS.md` 의 `- 검증:` 줄이 없으면 넘어가지 않는다.
 상한: 진전 없이 3번 연속 멈춤 · phase 당 40턴 · 마무리 10턴 · 전체 400턴 — phase 상한에 걸리면 게이트가 그 phase 를 ❌ 로 적고 다음을 지시한다.
 
 ## 0. 인자
@@ -38,7 +38,7 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
 
 1. `PROJECT.md` 가 없으면 멈추고 `/plan` 을 먼저 하라고 보고한다
 2. 브랜치는 지금 것(보통 `main`) 그대로 — 게이트가 시작 지점에 태그 `before-autopilot-{run id}` 를 남긴다
-3. **작업 트리를 깨끗하게** — `/plan` 산출물(`PRD/` · `PROJECT.md` · `PROGRESS.md` · `DECISIONS.md`)이 커밋 안 됐으면 `docs: 기획 - /plan 산출물` 로 커밋.
+3. **작업 트리를 깨끗하게** — `/plan` 산출물(`PRD/` · `PROJECT.md` · `PROGRESS.md` · `DECISIONS.md`)이 커밋 안 됐으면 `[기획] /plan 산출물` 로 커밋.
    그 밖의 변경이 있으면 멈추고 보고한다 (남의 작업일 수 있다)
 4. **기준선** — 루트 `CLAUDE.md` 의 검증 명령을 한 번 (`/start` 는 테스트를 여기에 맡긴다). 설정 문제(DB 이름 · Redis 번호)면 고치고 다시 (최대 2번).
    코드가 이미 깨져 있으면 고치지 말고 `DECISIONS.md` ⛔ 에 "시작 전부터 깨져 있음" — phase 가 깬 것과 구분한다
@@ -65,37 +65,34 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
       한 에이전트에 phase 전체를 몰지 않는다 — 오래 살수록 매 요청 다시 읽는 문맥이 커진다
    - **모듈** 줄(`+scheduler` · `−websocket`)이 있으면 **기능보다 먼저** `.claude/skills/modules/references/` 의 그 레시피를 끝까지 —
      빼기는 확인 grep 이 0건이어야 끝. 운영 Parameter Store 에서 지울 키는 `DECISIONS.md` 🧑 에. `.claude/` 아래는 고치지 않는다 (modules 원칙 6)
-4. **phase E2E** — `03_PAGE.md` 의 이 phase 페이지 흐름을 `frontend/e2e/phase-{N}.spec.ts` 로.
-   - **테스트 이름은 완료 기준 ID 로 시작** — `test("F3-2 남의 주문은 볼 수 없다", …)`. 커밋 본문의 `[v]` 와 spec-checker 가 이 ID 로 찾는다
-   - 로그인은 `e2e/helpers.ts` 의 `loginNewUser` · `loginAdmin`. 화면이 없는 phase 는 건너뛰고 `PROGRESS.md` 메모에 이유
-   - 사람 대신 화면을 눌러 본다 — 버튼이 실제로 눌리는지(다른 요소가 가리지 않는지)까지
+4. **E2E 는 여기서 쓰지 않는다** — 마무리(6-2)에서 phase 전부를 한 번에. phase 에서는 빠른 검사만
 5. **테스트가 앱 버그를 잡으면** (3d) 묻지 말고 앱을 고친다 (최대 3번). 그래도 안 되면 ⛔ 에
-6. **`/verify phase {N} quick`** → ❌ 를 고치고 다시 (최대 2라운드). 빌드 · E2E 전체 · 보안 · 의존성 · 완료 기준 대조는 마무리의 `/verify full` 에서 한 번
+6. **`/verify phase {N} quick`**(린트 · 타입 · 단위 테스트) → ❌ 를 고치고 다시 (최대 2라운드). 빌드 · E2E · 보안 · 의존성 · 완료 기준 대조는 마무리의 `/verify full` 에서 한 번
 7. **판정**
-   - ✅ — quick 의 기계 검사(이 phase E2E 포함)가 초록. ID 붙은 테스트가 없는 완료 기준은 ✅ 로 가되 `DECISIONS.md` 🔍 에 남긴다
+   - ✅ — quick 이 초록. ID 붙은 테스트가 없는 완료 기준은 ✅ 로 가되 `DECISIONS.md` 🔍 에 남긴다
    - ❌ — 2라운드 뒤에도 빨간 기계 검사가 남았다:
      ① `git stash push -u -m "autopilot phase {N}" -- . ":(exclude)PROGRESS.md" ":(exclude)DECISIONS.md"` 로 이 phase 의 변경을 치운다 (지우지 않는다 — 사람이 본다)
      ② `PROGRESS.md` 를 `- 상태: ❌ 실패 — {이유 한 줄}` ③ `DECISIONS.md` ⛔ 에 무엇이 막혔고 stash 이름이 무엇인지
-     ④ `docs: phase {N} ❌: {이유}` 로 커밋 (본문은 9 의 체크리스트). 깨진 코드를 커밋해 다음 phase 가 그 위에 쌓이게 하지 않는다
+     ④ `[개발] {N}단계 ❌ - {이유}` 로 커밋 (본문은 9 의 체크리스트). 깨진 코드를 커밋해 다음 phase 가 그 위에 쌓이게 하지 않는다
 8. **✅ 기록** — `PROGRESS.md` 의 그 phase:
    ```
    - 상태: ✅ 완료
    - 완료 시각: YYYY-MM-DD HH:MM   ← `date '+%Y-%m-%d %H:%M'` 의 출력 그대로 (짐작해 적지 않는다)
    - 수행 내용: (한두 줄)
-   - 검증: /verify phase N quick — 기계 ✅ · E2E 3 · 완료 기준 테스트 있음 5 / 없음 1
+   - 검증: /verify phase N quick — 기계 ✅ · 완료 기준 테스트 있음 5 / 없음 1
    ```
-9. **커밋** — `feat: phase {N}: {이름}`. **제목에 `phase {N}` 이 있어야 한다** (게이트의 근거). 본문은 완료 기준 체크리스트 — 그대로 팀즈 카드가 된다 (`scripts/teams.mjs`):
+9. **커밋** — `[개발] {N}단계 - {이름}`. **제목이 이 모양이어야 한다** (게이트의 근거). 본문은 완료 기준 체크리스트 — 그대로 팀즈 카드가 된다 (`scripts/teams.mjs`):
    ```
-   feat: phase 2: 예약
+   [개발] 2단계 - 예약
 
    [v] F2-1 고객은 빈 시간대만 고를 수 있다
    [v] F2-2 예약하면 확인 메일이 간다
-   [ ] F2-3 노쇼 3회면 예약이 막힌다 (테스트 없음)
+   [ ] F2-3 노쇼 3회면 예약이 막힌다 (E2E 는 마무리)
 
-   다음: phase 3 결제
+   다음: 3단계 결제
    ```
-   완료 기준은 PROJECT.md 의 문장을 ID 째로. 그 ID 로 `frontend/e2e/` · `backend/tests/` 를 Grep 해서 통과한 테스트가 있으면 `[v]`,
-   없으면 `[ ]` 뒤 괄호에 사유(테스트 없음). 마지막 phase 면 `다음: 마무리`
+   완료 기준은 PROJECT.md 의 문장을 ID 째로. 그 ID 로 `backend/tests/` 를 Grep 해서 통과한 테스트가 있으면 `[v]`,
+   없으면 `[ ]` 뒤 괄호에 사유 — 화면으로만 확인되는 기준은 `(E2E 는 마무리)`, 그 밖은 `(테스트 없음)`. 마지막 phase 면 `다음: 마무리`
 10. 바로 다음 phase 로 (멈추면 게이트가 다음 지시를 준다)
 
 ## 4. 결정이 필요할 때 — 묻지 않는다
@@ -116,10 +113,15 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
 ## 6. 마무리 — phase 가 전부 ✅ 또는 ❌
 
 1. 커밋 안 된 변경을 정리한다 (phase 의 것이면 커밋, 아니면 stash)
-2. **`/verify full`** — 빌드 · E2E 전체 · 보안 · 의존성 · 완료 기준 대조(phase 전부)는 여기서 한 번. 인프라 테스트(terraform · 배포 스모크)는 빼고 — push 하면 CI 가 돈다.
-   ❌ 는 고치고 다시 (최대 2라운드) — 뒤 phase 가 앞 phase 의 E2E 를 깼으면 앱을 고친다 (`fix: phase {N} 회귀: {요약}`), 보안은 `fix: 보안: {요약}`.
+2. **E2E** — ✅ phase 마다 `03_PAGE.md` 의 그 phase 페이지 흐름을 `frontend/e2e/phase-{N}.spec.ts` 로 쓴다.
+   - **테스트 이름은 완료 기준 ID 로 시작** — `test("F3-2 남의 주문은 볼 수 없다", …)`. spec-checker 가 이 ID 로 찾는다
+   - 로그인은 `e2e/helpers.ts` 의 `loginNewUser` · `loginAdmin`. 화면이 없는 phase 는 건너뛴다
+   - 사람 대신 화면을 눌러 본다 — 버튼이 실제로 눌리는지(다른 요소가 가리지 않는지)까지
+   - 다 쓰면 `[개발] E2E - 단계별 화면 흐름` 으로 커밋
+3. **`/verify full`** — 빌드 · E2E · 보안 · 의존성 · 완료 기준 대조(phase 전부)는 여기서 한 번. 인프라 테스트(terraform · 배포 스모크)는 빼고 — push 하면 CI 가 돈다.
+   ❌ 는 고치고 다시 (최대 2라운드) — E2E 가 앱 버그를 잡았으면 앱을 고친다 (`[수정] {N}단계 - {요약}`), 보안은 `[수정] 보안 - {요약}`.
    그래도 남으면 `DECISIONS.md` 🔍 에 파일:줄과 함께
-3. `DECISIONS.md` 맨 위(제목 바로 아래)에 이번 run 의 절을 넣고 "마지막 갱신" 줄을 고친다:
+4. `DECISIONS.md` 맨 위(제목 바로 아래)에 이번 run 의 절을 넣고 "마지막 갱신" 줄을 고친다:
    ```markdown
    ## 🌙 무인 실행 결과 — run {run id}
    - 되돌릴 자리: before-autopilot-{run id} · {시작} → {끝}
@@ -128,10 +130,10 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
    - 페이지: https://claude.ai/…  (휴대폰)
    - 아침에 할 것: 🔴 2개 결정 — 가장 급한 것 하나를 한 줄로
    ```
-4. **아침 브리핑 페이지** — `morning-report` 스킬대로. Artifact 도구가 없으면 `- 페이지: 없음 — {이유}` (빈칸이면 게이트가 끝내지 않는다)
-5. `docs: 무인 실행 결과 - run {run id}` 로 커밋
-6. 알림 도구(PushNotification)가 있으면 "무인 실행 끝 — ✅ a · ❌ b · 결정 c개" 한 줄
-7. 멈춘다 — 게이트가 요약(run id · 최종 검증 · 페이지 줄)과 깨끗한 작업 트리를 확인하고 autopilot 을 끈다
+5. **아침 브리핑 페이지** — `morning-report` 스킬대로. Artifact 도구가 없으면 `- 페이지: 없음 — {이유}` (빈칸이면 게이트가 끝내지 않는다)
+6. `[문서] 무인 실행 결과 - run {run id}` 로 커밋
+7. 알림 도구(PushNotification)가 있으면 "무인 실행 끝 — ✅ a · ❌ b · 결정 c개" 한 줄
+8. 멈춘다 — 게이트가 요약(run id · 최종 검증 · 페이지 줄)과 깨끗한 작업 트리를 확인하고 autopilot 을 끈다
 
 ## 7. 사람이 돌아왔을 때
 

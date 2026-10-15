@@ -70,8 +70,8 @@ wsl bash infra/tests/deploy_smoke.sh                            # 16 (Windows �
 | 볼 것 | 정상 |
 | --- | --- |
 | 턴을 끝내려 할 때 | `[autopilot run … · phase-1 …]` 지시로 계속 |
-| phase 마다 | 커밋 제목에 `phase N` · `- 검증:` 줄 · `e2e/phase-N.spec.ts` 이름이 `F1-…` |
-| 끝 | `DECISIONS.md` 맨 위 `🌙 무인 실행 결과` · 휴대폰 페이지 · `status` 꺼짐 |
+| phase 마다 | 커밋 제목 `[개발] N단계 - 이름` · `- 검증:` 줄 |
+| 끝 | `e2e/phase-N.spec.ts` 이름이 `F1-…` · `DECISIONS.md` 맨 위 `🌙 무인 실행 결과` · 휴대폰 페이지 · `status` 꺼짐 |
 | `git push` 시키면 | PreToolUse 가 막음 |
 
 **4. 배포 롤백** — 1 의 스모크 16개 = 정상 배포 · 확인 실패 복귀 · nginx · 마이그레이션 실패 · 3개 정리 · `rollback.sh` · 예전 구조 전환

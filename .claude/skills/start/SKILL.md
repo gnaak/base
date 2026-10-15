@@ -225,7 +225,7 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
 ## 6. 셋업 결과 커밋
 
 git 은 0 에서 이미 새 기록으로 시작했다. 브리프 · 이름 바꾸기 · 설정 파일 변경을 커밋만 한다 —
-`git status` 로 `.env` · `PRD/sources/` 가 안 들어가는지 보고 `git commit -m "chore: {표시명} - /start 셋업"`.
+`git status` 로 `.env` · `PRD/sources/` 가 안 들어가는지 보고 `git commit -m "[기타] {표시명} 셋업"`.
 
 GitHub 은 여기서 연결하지 않는다 — 배포할 때 deploy 스킬 0 단계가 한다. 그 전에 백업하고 싶다고 하면 같은 방법으로 언제든.
 

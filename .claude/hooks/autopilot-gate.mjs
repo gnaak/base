@@ -116,11 +116,15 @@ export const parseProgress = (progressMd) => {
   return entries;
 };
 
+// 단계 커밋 제목의 번호 — "[개발] 2단계 - 예약" · "[개발] 3단계 ❌ - 이유" (옛 양식 "feat: phase 2: 예약" 도). 아니면 NaN
+export const phaseOfSubject = (subject = "") =>
+  Number(subject.match(/^\[개발\]\s*(\d+)\s*단계/)?.[1] ?? subject.match(/\bphase\s*(\d+)/i)?.[1] ?? NaN);
+
 const phaseCommitted = (n, since) => {
   const range = since ? [`${since}..HEAD`] : [];
   return git("log", "--format=%s", ...range)
     .split("\n")
-    .some((subject) => new RegExp(`\\bphase\\s*${n}\\b`, "i").test(subject));
+    .some((subject) => phaseOfSubject(subject) === n);
 };
 
 // ── 결과 기록 ───────────────────────────────────────────────
@@ -184,7 +188,7 @@ const finishMissing = (state) => {
 };
 
 // ── 팀즈 알림 ───────────────────────────────────────────────
-// phase 커밋(제목에 "phase N")이 새로 생기면 그 본문([v] · [ ] · 다음:)을 카드로 보낸다 — scripts/teams.mjs.
+// 단계 커밋(제목 "[개발] N단계")이 새로 생기면 그 본문([v] · [ ] · 다음:)을 카드로 보낸다 — scripts/teams.mjs.
 // 보내는 때는 Stop 훅 · 셸 호출 직전(PreToolUse) · off.
 // 웹후크 주소(backend/.env 의 teams_webhook_url)가 없으면 스크립트가 아무것도 안 하고 끝난다. 보낸 커밋은 다시 안 보낸다
 
@@ -196,7 +200,7 @@ export const newPhaseCommits = (state) => {
     .split("\n")
     .filter(Boolean)
     .map((line) => line.split("\x1f"))
-    .filter(([sha, subject]) => /\bphase\s*\d+/i.test(subject ?? "") && !(state.notified ?? []).includes(sha))
+    .filter(([sha, subject]) => Number.isInteger(phaseOfSubject(subject)) && !(state.notified ?? []).includes(sha))
     .map(([sha]) => sha);
 };
 
@@ -242,7 +246,7 @@ export const decide = (state) => {
   for (const phase of phases) {
     if (statusOf(phase.n) !== "✅" || state.preDone?.includes(phase.n)) continue;
     const missing = [];
-    if (!phaseCommitted(phase.n, state.startHead)) missing.push(`커밋 (제목에 "phase ${phase.n}")`);
+    if (!phaseCommitted(phase.n, state.startHead)) missing.push(`커밋 (제목 "[개발] ${phase.n}단계 - …")`);
     if (!progress.get(phase.n)?.verify) missing.push("PROGRESS.md 의 `- 검증:` 줄");
     if (missing.length) {
       return {
@@ -251,7 +255,7 @@ export const decide = (state) => {
         phase,
         text:
           `phase ${phase.n} 「${phase.name}」 이 ✅ 인데 근거가 없다: ${missing.join(", ")}. ` +
-          `/verify phase ${phase.n} quick 결과를 PROGRESS.md 의 \`- 검증:\` 줄에 적고 \`feat: phase ${phase.n}: ${phase.name}\` 으로 커밋하라. ` +
+          `/verify phase ${phase.n} quick 결과를 PROGRESS.md 의 \`- 검증:\` 줄에 적고 \`[개발] ${phase.n}단계 - ${phase.name}\` 으로 커밋하라. ` +
           `실제로 끝나지 않았으면 🔄 로 되돌리고 이어서 한다. ${RULES}`,
       };
     }
@@ -266,8 +270,8 @@ export const decide = (state) => {
       phase: current,
       text:
         `phase ${current.n}/${last} 「${current.name}」 을 ${started ? "이어서 한다" : "시작한다"}. ` +
-        "`.claude/skills/autopilot/SKILL.md` 의 \"phase 하나\" 순서대로: PROGRESS 🔄 → 구현(탐색 없이 · 백엔드 + 화면 병렬 · 테스트) → phase E2E → " +
-        `/verify phase ${current.n} quick → ❌ 고치기 → PROGRESS ✅ + \`- 검증:\` 줄 → 커밋 \`feat: phase ${current.n}: ${current.name}\` ` +
+        "`.claude/skills/autopilot/SKILL.md` 의 \"phase 하나\" 순서대로: PROGRESS 🔄 → 구현(탐색 없이 · 백엔드 + 화면 병렬 · 테스트) → " +
+        `/verify phase ${current.n} quick → ❌ 고치기 → PROGRESS ✅ + \`- 검증:\` 줄 → 커밋 \`[개발] ${current.n}단계 - ${current.name}\` ` +
         `(본문: 완료 기준마다 [v] · [ ] 한 줄 + \`다음: …\` — 팀즈 카드가 된다). ${RULES}`,
     };
   }
@@ -367,7 +371,7 @@ export const stopHook = () => {
     }
     markFailed(decision.phase, why);
     const failedPhase = decision.phase;
-    teams("text", `phase ${failedPhase.n}: ${failedPhase.name} ❌`, `autopilot 이 넘김 - ${why}. 변경은 git stash list 의 "autopilot phase ${failedPhase.n}"`);
+    teams("text", `${failedPhase.n}단계 - ${failedPhase.name} ❌`, `autopilot 이 넘김 - ${why}. 변경은 git stash list 의 "autopilot phase ${failedPhase.n}"`);
     state.failed = [...new Set([...(state.failed ?? []), failedPhase.n])];
     decision = decide(state);
     if (decision.kind === "done") {
@@ -384,7 +388,7 @@ export const stopHook = () => {
     return block(
       `[autopilot] phase ${failedPhase.n} 「${failedPhase.name}」 을 ❌ 로 넘겼다 — ${why}. PROGRESS.md 와 DECISIONS.md ⛔ 에 적어 두었다. ` +
         `그 phase 의 변경은 \`git stash push -u -m "autopilot phase ${failedPhase.n}" -- . ":(exclude)PROGRESS.md" ":(exclude)DECISIONS.md"\` 로 치우고 ` +
-        `(지우지 말 것 — 사람이 본다) PROGRESS.md · DECISIONS.md 를 \`docs: phase ${failedPhase.n} ❌: ${why}\` 로 커밋해서 ` +
+        `(지우지 말 것 — 사람이 본다) PROGRESS.md · DECISIONS.md 를 \`[개발] ${failedPhase.n}단계 ❌ - ${why}\` 로 커밋해서 ` +
         `다음 phase 가 마지막 커밋 위에서 시작하게 하라. 그다음: ${decision.text}`,
     );
   }

@@ -44,7 +44,8 @@ export const parsePhaseCommit = (subject, body = "") => {
     const n = line.match(/^다음\s*[:：]\s*(.+)$/);
     if (n) next = n[1].trim();
   }
-  const title = subject.replace(/^\w+(\([^)]*\))?:\s*/, "").trim();
+  // "[개발] 2단계 - 예약" → "2단계 - 예약" (옛 양식 "feat: phase 2: 예약" → "phase 2: 예약")
+  const title = subject.replace(/^\[[^\]]+\]\s*/, "").replace(/^\w+(\([^)]*\))?:\s*/, "").trim();
   return { title, done, todo, next, failed: /❌/.test(subject) };
 };
 
