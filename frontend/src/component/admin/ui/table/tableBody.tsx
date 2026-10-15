@@ -118,20 +118,12 @@ const TableBody = <Row extends TableRow>({
             }}
           >
             {columns.map((col) => {
-              // 기본은 가운데 (헤더와 같다). 긴 글 · 금액처럼 꼭 필요한 열만 align 을 준다
-              const alignClass =
-                col.align === "left"
-                  ? "text-left"
-                  : col.align === "right"
-                    ? "text-right"
-                    : "text-center";
-
+              // 모든 열 가운데 — 긴 글 · 금액도 (DESIGN.md 0장 "표")
               return (
                 <td
                   key={col.key}
                   className={[
-                    "px-4 first:pl-6 last:pr-6 py-2.5 align-middle text-text-main",
-                    alignClass,
+                    "px-4 first:pl-6 last:pr-6 py-2.5 align-middle text-center text-text-main",
                     index < data.length - 1 ? "border-b border-line" : "",
                   ].join(" ")}
                 >

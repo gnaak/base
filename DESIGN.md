@@ -46,7 +46,10 @@ Vercel 콘솔 계열의 절제된 시스템 — **깊이를 선이 아니라 1px
 - 한 폼 안의 입력칸 · 드롭다운 높이는 라디오 카드와 같게 (`lg`)
 
 **표 (관리자 · 고객 공통)**
-- **가운데 정렬 — 헤더 · 날짜 · 숫자까지 전부.** 관리자 `Table` 은 `align` 을 안 주면 가운데다 — `align` 을 적지 않는다. 예외는 긴 글(메모 · 주소)의 `left` 뿐
+- **가운데 정렬 — 헤더 · 날짜 · 숫자 · 긴 글까지 전부.** 관리자 `Table` 은 정렬 옵션이 없다 (늘 가운데). 긴 글은 한 줄로 말줄임(`truncate`)
+- **행 동작은 `RowActions` 한 칸 — 연필(수정) · 쓰레기통(삭제) 아이콘.** 열 이름 "관리", 맨 오른쪽. "수정" 같은 글자 버튼을 두지 않는다.
+  삭제는 확인 창을 거친다 (`RowActions` 에 들어 있다)
+- **관리 목록은 등록 · 수정 · 삭제가 세트** — 수정이 있으면 삭제도 있다. 다른 기록이 쓰고 있어 못 지우면 쓰레기통을 흐리게 하고 이유(`deleteBlockedReason`)
 - **맨 앞 열은 ID** (좁게 · `tabular-nums`). 양끝 셀은 안쪽 여백이 넉넉하다 — `Table` 에 들어 있다
 - **열 폭은 전부 px 로, 합이 본문 폭(관리자 약 1100px)에 가깝게** — 남는 폭은 열마다 조금씩 나뉜다.
   `%` 로 나누면 넓은 화면에서 열 사이가 휑하고, 한 열(이메일 등)에 몰아주면 그 열만 길어진다.
@@ -237,7 +240,7 @@ Vercel 콘솔 계열의 절제된 시스템 — **깊이를 선이 아니라 1px
 |---|---|
 | `ui/form/` | Button · InputBox · SelectBox · ComboBox · TextareaBox · Checkbox · RadioButton · Toggle · Calendar |
 | `ui/feedback/` | Modal · FormModal · **ConfirmModal** · Alert · Toast |
-| `ui/table/` | Table · TableHeader · TableBody — `Row` 제네릭 |
+| `ui/table/` | Table · TableHeader · TableBody — `Row` 제네릭 · **RowActions**(연필 · 쓰레기통, 삭제 확인 창) |
 | `ui/` | **PageHeader**(제목 · 설명 + 오른쪽 주 동작) · **StatCard** · **Skeleton** · Pagination · Loading · EmptyState |
 | `layout/` | sideBar(GroupLink · SubLink) · login |
 | `component/common/` | **ThemeToggle**(라이트/다크) · ErrorBoundary — 관리자 · 고객 화면이 같이 쓴다 |

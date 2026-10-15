@@ -7,18 +7,14 @@ import TableBody from "./tableBody";
 export type Size = "sm" | "md" | "lg";
 
 /**
- * 열 정렬 방식 타입
- */
-export type Align = "left" | "center" | "right";
-
-/**
  * Table 열(Column) 정의
  *
  * @property key     행 데이터에서 읽을 key
  * @property header  테이블 헤더에 표시될 텍스트
- * @property width   개별 컬럼 가로 너비 (예: "150px" 또는 "20%")
- * @property align   정렬(left/center/right) — 안 주면 가운데 (헤더도)
+ * @property width   개별 컬럼 가로 너비 — px 로 (DESIGN.md 0장 "표")
  * @property render  셀 커스텀 렌더 함수(row → ReactNode)
+ *
+ * 정렬 옵션은 없다 — 모든 열이 가운데다 (긴 글 · 금액도)
  */
 /** 테이블이 다루는 행. 값의 타입은 자유이고, 표시 방법은 `Column.render`로 정한다. */
 export type TableRow = Record<string, unknown>;
@@ -27,7 +23,6 @@ export interface Column<Row extends TableRow = TableRow> {
   key: string;
   header: string;
   width?: string;
-  align?: Align;
   render?: (row: Row) => React.ReactNode;
   icon?: React.ReactNode;
 }
@@ -84,7 +79,7 @@ const rowHeights: Record<Size, number> = { sm: 32, md: 40, lg: 48 };
  * ```tsx
  * const columns = [
  *   { key: "name", header: "이름" },
- *   { key: "age", header: "나이", align: "center" },
+ *   { key: "age", header: "나이", width: "80px" },
  * ];
  *
  * <Table columns={columns} data={rows} />

@@ -16,7 +16,7 @@ interface TableHeaderProps {
  * TableHeader 컴포넌트
  *
  * - 컬럼 정의(columns)를 기반으로 테이블 헤더(th)를 렌더링합니다.
- * - `align` 값(left, center, right)에 따라 텍스트 정렬 적용
+ * - 모든 열이 가운데 정렬 — 본문과 같다 (DESIGN.md 0장 "표")
  * - `width`가 지정된 경우 해당 컬럼에 직접 style width 적용
  * - Table에서 공통적으로 전달되는 rowSizeClass는 th에도 동일하게 적용하여 행 높이 통일
  *
@@ -33,21 +33,13 @@ const TableHeader = ({ columns, rowSizeClass }: TableHeaderProps) => {
     <thead className="bg-bg-sub border-b border-line">
       <tr className={rowSizeClass}>
         {columns.map((col) => {
-          // 기본은 가운데 — 헤더도 본문과 같이 (DESIGN.md 0장)
-          const alignClass =
-            col.align === "left"
-              ? "text-left justify-start"
-              : col.align === "right"
-                ? "text-right justify-end"
-                : "text-center justify-center";
-
           return (
             <th
               key={col.key}
               className="whitespace-nowrap px-4 first:pl-6 last:pr-6 py-2 text-[12px] font-semibold uppercase tracking-tight text-text-sub"
               style={col.width ? { width: col.width } : undefined}
             >
-              <div className={`flex items-center gap-1 ${alignClass}`}>
+              <div className="flex items-center justify-center gap-1 text-center">
                 <span>{col.header}</span>
                 {col.icon && (
                   <span className="text-text-disabled">{col.icon}</span>
