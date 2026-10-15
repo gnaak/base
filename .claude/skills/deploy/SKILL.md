@@ -78,7 +78,7 @@ SSH 를 켰으면 접속 정보도: Host = `tf.ps1 output -raw public_ip` · Use
 | `fastapi.service` 에 `APP_ENV=prod` 가 없다 | 호스트명 추측 → `env=local` → 쿠키 `secure=False` → **세션이 안 잡힌다** | 기동 로그 `설정: env=… (근거: …)` |
 | HTTP→HTTPS 리다이렉트가 없다 | 평문 방문자에게 `Secure` 쿠키가 안 저장된다 — 로그인은 200 인데 세션 없음 | CF Always Use HTTPS · ALB 80 리스너 |
 | 앞단 뒤에서 real IP 를 안 푼다 | 전 사용자가 앞단 IP 몇 개로 묶여 **서로 429** | `deploy.sh` 의 `edge-realip.conf` |
-| `edge=aws` 에서 `edge-realip.conf` 의 `CF-Connecting-IP` 덮어쓰기를 지운다 | ALB 는 사용자가 보낸 헤더를 그대로 넘긴다 → 위조로 레이트리밋 우회 | 루트 `CLAUDE.md` 배포 절 |
+| `edge=aws` 에서 `edge-realip.conf` 의 `CF-Connecting-IP` 덮어쓰기를 지운다 | ALB 는 사용자가 보낸 헤더를 그대로 넘긴다 → 위조로 레이트리밋 우회 | `infra/server/deploy.sh` 의 real_ip |
 | Parameter Store 이름 오타 | `RawEnv` 가 모르는 키 → `Extra inputs are not permitted` 로 기동 거부 | `/<project>/backend/*` |
 | systemd 파일에 줄 끝 주석 · CRLF | `User=ubuntu  # …` · `User=ubuntu\r` 가 사용자 이름이 돼 기동 실패 | `deploy/*` 는 `.gitattributes` 로 LF |
 | `location /auth` 로 적는다 | 실제 경로는 `/api/auth/**` — 로그인 한도가 조용히 안 걸린다 | `deploy/site.conf` |

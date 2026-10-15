@@ -84,7 +84,7 @@ uv --directory backend run python -m scripts.prepare_local secrets
 - **`need.md` · `CHANGELOG.md`** — 템플릿 개선 기록이다. `/start` 의 git 끊기(`scripts/fresh-git.mjs`)가 지운다 — 남아 있으면 지운다
 - **`.claude/`** — 내 스킬 · 에이전트다. 같은 스크립트가 `.gitignore` 에 넣고 git 에서만 뺀다 (`git ls-files .claude` 가 비어 있어야 한다)
 - **`PROJECT.md` · `PROGRESS.md` · `DECISIONS.md`** — 템플릿에 없다. 이 커맨드가 끝나면 **`/plan {아이디어}`** 로 만든다
-  (기획이 이미 있으면 `CLAUDE.md` 의 phase 양식대로 직접 써도 된다)
+  (기획이 이미 있으면 `plan` 스킬 6단계의 양식대로 직접 써도 된다)
 - **`frontend/src/assets/`** · `public/image.png` — 샘플 이미지 교체
 - **git 기록 끊기** — `node scripts/fresh-git.mjs` (`/start` 가 했으면 건너뛴다. `rm -rf .git` 은 쓰지 않는다)
 

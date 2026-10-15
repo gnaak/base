@@ -1,0 +1,39 @@
+# .claude — 에이전트 · 스킬 · 훅을 고칠 때
+
+## 구성
+
+| 위치 | 내용 |
+| --- | --- |
+| `skills/` · `commands/` | `/start` → `/plan` → `/autopilot` (또는 `/feature` · `/design` · `/fullstack` · `/fix` · `/test`) → `/verify` · `/seo_check`. `deploy` · `modules` · `security` · `seo` · `morning-report`(autopilot 마무리가 부른다) |
+| `agents/` | `plan/`(리서치 · PRD · 페이지 맵 · 디자인) · `dev/backend/`(탐색 · 모델 · API · 외부 연동) · `dev/frontend/`(탐색 · 작성) · `verify/`(테스트 작성 · 보안 검토 · 완료 기준 대조) |
+| `hooks/` · `settings.json` | 아래 "훅" |
+
+## 에이전트 파일 규칙
+
+- 폴더는 사람이 보기 위한 정리일 뿐 — Claude 는 `description` 만 보고 고른다
+- 도구 제한은 **`tools:`** 필드다. `allowed-tools:`(커맨드 · 스킬용)를 쓰면 조용히 무시되고 모든 도구가 열린다.
+  탐색 전담은 `Read, Grep, Glob` 만 — "터미널 금지"를 적는 것보다 도구를 빼는 게 확실하다
+- 모델은 **판단 · 설계 · 검토 = `opus`**(DB 모델링 · 외부 연동 · PRD · 리뷰어), **탐색 · 구현 · 테스트 작성 = `sonnet`**.
+  haiku 는 쓰지 않는다 — 탐색이 틀리면 뒤 단계가 전부 틀린다
+- 생각하는 양은 **`effort:`** — 탐색 · 구현 · 정리는 `medium`, 검토 · 판단은 기본값.
+  구현 에이전트는 `Bash` 를 갖되 자기 결과 확인(린트 · 그 도메인 테스트)에만 쓴다
+- 에이전트 파일은 고친 뒤 **반영까지 몇 분** 걸릴 수 있다 (커맨드는 바로). 도구 제한은 "지금 가진 도구 목록만 답하라"로 확인한다
+- **에이전트 · 스킬 문서는 짧게** — 루트 `CLAUDE.md` 는 모든 에이전트에 매번 실린다. 거기 있는 규칙을 다시 적지 않고,
+  특정 작업에만 필요한 것은 그 스킬로 둔다. 사연 · 코드를 보면 아는 설명은 쓰지 않는다
+
+## 훅
+
+- **SessionStart**(`session-start.sh`) — 막 받은 템플릿이면 첫 메시지부터 `/start`.
+  `settings.local.json` 이 없으면 `settings.json` 의 허용 목록으로 만든다 — 신뢰 전 폴더는 `settings.json` 의 허용도 스킬의 `allowed-tools` 도
+  안 먹어 셸 명령마다 확인 창이 뜨는데, git 에 안 올라가는 local 파일의 허용은 먹는다 (VS Code 확장은 신뢰 창을 띄우지 않는다)
+- **Stop · PreToolUse**(`autopilot-gate.mjs`) — `/autopilot` 이 켜진 동안만: 남은 phase 지시 · 진전 없으면 ❌ · push · merge · 배포 차단 ·
+  확인 창에서 멈출 호출(`.claude/` 아래 편집 · 백그라운드 에이전트 · 셸) 거부 · phase 팀즈 카드. Node 가 없으면 조용히 넘어간다
+- **StopFailure** — 사용 한도 · API 오류로 멈춘 시각을 적고, (Windows) 풀리는 시각에 작업 스케줄러로 보이지 않는 Claude 를 띄워 `/autopilot 이어서`
+- **잠자기 막기**(`autopilot-gate.mjs awake on/off`) — `/start` · `/plan` 이 켜고, autopilot 이 끝나거나 훅이 6시간 안 오면 풀린다
+- 위험 명령은 `settings.json` 의 deny
+
+## 비용
+
+비용은 대부분 "문맥 크기 × 요청 수" 다. 자동 정리(`autoCompactWindow`)는 기본값(1M 끝까지)으로 둔다 — 정리 직후에도 문맥이 11만쯤이라
+20만으로 당기면 3~5분마다 정리돼 흐름이 끊긴다. 대신 메인 세션 비용이 두 배쯤 된다.
+비용이 먼저면 `settings.json`(새 폴더는 `settings.local.json` 도)에 `"autoCompactWindow": 400000` — 17분에 한 번쯤.

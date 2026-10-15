@@ -21,7 +21,7 @@
 
 - [ ] HTML 응답: `X-Frame-Options: SAMEORIGIN`(또는 CSP `frame-ancestors`), `X-Content-Type-Options: nosniff`,
       `Strict-Transport-Security`, `Referrer-Policy`
-- [ ] HTTP → HTTPS 리다이렉트가 있다 (없으면 Secure 쿠키가 안 저장된다 — 루트 CLAUDE.md "배포")
+- [ ] HTTP → HTTPS 리다이렉트가 있다 (없으면 Secure 쿠키가 안 저장된다 — `deploy` 스킬 "함정")
 - [ ] `.env`·`.git` 같은 파일 요청이 막힌다 (`location ~* (\.env|\.git…) { deny all; }`)
 - [ ] `location /api/auth` 에 로그인용 빈도 제한이 붙어 있다 (`/auth` 로 적으면 안 걸린다)
 - [ ] 레거시 `X-XSS-Protection: 1; mode=block` 은 오히려 해가 될 수 있다 — `0` 이나 제거 권장 (⚠️)
