@@ -57,8 +57,9 @@
 2. **테스트는 빠른 것만 자주, 큰 것은 한 번**
    - 무인 개발(`/autopilot`): phase 마다 빠른 검사만(린트 · 타입 · 단위 테스트). E2E 쓰기 · 돌리기, 보안 검토, 완료 기준 대조는 마무리에 한 번
    - 수정 모드(다 만든 뒤 사람과 화면을 보며 고칠 때): 고칠 때 · 커밋할 때는 **바뀐 쪽만** — 프론트는 타입 · 린트, 백엔드는 ruff + 건드린 도메인의 pytest.
-     **푸시 전에 `/verify` 한 번 크게** (E2E · 보안 · 완료 기준). 원격이 없으면 사람이 "끝" 할 때
-   - 흐름 · 라벨이 바뀌면 E2E 파일도 같이 고친다
+     **E2E 는 푸시 전 `/verify` 에서만 돌린다** (E2E · 보안 · 완료 기준을 한 번에). 원격이 없으면 사람이 "끝" 할 때.
+     수정 중에 기능을 새로 더해도, E2E 파일을 고쳤어도 그때 돌리지 않는다 · 하위 에이전트에게 E2E 를 시키지 않는다 — 5분씩 걸리고 보고 있는 개발 서버를 끌 수 있다
+   - 흐름 · 라벨이 바뀌면 E2E 파일도 같이 고쳐 **두기만** 한다 (돌려 보는 건 위 시점)
    - 도메인 라우터를 하나 끝내면 `/test {도메인}`. 테스트가 앱 버그를 잡으면 **테스트를 느슨하게 고치지 말고 앱을 고친다**
 3. 불확실하면 멈추고 질문한다. 과도한 추상화 금지. 예상치 못한 파일은 지우기 전에 확인받는다
 4. **사람의 답이 필요하면 AskUserQuestion(선택지)으로 묻는다** — 글로 묻고 기다리지 않는다 (휴대폰 알림이 가고, 비개발자도 버튼이 쉽다).
@@ -75,7 +76,7 @@ cd backend  && uv run pytest                         # 라우터를 건드렸다
 cd frontend && npm run check:types && npm run lint
 cd frontend && npm test                              # vitest
 cd frontend && npm run build
-cd frontend && npm run e2e                           # 화면·세션 흐름을 바꿨다면 (전용 포트 3100/8100 부터 빈 번호 · DB db_base_e2e)
+cd frontend && npm run e2e                           # 푸시 전 /verify · autopilot 마무리에서만 (전용 포트 3100/8100 부터 빈 번호 · DB db_base_e2e)
 node --test .claude/hooks/autopilot-gate.test.mjs scripts/dev.test.mjs scripts/fresh-git.test.mjs scripts/teams.test.mjs   # .claude/hooks · scripts 를 건드렸다면
 ./infra/.bin/<버전>/terraform -chdir=infra test     # infra/ 를 건드렸다면 (키 불필요, mock)
 bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드렸다면 (Windows 는 wsl bash …)
