@@ -2,7 +2,6 @@
 
 로그인이 이메일(또는 사내 계정)뿐일 때. **하나만 뺄 수도 있다** — 표의 범위: `G` 구글 · `K` 카카오 · `공통`(둘 다 뺄 때만).
 줄 번호 대신 파일과 이름으로 적는다 — 찾을 때는 이름으로 Grep.
-(시험 적용: 둘 다 빼고 pytest · ruff · 타입 · 디자인 린트 · vitest · 빌드 · terraform validate/test 통과)
 
 ## 먼저 볼 것 — 해당하면 빼지 말고 멈춘다
 
@@ -16,8 +15,7 @@
 
 ## 0. 로컬 키부터 지운다
 
-`RawEnv` 는 모르는 키를 거부한다. 아래에서 설정 필드를 지우는 순간 `.env` 에 키가 남아 있으면 **pytest 도 앱도 바로 기동 거부**다.
-`unset` 은 설정을 불러오지 않으므로 먼저 해도 된다 (`PP` = `uv --directory backend run python -m scripts.prepare_local` — 값을 보지 않고 줄만 지운다).
+설정 필드를 지우는 순간 `.env` 에 키가 남아 있으면 **pytest 도 앱도 바로 기동 거부**다 (`PP` 와 순서는 `SKILL.md` 원칙 4).
 
 ```bash
 PP unset kakao_client_id ; PP unset kakao_client_secret ; PP unset local_kakao_redirect_uri ; PP unset prod_kakao_redirect_uri     # K
@@ -75,7 +73,7 @@ PP unset VITE_APP_PUBLIC_GOOGLE_CLIENT_ID --file frontend/.env ; PP unset VITE_A
 `README.md`(있으면 — 맨 위 소개 · 들어 있는 것 표 — 둘 다 빼면 "없음" 열에 사용자 로그인 화면) · `CLAUDE.md` · `backend/CLAUDE.md` · `frontend/CLAUDE.md` ·
 `docs/guides/index.html`(소셜 로그인 절) + `06-kakao-login.html` · `07-google-login.html` + `img/README.md` 의 06-* · 07-* 행 ·
 `skills/security/SKILL.md`(frontmatter description 의 "OAuth state · 이메일 검증" · 3단계 — 뒤 단계 번호를 당긴다) + `references/oauth.md` 삭제(둘 다일 때) ·
-`skills/deploy/SKILL.md` · `skills/setup` · `skills/plan`(인터뷰) ·
+`skills/deploy/SKILL.md` · `skills/setup` · `skills/plan`(플랫폼 리서치) ·
 에이전트 `plan-researcher` · `prd-writer` · `page-mapper` · `fe-ui-builder` · `fe-api-connector` · `be-external-api` · `be-api-builder`("로그인·OAuth·비번재설정")
 
 ## 남겨 두는 것

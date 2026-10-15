@@ -1,7 +1,6 @@
 # 빼기 — WebSocket
 
 채팅 · 실시간 알림 · 동시 편집 같은 실시간 기능이 없을 때. 프론트에는 WebSocket 클라이언트가 없다 — 백엔드 · nginx · 문서만 바꾼다.
-(시험 적용: pytest · ruff · 타입 · 린트 · vitest · 빌드 · terraform test 통과, `/api/ws/` 404)
 
 ## 백엔드
 

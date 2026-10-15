@@ -1,7 +1,6 @@
 # 증상 → 원인
 
-원문 표: `deploy/README.md` 3절(nginx · systemd 지뢰) · 루트 `CLAUDE.md` "트러블슈팅". 인프라 · CI 의 증상은 이 문서가 원본이다 (`infra/README.md` 는 순서만 적는다).
-여기서는 **어디서 보이는 증상인지**로 나눠 순서를 정한다. 근거부터 얻고, 표에서 맞는 줄을 고른다.
+인프라 · CI 증상은 이 문서가 원본이다 (nginx · systemd 지뢰는 `deploy/README.md` 3절). **어디서 보이는 증상인지**로 나눴다 — 근거부터 얻고 맞는 줄을 고른다.
 
 ## 1. CI 의 deploy 잡
 
@@ -39,9 +38,9 @@
 | 코드 | edge | 원인 |
 | --- | --- | --- |
 | 526 | cloudflare | CF 가 서버 인증서를 거부 — 첫 배포 전이면 정상. 배포 뒤면 SSM `/<project>/tls/*` (`cloudflare.md`) |
-| 521 · 522 | cloudflare | CF 가 서버에 못 붙음 — nginx 죽음 · 보안그룹 |
-| 503 | aws | 대상 그룹에 건강한 서버 없음 — 첫 배포 전이면 정상 (`aws.md`) |
-| 502 · 504 | aws | ALB → 서버 443 실패 · 느림 |
+| 521 · 522 | cloudflare | CF 가 서버에 못 붙음 — nginx 죽음(`systemctl status nginx`) · 보안그룹 |
+| 503 | aws | 대상 그룹에 건강한 서버 없음(콘솔 EC2 → 대상 그룹 → 상태) — 첫 배포 전이면 정상 |
+| 502 · 504 | aws | ALB → 서버 443 실패 · 느림 — nginx · 앱 상태, `journalctl -u fastapi` |
 | 502 | 둘 다 (nginx 페이지) | nginx 는 사는데 앱(8000)이 죽음 — `systemctl status fastapi`, `journalctl -u fastapi` |
 | 413 · 업로드가 HTML 로 끝남 | 둘 다 | `client_max_body_size` 가 `MAX_UPLOAD_BYTES` 보다 작다 |
 
