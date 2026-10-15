@@ -12,7 +12,19 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
-import { parsePhaseCommit, phaseCard, planCard, planStages, retryCard, serviceName, webhookUrl } from "./teams.mjs";
+import {
+  commitCard,
+  isPhaseSubject,
+  parsePhaseCommit,
+  parseReflog,
+  pendingCommits,
+  phaseCard,
+  planCard,
+  planStages,
+  retryCard,
+  serviceName,
+  webhookUrl,
+} from "./teams.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "teams.mjs");
 const run = promisify(execFile);
@@ -42,6 +54,34 @@ test("단계 커밋 '[개발] N단계 - 이름' — 태그를 떼고 제목으�
   const failed = parsePhaseCommit("[개발] 3단계 ❌ - 결제 키 없음", "[ ] F3-1 결제");
   assert.equal(failed.title, "3단계 ❌ - 결제 키 없음");
   assert.equal(failed.failed, true);
+});
+
+test("reflog — 이 PC 에서 만든 커밋만 local (pull · rebase · reset 은 아님)", () => {
+  const out = ["c3\x1fcommit: [수정] 표 - 빈 줄", "b2\x1fpull: Fast-forward", "a1\x1fcommit (amend): [문서] x", "z0\x1frebase (pick): y", "y9\x1freset: moving to HEAD~1"].join("\n");
+  assert.deepEqual(
+    parseReflog(out).map((e) => [e.sha, e.local]),
+    [["c3", true], ["b2", false], ["a1", true], ["z0", false], ["y9", false]],
+  );
+});
+
+test("새 커밋 — 처음엔 기준만 잡고, 그 뒤엔 안 보낸 이 PC 커밋만 오래된 것부터", () => {
+  const first = pendingCommits(parseReflog("a1\x1fcommit: 옛것\nb0\x1fpull: Fast-forward"), null);
+  assert.deepEqual(first.shas, []);
+  assert.deepEqual(first.state.sent, ["a1"]);
+
+  const later = pendingCommits(
+    parseReflog(["d4\x1fcommit: 둘째", "c3\x1fcommit: 첫째", "x9\x1fpull: Fast-forward", "a1\x1fcommit: 옛것"].join("\n")),
+    first.state,
+  );
+  assert.deepEqual(later.shas, ["c3", "d4"]);
+});
+
+test("일반 커밋 카드 — 제목 그대로 · 본문 줄 · Co-Authored-By 는 뺀다", () => {
+  const lines = texts(commitCard("[수정] 디자인 - 표 빈 줄", "짧은 표 아래 빈 줄을 없앴다\n\n- rowCount 는 빈 데이터 때만\n\nCo-Authored-By: x <y>", "demo"));
+  assert.deepEqual(lines, ["[**demo**]", "[수정] 디자인 - 표 빈 줄", "짧은 표 아래 빈 줄을 없앴다", "- rowCount 는 빈 데이터 때만"]);
+  assert.equal(isPhaseSubject("[수정] 디자인 - 표 빈 줄"), false);
+  assert.equal(isPhaseSubject("[개발] 2단계 - 예약"), true);
+  assert.equal(isPhaseSubject("feat: phase 2: 예약"), true);
 });
 
 test("제목에 ❌ 가 있으면 실패 카드", () => {
@@ -104,13 +144,22 @@ test("다시 쓰기 카드 — 단계 · 고칠 것 개수 · 이유 줄 · 덧�
   ]);
 });
 
-test("주소 — 환경변수가 먼저, 없으면 backend/.env 의 teams_webhook_url (따옴표 벗김)", (t) => {
+test("주소 — 환경변수 → backend/.env → 이 PC 기본값 순 (따옴표 벗김), 환경변수가 빈 값이면 끔", (t) => {
   const root = tempDir(t);
-  assert.equal(webhookUrl(root, {}), "");
+  const pc = join(root, "pc.env");
+  assert.equal(webhookUrl(root, { BASE_PC_ENV: pc }), "");
+
+  writeFileSync(pc, "local_mysql_user=root\nteams_webhook_url=https://pc.example/hook\n");
+  assert.equal(webhookUrl(root, { BASE_PC_ENV: pc }), "https://pc.example/hook", "프로젝트에 없으면 PC 기본값");
+
   mkdirSync(join(root, "backend"));
+  writeFileSync(join(root, "backend", ".env"), "jwt_secret=x\r\nteams_webhook_url=\r\n");
+  assert.equal(webhookUrl(root, { BASE_PC_ENV: pc }), "https://pc.example/hook", "빈 줄은 없는 것으로");
+
   writeFileSync(join(root, "backend", ".env"), "jwt_secret=x\r\nteams_webhook_url='https://a.example/hook?sig=1=2'\r\n");
-  assert.equal(webhookUrl(root, {}), "https://a.example/hook?sig=1=2");
-  assert.equal(webhookUrl(root, { TEAMS_WEBHOOK_URL: "https://b.example" }), "https://b.example");
+  assert.equal(webhookUrl(root, { BASE_PC_ENV: pc }), "https://a.example/hook?sig=1=2");
+  assert.equal(webhookUrl(root, { BASE_PC_ENV: pc, TEAMS_WEBHOOK_URL: "https://b.example" }), "https://b.example");
+  assert.equal(webhookUrl(root, { BASE_PC_ENV: pc, TEAMS_WEBHOOK_URL: "" }), "");
 });
 
 test("주소가 없으면 아무것도 안 하고 0 으로 끝난다", async (t) => {
@@ -129,6 +178,43 @@ test("status — 주소가 있는지만 찍고 값은 찍지 않는다", async (
   const r = await status("https://a.example/hook?sig=secret");
   assert.equal(r.stdout.trim(), "있음");
   assert.doesNotMatch(r.stdout, /secret/);
+});
+
+test("commits — 처음엔 기준만, 새 커밋은 한 번씩, phase 로 다시 불러도 두 번 안 보낸다", async (t) => {
+  const received = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      received.push(JSON.parse(body));
+      res.writeHead(202).end();
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+
+  const root = tempDir(t);
+  const git = (...args) =>
+    run("git", args, { cwd: root, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+  await git("init", "-q", "-b", "main");
+  await git("commit", "-q", "--allow-empty", "-m", "[시작] base 템플릿에서 시작");
+  const env = { ...process.env, AUTOPILOT_ROOT: root, TEAMS_WEBHOOK_URL: `http://127.0.0.1:${server.address().port}/hook` };
+  const commits = () => run(process.execPath, [SCRIPT, "commits"], { env });
+
+  await commits();
+  assert.equal(received.length, 0, "처음엔 기준만 잡는다");
+
+  await git("commit", "-q", "--allow-empty", "-m", "[수정] 표 - 빈 줄\n\n짧은 표 아래 빈 줄을 없앴다");
+  await commits();
+  await commits();
+  assert.equal(received.length, 1);
+  assert.deepEqual(texts(received[0]).slice(1), ["[수정] 표 - 빈 줄", "짧은 표 아래 빈 줄을 없앴다"]);
+
+  await git("commit", "-q", "--allow-empty", "-m", "[개발] 2단계 - 예약\n\n[v] F2-1 빈 시간대");
+  await commits();
+  await run(process.execPath, [SCRIPT, "phase", "HEAD"], { env }); // 게이트가 같은 커밋을 불러도
+  assert.equal(received.length, 2);
+  assert.match(texts(received[1])[2], /완료 기준 1\/1/);
 });
 
 test("주소가 있으면 카드를 POST 하고, 받는 쪽이 실패하면 2 로 끝난다", async (t) => {

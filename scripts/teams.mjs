@@ -3,6 +3,7 @@
 // Adaptive Card 를 보낸다. 두 템플릿이 받는 모양이 같다.
 // 주소는 환경변수 TEAMS_WEBHOOK_URL, 없으면 backend/.env 의 teams_webhook_url. 비어 있으면 아무것도 하지 않는다.
 //
+//   node scripts/teams.mjs commits               이 PC 에서 새로 만든 커밋마다 카드 — 셸 호출이 끝날 때 훅(PostToolUse)이 부른다
 //   node scripts/teams.mjs phase <커밋>          phase 커밋 본문([v] · [ ] · 다음:)을 카드로
 //   node scripts/teams.mjs plan "<한 줄 요약>"    /plan 진행 — PRD/ 파일이 있는지로 진행 막대 한 줄
 //   node scripts/teams.mjs retry "<단계>" "<n/최대>" "<고칠 것 | …>" ["<권고 | …>"]   /plan 검토 ❌ 로 다시 쓸 때
@@ -10,26 +11,36 @@
 //   node scripts/teams.mjs status                주소가 있는지만 — "있음" / "없음" (값은 찍지 않는다)
 //
 // /autopilot 게이트가 phase 커밋이 새로 생길 때마다, /plan 이 단계를 끝낼 때마다 부른다.
+// 보낸 커밋은 .claude/autopilot/teams-sent.json 에 적어 두 길(commits · phase)이 같은 커밋을 두 번 보내지 않는다.
 // 실패해도 조용히 끝난다 (알림 때문에 개발이 멈추지 않게).
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = process.env.AUTOPILOT_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** 웹후크 주소 — 값은 출력하지 않는다 */
-export const webhookUrl = (root = ROOT, env = process.env) => {
-  if (env.TEAMS_WEBHOOK_URL) return env.TEAMS_WEBHOOK_URL.trim();
+const readWebhook = (file) => {
   try {
-    const line = readFileSync(join(root, "backend", ".env"), "utf8")
+    const line = readFileSync(file, "utf8")
       .split(/\r?\n/)
       .find((l) => /^\s*teams_webhook_url\s*=/.test(l));
     return line ? line.split("=").slice(1).join("=").trim().replace(/^['"]|['"]$/g, "") : "";
   } catch {
     return "";
   }
+};
+
+/**
+ * 웹후크 주소 — 값은 출력하지 않는다.
+ * 환경변수 TEAMS_WEBHOOK_URL(빈 값이면 끔) → 프로젝트 backend/.env → 이 PC 기본값 ~/.base/local.env (BASE_PC_ENV 로 바꿀 수 있다).
+ * 주소는 git 에 없어서 PC 마다 한 번 적는다 — PC 기본값에 있으면 그 PC 의 프로젝트가 다 받는다
+ */
+export const webhookUrl = (root = ROOT, env = process.env) => {
+  if (env.TEAMS_WEBHOOK_URL !== undefined) return env.TEAMS_WEBHOOK_URL.trim();
+  return readWebhook(join(root, "backend", ".env")) || readWebhook(env.BASE_PC_ENV || join(homedir(), ".base", "local.env"));
 };
 
 /** phase 커밋 → { title, done[], todo[], next, failed } */
@@ -147,6 +158,55 @@ export const retryCard = (stages, service, step, attempt, blockers = "", advice 
 export const textCard = (title, body = "", service = serviceName()) =>
   card([...head(service, title), ...(body ? [text(body, { spacing: "Small" })] : [])]);
 
+// ── 이 PC 에서 만든 커밋마다 ─────────────────────────────────
+
+/** 단계 커밋인가 — "[개발] 2단계 - 예약" · 옛 양식 "feat: phase 2: 예약" (게이트의 phaseOfSubject 와 같다) */
+export const isPhaseSubject = (subject = "") => /^\[개발\]\s*\d+\s*단계|\bphase\s*\d+/i.test(subject);
+
+/** 일반 커밋 카드 — 제목 그대로, 본문 줄(꼬리 Co-Authored-By 는 빼고 12줄까지) */
+export const commitCard = (subject, body, service) => {
+  const lines = body
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^co-authored-by\s*:/i.test(l))
+    .slice(0, 12);
+  return card([...head(service, subject), ...lines.map((l) => text(l, { spacing: "Small", size: "Small" }))]);
+};
+
+/** `git reflog --format=%H%x1f%gs` → 최신순 [{ sha, local }]. local = 이 저장소에서 커밋으로 만든 것 (pull · rebase · reset 은 아님) */
+export const parseReflog = (out) =>
+  out
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const [sha, action = ""] = line.split("\x1f");
+      return { sha, local: /^commit\b/.test(action) };
+    });
+
+/**
+ * 아직 안 보낸 새 커밋(오래된 것부터)과 다음 상태. 시각은 보지 않는다 — 커밋 시각을 바꿔 적는 일이 있다.
+ * 상태가 없으면(처음) 기준만 잡는다 — 지금 reflog 의 커밋은 보낸 것으로 치고 아무것도 보내지 않는다.
+ */
+export const pendingCommits = (entries, state) => {
+  const local = [...new Set(entries.filter((e) => e.local).map((e) => e.sha))];
+  if (!state) return { shas: [], state: { sent: local } };
+  const sent = new Set(state.sent ?? []);
+  return { shas: local.filter((sha) => !sent.has(sha)).reverse(), state: { sent: [...(state.sent ?? [])] } };
+};
+
+const sentFile = (root) => join(root, ".claude", "autopilot", "teams-sent.json");
+export const readSent = (root = ROOT) => {
+  try {
+    return JSON.parse(readFileSync(sentFile(root), "utf8"));
+  } catch {
+    return null;
+  }
+};
+export const writeSent = (root, state) => {
+  mkdirSync(dirname(sentFile(root)), { recursive: true });
+  writeFileSync(sentFile(root), JSON.stringify({ ...state, sent: (state.sent ?? []).slice(-300) }, null, 2) + "\n", "utf8");
+};
+
 export const send = async (url, payload, timeoutMs = 10000) => {
   if (!url) return false;
   try {
@@ -170,11 +230,34 @@ if (isMain) {
   const url = webhookUrl();
   const project = serviceName();
   let payload = null;
+  const cardFor = (sha) => {
+    const [subject, ...body] = git("log", "-1", "--format=%s%n%b", sha).split("\n");
+    return isPhaseSubject(subject)
+      ? phaseCard(parsePhaseCommit(subject, body.join("\n")), project)
+      : commitCard(subject, body.join("\n"), project);
+  };
   if (command === "status") {
     console.log(url ? "있음" : "없음");
+  } else if (command === "commits") {
+    // 주소가 없으면 기준도 안 잡는다 — 주소를 넣은 뒤 처음 부를 때 기준을 잡는다
+    if (url) {
+      try {
+        const entries = parseReflog(git("reflog", "-n", "50", "--format=%H%x1f%gs"));
+        const { shas, state } = pendingCommits(entries, readSent());
+        for (const sha of shas) {
+          await send(url, cardFor(sha));
+          state.sent.push(sha);
+        }
+        writeSent(ROOT, state);
+      } catch {}
+    }
   } else if (command === "phase" && args[0]) {
-    const [subject, ...body] = git("log", "-1", "--format=%s%n%b", args[0]).split("\n");
-    payload = phaseCard(parsePhaseCommit(subject, body.join("\n")), project);
+    const sha = git("rev-parse", args[0]).trim();
+    const state = readSent();
+    if (!state?.sent?.includes(sha)) {
+      payload = cardFor(sha);
+      if (url && state) writeSent(ROOT, { ...state, sent: [...state.sent, sha] });
+    }
   } else if (command === "plan") {
     payload = planCard(planStages(), project, args[0] ?? "");
   } else if (command === "retry" && args[0]) {
@@ -182,7 +265,7 @@ if (isMain) {
   } else if (command === "text" && args[0]) {
     payload = textCard(args[0], args[1] ?? "", project);
   } else {
-    console.log('사용법: teams.mjs phase <커밋> | plan "<요약>" | retry "<단계>" "<n/최대>" "<고칠 것 | …>" ["<권고 | …>"] | text "<제목>" "<내용>" | status');
+    console.log('사용법: teams.mjs commits | phase <커밋> | plan "<요약>" | retry "<단계>" "<n/최대>" "<고칠 것 | …>" ["<권고 | …>"] | text "<제목>" "<내용>" | status');
     process.exitCode = 1;
   }
   if (payload && url) process.exitCode = (await send(url, payload)) ? 0 : 2;
