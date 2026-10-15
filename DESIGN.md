@@ -109,6 +109,10 @@ Vercel 콘솔 계열의 절제된 시스템 — **깊이를 선이 아니라 1px
 
 **관리자 화면 배치**
 - **목록 화면은 한 줄에 표 하나.** 표 두 개를 `grid-cols-2` 로 나란히 두지 않는다 — 각각 전체 폭으로 위아래. 여러 칸은 요약 숫자(`StatCard`)만
+- **페이지의 주 동작은 제목 줄 오른쪽** — 등록 · 기간 이동(이전 달 · 다음 달) · 내보내기는 `PageHeader` 의 `actions` 로 제목 · 설명과 같은 줄 오른쪽 끝에.
+  탭 · 필터 줄이나 표 위에 두지 않는다. 탭마다 동작이 다르면 그 자리의 버튼이 지금 탭을 따라 바뀐다
+- **날짜는 `Calendar`(`ui/form/calendar`)** — 브라우저 기본 `<input type="date">` 는 쓰지 않는다 (OS · 브라우저마다 모양이 다르고 토큰 · 다크모드가 안 먹는다).
+  기간은 기본, 날짜 하나는 `single`. `npm run lint` 가 막는다
 
 **모달**
 - "~할까요?" 같은 예/아니오는 `ConfirmModal`, 안에 내용(입력 · 선택 · 목록)이 있으면 `Modal`. 본문 없는 `Modal` 은 쓰지 않는다
@@ -234,11 +238,11 @@ Vercel 콘솔 계열의 절제된 시스템 — **깊이를 선이 아니라 1px
 | `ui/form/` | Button · InputBox · SelectBox · ComboBox · TextareaBox · Checkbox · RadioButton · Toggle · Calendar |
 | `ui/feedback/` | Modal · FormModal · **ConfirmModal** · Alert · Toast |
 | `ui/table/` | Table · TableHeader · TableBody — `Row` 제네릭 |
-| `ui/` | **StatCard** · **Skeleton** · Pagination · Loading · EmptyState |
+| `ui/` | **PageHeader**(제목 · 설명 + 오른쪽 주 동작) · **StatCard** · **Skeleton** · Pagination · Loading · EmptyState |
 | `layout/` | sideBar(GroupLink · SubLink) · login |
 | `component/common/` | **ThemeToggle**(라이트/다크) · ErrorBoundary — 관리자 · 고객 화면이 같이 쓴다 |
 
-본보기는 `container/admin/main.tsx` (StatCard · Table).
+본보기는 `container/admin/main.tsx` (PageHeader · StatCard · Table).
 - `StatCard` — `loading` 이면 같은 높이의 스켈레톤이 자리를 잡는다
 - `Table` — `Column<Row>[]` 로 선언하면 `render` 의 인자에도 타입이 붙는다
 - `ConfirmModal` — 파괴적 동작 전 확인. 가운데 아이콘 → 제목 → 설명, 버튼은 반반. `icon` 으로 variant 기본 아이콘을 바꿔 끼울 수 있다

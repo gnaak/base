@@ -75,6 +75,14 @@ interface CalendarProps {
 
   /** true면 열기·날짜 변경 불가 */
   disabled?: boolean;
+
+  /**
+   * 날짜 하나만 고른다 (납기일 · 제작일처럼)
+   *
+   * - 고르면 바로 `{ start: 그날, end: 그날 }` 로 확정하고 닫힌다 (확인 버튼 없음)
+   * - 칸에는 그 날짜 하나만 보인다
+   */
+  single?: boolean;
 }
 
 const months = [
@@ -125,6 +133,11 @@ const days = ["일", "월", "화", "수", "목", "금", "토"];
  * ```tsx
  * <Calendar showIcon={false} />
  * ```
+ *
+ * @example 날짜 하나
+ * ```tsx
+ * <Calendar single value={{ start: due, end: due }} onChange={(v) => setDue(v.start)} />
+ * ```
  */
 const Calendar = ({
   value,
@@ -134,6 +147,7 @@ const Calendar = ({
   size = "sm",
   showIcon = true,
   disabled = false,
+  single = false,
 }: CalendarProps) => {
   const [open, setOpen] = useState(false);
 
@@ -241,6 +255,13 @@ const Calendar = ({
    * 날짜 클릭 처리 (draft 상태만 변경)
    */
   const handlePick = (picked: Date) => {
+    if (single) {
+      setDraft({ start: picked, end: picked });
+      onChange?.({ start: picked, end: picked });
+      setOpen(false);
+      return;
+    }
+
     if (!draftStart || (draftStart && draftEnd)) {
       setDraft({ start: picked, end: null });
       return;
@@ -282,7 +303,14 @@ const Calendar = ({
 
   /** 인풋 박스에 표시될 텍스트 */
   const displayText = () =>
-    `${formatOrStartPlaceholder(start)} ~ ${formatOrEndPlaceholder(end)}`;
+    single
+      ? (start ? format(start) : "날짜 선택")
+      :`${formatOrStartPlaceholder(start)} ~ ${formatOrEndPlaceholder(end)}`;
+
+  // 날짜 하나면 칸을 그만큼 좁힌다
+  const inputClass = single
+    ? sizeStyles.input.replace(/min-w-\[\d+px\]/, "min-w-[150px]")
+    : sizeStyles.input;
 
   /** 팝업 위치 클래스 */
   const getPositionClass = () => {
@@ -331,7 +359,7 @@ const Calendar = ({
         disabled={disabled}
         onClick={handleToggleOpen}
         className={`
-          ${sizeStyles.input}
+          ${inputClass}
           border border-input-border px-3 rounded-md bg-input-bg flex items-center gap-2
           text-sm text-text-main
           ${disabled ? "opacity-50 cursor-not-allowed" : "hover:bg-bg-hover"}
@@ -426,8 +454,8 @@ const Calendar = ({
             })}
           </div>
 
-          {/* 취소 / 확인 */}
-          <div className="flex justify-end gap-2 mt-3 pt-2 border-t border-line">
+          {/* 취소 / 확인 — 날짜 하나면 고르는 순간 확정이라 없다 */}
+          <div className={`${single ? "hidden" : "flex"} justify-end gap-2 mt-3 pt-2 border-t border-line`}>
             <Button variant="sub2" size="sm" onClick={handleCancel}>
               <span className={sizeStyles.textSize}>취소</span>
             </Button>

@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { ArrowUpRight, Clock, TrendingUp, Users } from "lucide-react";
+import { ArrowUpRight, Clock, Download, TrendingUp, Users } from "lucide-react";
 
+import Button from "@/component/admin/ui/form/button";
+import PageHeader from "@/component/admin/ui/pageHeader";
 import Pagination from "@/component/admin/ui/pagination";
 import Table, { type Column } from "@/component/admin/ui/table/table";
 import StatCard from "@/component/admin/ui/statCard";
@@ -86,16 +88,21 @@ const AdminMain = () => {
   // flex-1 — 레이아웃이 남는 높이를 넘긴다. 빈 상태 · 불러오기 실패만 남으면 EmptyState fill 이 그 가운데로
   return (
     <div className="mx-auto w-full max-w-6xl flex-1 px-6 py-8 flex flex-col gap-8">
-      {/* 페이지 헤더 */}
-      <header className="flex flex-col gap-1">
-        <h1 className="text-[16px] font-semibold tracking-title text-text-main">
-          대시보드
-        </h1>
-        <p className="text-[13px] text-text-sub">
-          샘플 화면입니다. <code className="font-mono text-[12px]">container/admin/main.tsx</code>
-          를 프로젝트에 맞게 바꾸세요.
-        </p>
-      </header>
+      {/* 페이지 머리 — 주 동작(등록 · 기간 이동 · 내보내기)은 actions 로 오른쪽 끝에 */}
+      <PageHeader
+        title="대시보드"
+        description={
+          <>
+            샘플 화면입니다. <code className="font-mono text-[12px]">container/admin/main.tsx</code>
+            를 프로젝트에 맞게 바꾸세요.
+          </>
+        }
+        actions={
+          <Button variant="sub2" leftIcon={<Download />}>
+            내보내기
+          </Button>
+        }
+      />
 
       {/* 지표 */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
