@@ -19,7 +19,6 @@ export type Align = "left" | "center" | "right";
  * @property width   개별 컬럼 가로 너비 (예: "150px" 또는 "20%")
  * @property align   정렬(left/center/right) — 안 주면 가운데 (헤더도)
  * @property render  셀 커스텀 렌더 함수(row → ReactNode)
- * @property rowCount 행 개수
  */
 /** 테이블이 다루는 행. 값의 타입은 자유이고, 표시 방법은 `Column.render`로 정한다. */
 export type TableRow = Record<string, unknown>;
@@ -45,7 +44,8 @@ export type HeaderColumn = Omit<Column, "render">;
  * @property striped    홀/짝 줄 배경색 적용 여부
  * @property className  외부 wrapper 커스텀 클래스
  * @property onRowClick 행 클릭 시 호출되는 콜백(row 전달)
- * @property rowCount 행 개수
+ * @property rowCount 데이터가 없을 때 · 불러오는 중에 잡을 줄 수. 데이터가 있으면 있는 만큼만 그린다 — 모자란 줄을 빈 줄로 채우지 않는다
+ *                    (선만 있는 빈 줄이 깔려 표가 덜 그려진 것처럼 보인다. 페이지네이션은 레이아웃이 화면 아래에 붙여 둔다)
  * @property loading   데이터 로딩 중이면 빈 상태 대신 스켈레톤 행을 표시
  */
 interface TableProps<Row extends TableRow> {

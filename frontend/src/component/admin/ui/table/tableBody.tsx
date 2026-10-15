@@ -17,7 +17,7 @@ const defaultCell = (value: unknown): React.ReactNode =>
  * @property rowSizeClass  테이블 행 높이/텍스트 크기 클래스 (Table 컴포넌트에서 계산해 전달)
  * @property rowHeight     행 높이(px) — 데이터가 없을 때 rowCount 줄만큼 자리를 잡는다
  * @property striped       줄무늬(지브라) 스타일 적용 여부
- * @property rowCount      행 개수
+ * @property rowCount      데이터가 없을 때 · 불러오는 중에 잡을 줄 수. 데이터가 있으면 있는 만큼만 그린다 (빈 줄을 깔지 않는다)
  * @property onRowClick    각 행 클릭 시 호출되는 콜백
  */
 interface TableBodyProps<Row extends TableRow> {
@@ -63,9 +63,6 @@ const TableBody = <Row extends TableRow>({
   loading,
   onRowClick,
 }: TableBodyProps<Row>) => {
-  const target = rowCount && rowCount > 0 ? rowCount : data.length;
-  const emptyCount = Math.max(0, target - data.length);
-
   // 데이터가 오기 전에 "데이터가 없습니다."를 띄우면 행이 들어올 때 화면이 뒤집힌다.
   if (loading && data.length === 0) {
     const rows = rowCount && rowCount > 0 ? rowCount : SKELETON_ROWS;
@@ -145,20 +142,6 @@ const TableBody = <Row extends TableRow>({
           </tr>
         );
       })}
-
-      {emptyCount > 0 &&
-        Array.from({ length: emptyCount }).map((_, i) => (
-          <tr key={`empty-${i}`} className={rowSizeClass}>
-            {columns.map((col) => (
-              <td
-                key={col.key}
-                className="px-4 first:pl-6 last:pr-6 py-2.5 bg-bg-card border-b border-line"
-              >
-                &nbsp;
-              </td>
-            ))}
-          </tr>
-        ))}
     </tbody>
   );
 };

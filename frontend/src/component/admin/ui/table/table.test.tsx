@@ -25,6 +25,12 @@ describe("Table (관리자)", () => {
     expect(cell).toHaveStyle({ height: "400px" });
   });
 
+  it("데이터가 rowCount 보다 적으면 있는 줄만 그린다 — 선만 있는 빈 줄을 깔지 않는다", () => {
+    render(<Table columns={columns} data={[{ id: 1, memo: "a" }, { id: 2, memo: "b" }]} rowCount={10} />);
+
+    expect(screen.getAllByRole("row")).toHaveLength(1 + 2);
+  });
+
   it("로딩 중에는 빈 안내 대신 스켈레톤이다 — 데이터가 오기 전에 '없음' 이 번쩍이지 않게", () => {
     render(<Table columns={columns} data={[]} loading rowCount={3} />);
 
