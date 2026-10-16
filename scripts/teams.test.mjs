@@ -217,6 +217,40 @@ test("commits — 처음엔 기준만, 새 커밋은 한 번씩, phase 로 다�
   assert.match(texts(received[1])[2], /완료 기준 1\/1/);
 });
 
+test("to — 이름 붙은 받는 사람 주소로만 글 카드, 주소가 없으면 1 · list 는 이름만", async (t) => {
+  const received = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      received.push({ path: req.url, body: JSON.parse(body) });
+      res.writeHead(202).end();
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const root = tempDir(t);
+  mkdirSync(join(root, "backend"));
+  writeFileSync(join(root, "backend", ".env"), `teams_webhook_url=${base}/teams\nseoknam_webhook_url=${base}/secret-path\nseoknam_webhook_label=기획자\nempty_webhook_url=\n`);
+  const env = { ...process.env, AUTOPILOT_ROOT: root, BASE_PC_ENV: join(root, "none.env") };
+  delete env.TEAMS_WEBHOOK_URL;
+
+  const listed = await run(process.execPath, [SCRIPT, "list"], { env });
+  assert.equal(listed.stdout.trim(), "seoknam · 기획자");
+  assert.doesNotMatch(listed.stdout, /secret-path/);
+
+  const r = await run(process.execPath, [SCRIPT, "to", "seoknam", "기획서 공유", "화면 허브 정리했어요\n\n링크: https://example.com/plan"], { env });
+  assert.equal(r.stdout.trim(), "보냄");
+  assert.equal(received.length, 1);
+  assert.equal(received[0].path, "/secret-path", "기본 팀즈 주소가 아니라 그 사람 주소로");
+  assert.deepEqual(texts(received[0].body).slice(1), ["기획서 공유", "화면 허브 정리했어요", "링크: https://example.com/plan"]);
+
+  await assert.rejects(run(process.execPath, [SCRIPT, "to", "nobody", "x"], { env }), (e) => e.code === 1 && /nobody_webhook_url/.test(e.stdout));
+  assert.equal(received.length, 1);
+});
+
 test("주소가 있으면 카드를 POST 하고, 받는 쪽이 실패하면 2 로 끝난다", async (t) => {
   const received = [];
   let status = 202;

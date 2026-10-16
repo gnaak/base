@@ -9,6 +9,9 @@
 //   node scripts/teams.mjs retry "<단계>" "<n/최대>" "<고칠 것 | …>" ["<권고 | …>"]   /plan 검토 ❌ 로 다시 쓸 때
 //   node scripts/teams.mjs text "<제목>" "<내용>"
 //   node scripts/teams.mjs status                주소가 있는지만 — "있음" / "없음" (값은 찍지 않는다)
+//   node scripts/teams.mjs to <이름> "<제목>" "<내용>"   이름 붙은 받는 사람(backend/.env 의 <이름>_webhook_url)에게 글 카드 한 장.
+//                                                사람이 "○○ 한테 보내" 라고 할 때만 부른다 — 훅 · autopilot 은 부르지 않는다
+//   node scripts/teams.mjs list                  받는 사람 이름 · 별명만 (<이름>_webhook_url 이 채워진 것, 별명은 <이름>_webhook_label)
 //
 // /autopilot 게이트가 phase 커밋이 새로 생길 때마다, /plan 이 단계를 끝낼 때마다 부른다.
 // 보낸 커밋은 .claude/autopilot/teams-sent.json 에 적어 두 길(commits · phase)이 같은 커밋을 두 번 보내지 않는다.
@@ -22,25 +25,47 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = process.env.AUTOPILOT_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-const readWebhook = (file) => {
+const readWebhook = (file, key = "teams_webhook_url") => {
   try {
     const line = readFileSync(file, "utf8")
       .split(/\r?\n/)
-      .find((l) => /^\s*teams_webhook_url\s*=/.test(l));
+      .find((l) => new RegExp(`^\\s*${key}\\s*=`).test(l));
     return line ? line.split("=").slice(1).join("=").trim().replace(/^['"]|['"]$/g, "") : "";
   } catch {
     return "";
   }
 };
 
+const pcEnvFile = (env) => env.BASE_PC_ENV || join(homedir(), ".base", "local.env");
+
 /**
  * 웹후크 주소 — 값은 출력하지 않는다.
- * 환경변수 TEAMS_WEBHOOK_URL(빈 값이면 끔) → 프로젝트 backend/.env → 이 PC 기본값 ~/.base/local.env (BASE_PC_ENV 로 바꿀 수 있다).
+ * 환경변수(TEAMS_WEBHOOK_URL · 받는 사람이면 대문자 키, 빈 값이면 끔) → 프로젝트 backend/.env → 이 PC 기본값 ~/.base/local.env (BASE_PC_ENV 로 바꿀 수 있다).
  * 주소는 git 에 없어서 PC 마다 한 번 적는다 — PC 기본값에 있으면 그 PC 의 프로젝트가 다 받는다
  */
-export const webhookUrl = (root = ROOT, env = process.env) => {
-  if (env.TEAMS_WEBHOOK_URL !== undefined) return env.TEAMS_WEBHOOK_URL.trim();
-  return readWebhook(join(root, "backend", ".env")) || readWebhook(env.BASE_PC_ENV || join(homedir(), ".base", "local.env"));
+export const webhookUrl = (root = ROOT, env = process.env, key = "teams_webhook_url") => {
+  const envKey = key.toUpperCase();
+  if (env[envKey] !== undefined) return env[envKey].trim();
+  return readWebhook(join(root, "backend", ".env"), key) || readWebhook(pcEnvFile(env), key);
+};
+
+/**
+ * 이름 붙은 받는 사람 — `<이름>_webhook_url` 키의 이름과 별명(`<이름>_webhook_label`, 예: 기획자)만 돌려준다 (주소 값은 돌려주지 않는다).
+ * teams 는 기본 알림이라 뺀다
+ */
+export const recipients = (root = ROOT, env = process.env) => {
+  const names = new Map();
+  for (const file of [join(root, "backend", ".env"), pcEnvFile(env)]) {
+    try {
+      for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
+        const url = line.match(/^\s*([a-z0-9]+)_webhook_url\s*=\s*\S/);
+        if (url && url[1] !== "teams" && !names.has(url[1])) names.set(url[1], "");
+        const label = line.match(/^\s*([a-z0-9]+)_webhook_label\s*=\s*(.+?)\s*$/);
+        if (label) names.set(label[1], label[2].replace(/^['"]|['"]$/g, ""));
+      }
+    } catch {}
+  }
+  return [...names].filter(([name]) => webhookUrl(root, env, `${name}_webhook_url`)).map(([name, label]) => ({ name, label })).sort((a, b) => a.name.localeCompare(b.name));
 };
 
 /** phase 커밋 → { title, done[], todo[], next, failed } */
@@ -158,6 +183,22 @@ export const retryCard = (stages, service, step, attempt, blockers = "", advice 
 export const textCard = (title, body = "", service = serviceName()) =>
   card([...head(service, title), ...(body ? [text(body, { spacing: "Small" })] : [])]);
 
+/** 사람에게 보내는 글 — 본문은 줄마다 한 덩어리 (빈 줄은 문단 사이) */
+export const messageCard = (title, body = "", service = serviceName()) => {
+  const blocks = [];
+  let gap = false;
+  for (const raw of body.split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    if (!line) {
+      gap = blocks.length > 0;
+      continue;
+    }
+    blocks.push(text(line, { spacing: gap ? "Medium" : "Small" }));
+    gap = false;
+  }
+  return card([...head(service, title), ...blocks]);
+};
+
 // ── 이 PC 에서 만든 커밋마다 ─────────────────────────────────
 
 /** 단계 커밋인가 — "[개발] 2단계 - 예약" · 옛 양식 "feat: phase 2: 예약" (게이트의 phaseOfSubject 와 같다) */
@@ -238,6 +279,19 @@ if (isMain) {
   };
   if (command === "status") {
     console.log(url ? "있음" : "없음");
+  } else if (command === "list") {
+    const names = recipients();
+    console.log(names.length ? names.map((r) => (r.label ? `${r.name} · ${r.label}` : r.name)).join("\n") : "없음");
+  } else if (command === "to" && args[0] && args[1]) {
+    const to = webhookUrl(ROOT, process.env, `${args[0].toLowerCase()}_webhook_url`);
+    if (!to) {
+      console.log(`주소 없음: backend/.env 의 ${args[0].toLowerCase()}_webhook_url`);
+      process.exitCode = 1;
+    } else {
+      const ok = await send(to, messageCard(args[1], args[2] ?? "", project));
+      console.log(ok ? "보냄" : "실패 — 팀즈가 받지 않았다 (주소가 잘렸거나 흐름이 꺼졌다)");
+      process.exitCode = ok ? 0 : 2;
+    }
   } else if (command === "commits") {
     // 주소가 없으면 기준도 안 잡는다 — 주소를 넣은 뒤 처음 부를 때 기준을 잡는다
     if (url) {
@@ -265,7 +319,7 @@ if (isMain) {
   } else if (command === "text" && args[0]) {
     payload = textCard(args[0], args[1] ?? "", project);
   } else {
-    console.log('사용법: teams.mjs commits | phase <커밋> | plan "<요약>" | retry "<단계>" "<n/최대>" "<고칠 것 | …>" ["<권고 | …>"] | text "<제목>" "<내용>" | status');
+    console.log('사용법: teams.mjs commits | to <이름> "<제목>" "<내용>" | list | phase <커밋> | plan "<요약>" | retry "<단계>" "<n/최대>" "<고칠 것 | …>" ["<권고 | …>"] | text "<제목>" "<내용>" | status');
     process.exitCode = 1;
   }
   if (payload && url) process.exitCode = (await send(url, payload)) ? 0 : 2;

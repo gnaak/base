@@ -109,6 +109,9 @@ bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드�
 - **스킬 · 커맨드 안에서 부르는 하위 에이전트는 `run_in_background: false`** (병렬은 한 메시지에 여러 개) — 백그라운드 완료 알림이 턴을 바꿔 흐름이 끊긴다
 - 세기 · 찾기는 셸 대신 Grep 도구로. 새 프로젝트에서는 `.claude/` 가 git 밖이라 루트 검색에서 빠진다 — 그 안을 찾을 때는 경로를 준다
 - `.claude/` 의 에이전트 · 스킬 · 훅을 고칠 때는 `.claude/README.md` 를 먼저 읽는다
+- **사람이 "○○ 한테 보내" 라고 할 때만** 팀즈로 보낸다 — `node scripts/teams.mjs list` 로 받는 사람(이름 · 별명, 예: `seoknam · 기획자`)을 보고
+  `node scripts/teams.mjs to <이름> "<제목>" "<내용>"`. 스스로 · 훅에서 보내지 않는다. 글 · 링크만 간다 (파일은 첨부 안 됨 — 링크로).
+  보낸 뒤 보낸 글을 그대로 보여 준다. 받는 사람 주소는 이 PC 의 `~/.base/local.env` 에 `<이름>_webhook_url` · `<이름>_webhook_label` 로 — `backend/.env` 에 두면 백엔드가 모르는 키라 기동을 거부한다
 
 ## 무인 개발 — 결정은 멈추지 않고 기록한다
 
