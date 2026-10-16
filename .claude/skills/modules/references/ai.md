@@ -14,6 +14,8 @@ PRD 10장(또는 사람)이 고른 업체 하나만 넣는다. 고르지 않았�
 | `gemini` | `infra/ai/gemini.py` · `test_ai_gemini.py` | `"google-genai>=2.28.0",` | `gemini-3.8-flash` | **`websockets` 를 <17 로 끌어내린다** · 도구가 없어도 자동 함수 호출이 켜져 있어 어댑터가 끈다 · timeout 단위가 ms |
 
 모델은 설정값(`ai_model`)이다 — 비우면 위 기본값. 업체가 모델을 바꾸면 값 하나로 바꾼다. 비용이 PRD U\* 에 걸리면 `DECISIONS.md` 에.
+- 사람이 화면에서 기다리는 생성은 빠른 모델(flash 급)이 기본 — 큰 모델은 한 번에 수십 초가 걸린다. 기다리는 화면은 `Loading title estimateSeconds` (`DESIGN.md` 0장)
+- 업체가 거절 · 실패하면 같은 요청을 다른 업체로 한 번 더 (예비 업체 — 키가 둘 다 있을 때만). 결과에 어느 업체가 만들었는지 남긴다
 
 ## 1. 파일 복사 — `assets/ai/` → 저장소 같은 경로
 

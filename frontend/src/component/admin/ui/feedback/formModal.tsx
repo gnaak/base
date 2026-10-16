@@ -6,7 +6,7 @@ import Button from "@/component/admin/ui/form/button";
 /**
  * 모달 크기 타입
  */
-type Size = "sm" | "md" | "lg";
+type Size = "sm" | "md" | "lg" | "xl";
 
 /**
  * 헤더 정렬/타입
@@ -40,7 +40,7 @@ type FooterAlign = "left" | "center" | "right";
  * @property description     설명 텍스트
  *
  * @property children        모달 본문 영역에 렌더링할 내용
- * @property size            모달 전체 크기(sm/md/lg)
+ * @property size            모달 전체 크기(sm/md/lg/xl — xl 은 PDF · 문서 미리보기)
  * @property className       모달 컨테이너 커스텀 클래스
  * @property bodyClassName   바디 영역 커스텀 클래스
  *
@@ -61,7 +61,7 @@ interface FormModalProps {
   // header
   headerType?: HeaderType;
   title?: string;
-  description?: string;
+  description?: ReactNode;
 
   // body
   children?: ReactNode;
@@ -131,8 +131,9 @@ const FormModal = ({
   closeOnOverlay = true,
   showCloseIcon = true,
 }: FormModalProps) => {
+  // xl — 문서 미리보기처럼 넓게 (A4 폭 210mm ≈ 794px + 여백)
   const sizeClass =
-    size === "sm" ? "max-w-sm" : size === "lg" ? "max-w-lg" : "max-w-md";
+    size === "sm" ? "max-w-sm" : size === "lg" ? "max-w-lg" : size === "xl" ? "max-w-[880px]" : "max-w-md";
 
   const footerJustify =
     footerAlign === "left"
@@ -205,6 +206,9 @@ const FormModal = ({
           max-h-[90vh] flex flex-col
           ${className}
         `}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         onClick={handleContentClick}
       >
         {/* HEADER */}

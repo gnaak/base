@@ -50,7 +50,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
     return (
       <div className="flex h-screen w-full flex-col items-center justify-center gap-4 bg-bg px-6 text-center">
         <h1 className="text-lg font-semibold text-text-main">
-          문제가 발생했습니다
+          문제가 생겼어요
         </h1>
         <p className="max-w-md break-words text-sm text-text-sub">
           {error.message}

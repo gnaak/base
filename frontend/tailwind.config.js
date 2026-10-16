@@ -175,6 +175,8 @@ export default {
           DEFAULT: "rgb(var(--point-blue) / <alpha-value>)",
           bg: "rgb(var(--info-bg) / <alpha-value>)",
         },
+        // 형광펜 (노랑) — 나란히 비교하는 두 안의 차이 칠하기
+        highlight: "rgb(var(--highlight) / <alpha-value>)",
         overlay: "rgb(var(--overlay) / <alpha-value>)",
         surface: { raised: "rgb(var(--surface-raised) / <alpha-value>)" },
         skeleton: {

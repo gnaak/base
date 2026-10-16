@@ -67,6 +67,7 @@
     --error-bg: 255 241 240;
     --warning-bg: 255 251 235;
     --info-bg: 235 245 255; /* #ebf5ff Vercel pill bg */
+    --highlight: 254 240 138; /* 형광펜 — 나란히 비교하는 두 안의 차이 (yellow-200) */
 
     /* ── Overlay / Surface ─────────────────── */
     /* 원래 Vercel을 따라 흰 backdrop(250 250 250)이었는데, --bg와 --bg-card가
@@ -143,6 +144,7 @@
     --error-bg: 32 8 8;
     --warning-bg: 32 24 6;
     --info-bg: 6 18 32;
+    --highlight: 113 63 18; /* 밝은 글자가 위에서 읽히는 어두운 노랑 (yellow-900) */
 
     /* ── Overlay / Surface ─────────────────── */
     --overlay: 0 0 0;
