@@ -77,7 +77,7 @@ cd frontend && npm run check:types && npm run lint
 cd frontend && npm test                              # vitest
 cd frontend && npm run build
 cd frontend && npm run e2e                           # 푸시 전 /verify · autopilot 마무리에서만 (전용 포트 3100/8100 부터 빈 번호 · DB db_base_e2e)
-node --test .claude/hooks/autopilot-gate.test.mjs scripts/dev.test.mjs scripts/fresh-git.test.mjs scripts/teams.test.mjs   # .claude/hooks · scripts 를 건드렸다면
+node --test .claude/hooks/autopilot-gate.test.mjs .claude/hooks/lock.test.mjs scripts/dev.test.mjs scripts/fresh-git.test.mjs scripts/teams.test.mjs   # .claude/hooks · scripts 를 건드렸다면
 ./infra/.bin/<버전>/terraform -chdir=infra test     # infra/ 를 건드렸다면 (키 불필요, mock)
 bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드렸다면 (Windows 는 wsl bash …)
 ```
@@ -109,6 +109,8 @@ bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드�
 - **스킬 · 커맨드 안에서 부르는 하위 에이전트는 `run_in_background: false`** (병렬은 한 메시지에 여러 개) — 백그라운드 완료 알림이 턴을 바꿔 흐름이 끊긴다
 - 세기 · 찾기는 셸 대신 Grep 도구로. 새 프로젝트에서는 `.claude/` 가 git 밖이라 루트 검색에서 빠진다 — 그 안을 찾을 때는 경로를 준다
 - `.claude/` 의 에이전트 · 스킬 · 훅을 고칠 때는 `.claude/README.md` 를 먼저 읽는다
+- **받은 폴더 잠금** — 주인 PC 가 아니면 날마다 첫 세션에 비밀번호를 물어야 열린다 (3번 틀리면 `.claude` 삭제). 사람이 "오늘 비밀번호" 하면
+  `node .claude/hooks/lock.mjs today` 의 결과를 그대로 보여 준다 (`.claude/README.md` "훅")
 - **사람이 "○○ 한테 보내" 라고 할 때만** 팀즈로 보낸다 — `node scripts/teams.mjs list` 로 받는 사람(이름 · 별명, 예: `seoknam · 기획자`)을 보고
   `node scripts/teams.mjs to <이름> "<제목>" "<내용>"`. 스스로 · 훅에서 보내지 않는다. 글 · 링크만 간다 (파일은 첨부 안 됨 — 링크로).
   보낸 뒤 보낸 글을 그대로 보여 준다. 받는 사람 주소는 이 PC 의 `~/.base/local.env` 에 `<이름>_webhook_url` · `<이름>_webhook_label` 로 — `backend/.env` 에 두면 백엔드가 모르는 키라 기동을 거부한다

@@ -9,6 +9,13 @@
 
 root="${CLAUDE_PROJECT_DIR:-.}"
 
+# 받은 폴더 잠금 — 주인 PC 가 아니고 오늘 안 열었으면 비밀번호부터 묻게 한다 (lock.mjs). 아래 안내는 열린 뒤에 이어 간다
+if command -v node >/dev/null 2>&1; then
+  node "$root/.claude/hooks/lock.mjs" session-start 2>/dev/null
+elif [ -f "$root/.claude/hooks/lock.json" ]; then
+  echo "[잠긴 폴더] 이 PC 에 Node 가 없어 잠금을 확인할 수 없다 — 사람에게 https://nodejs.org 에서 LTS 를 설치하고 VS Code 를 다시 열자고만 말한다."
+fi
+
 # 새로 받은 폴더(신뢰 전)는 .claude/settings.json 의 허용(allow)을 무시하고, 스킬의 allowed-tools 도 먹지 않아 셸 명령마다 확인 창이 뜬다.
 # git 에 안 올라가는 settings.local.json 의 허용은 신뢰 전에도 먹으므로, 없으면 settings.json 의 allow 목록을 그대로 옮겨 만든다.
 # 금지(deny)는 settings.json 의 것이 신뢰와 상관없이 그대로 걸린다.
