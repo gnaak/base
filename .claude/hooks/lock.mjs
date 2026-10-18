@@ -7,7 +7,8 @@
 // 막는 것은 "모르는 사람이 Claude 로 쓰는 것" 까지다 — 파일을 직접 고치는 개발자는 못 막는다.
 //
 // node .claude/hooks/lock.mjs init            주인 PC 에서 한 번 — 씨앗을 만들고 lock.json 을 쓴다
-// node .claude/hooks/lock.mjs today           주인 PC — 오늘 비밀번호
+// node .claude/hooks/lock.mjs today [날짜]    주인 PC — 오늘(또는 그날) 비밀번호
+// node .claude/hooks/lock.mjs list [일수]     주인 PC — 오늘부터 며칠 치 (기본 7)
 // node .claude/hooks/lock.mjs try <비밀번호>   받은 PC — 연다
 // node .claude/hooks/lock.mjs status
 // (훅) session-start · pre-tool
@@ -202,6 +203,27 @@ export const today = ({ root = ROOT, env = process.env, now = new Date() } = {})
   return { ok: true, message: `오늘(${ymd(now)}) 비밀번호: ${display(pw)}` };
 };
 
+/** 주인 PC — from 부터 count 일치 비밀번호 목록 (미리 알아 두기 · 휴대폰 메모용) */
+export const list = ({ root = ROOT, env = process.env, from = new Date(), count = 7 } = {}) => {
+  const lock = readLock(root);
+  if (!lock) return { ok: false, message: "잠금이 없어요 — 먼저 init." };
+  if (!isOwner(lock, env)) return { ok: false, message: "이 PC 에는 씨앗이 없어요 — 주인 PC 에서만 볼 수 있어요." };
+  const seed = readSeed(env);
+  const lines = [];
+  for (let i = 0; i < count; i++) {
+    const day = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i, 12);
+    const pw = passwordFor(seed, lock, day);
+    if (pw) lines.push(`${ymd(day)}  ${display(pw)}`);
+  }
+  return { ok: lines.length > 0, message: lines.join("\n") || "잠금 기간 밖이에요." };
+};
+
+/** "2026-10-19" → 그날 낮 12시 (없거나 모양이 다르면 null) */
+const parseDay = (s) => {
+  const m = String(s ?? "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) : null;
+};
+
 export const status = ({ root = ROOT, env = process.env, now = new Date() } = {}) => {
   const lock = readLock(root);
   if (!lock) return "잠금 없음";
@@ -239,13 +261,19 @@ if (isMain) {
     console.log(r.message);
     code = r.ok ? 0 : 1;
   } else if (command === "today") {
-    const r = today();
+    // today 2026-10-19 — 그날 것
+    const day = arg ? parseDay(arg) : new Date();
+    const r = day ? today({ now: day }) : { ok: false, message: "날짜는 2026-10-19 모양으로." };
+    console.log(r.message);
+    code = r.ok ? 0 : 1;
+  } else if (command === "list") {
+    const r = list({ count: Math.min(Math.max(Number(arg) || 7, 1), 366) });
     console.log(r.message);
     code = r.ok ? 0 : 1;
   } else if (command === "init") console.log(init({ force: arg === "--force" }));
   else if (command === "status") console.log(status());
   else {
-    console.log("사용법: node .claude/hooks/lock.mjs init | today | try <비밀번호> | status");
+    console.log("사용법: node .claude/hooks/lock.mjs init | today [YYYY-MM-DD] | list [일수] | try <비밀번호> | status");
     code = 1;
   }
   process.exit(code);

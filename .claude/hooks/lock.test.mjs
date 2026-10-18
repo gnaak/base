@@ -9,6 +9,7 @@ import {
   chain,
   init,
   isLocked,
+  list,
   makeLock,
   passwordFor,
   preTool,
@@ -120,4 +121,15 @@ test("여는 명령 모양", () => {
   assert.ok(LOCK_COMMAND.test('node "./.claude/hooks/lock.mjs" status'));
   assert.ok(!LOCK_COMMAND.test("node .claude/hooks/lock.mjs try abcd; ls"));
   assert.ok(!LOCK_COMMAND.test("cd x && node .claude/hooks/lock.mjs try abcd"));
+});
+
+test("list — 주인 PC 는 며칠 치를 미리 볼 수 있고, 각 줄이 그날 비밀번호다", () => {
+  const { root, env } = setup({ owner: true });
+  const r = list({ root, env, from: DAY0, count: 3 });
+  assert.ok(r.ok);
+  const lines = r.message.split("\n");
+  assert.equal(lines.length, 3);
+  assert.match(lines[1], /^2026-10-19 {2}/);
+  assert.ok(verify(lines[1].split(/\s+/)[1], lockOf(), DAY1));
+  assert.equal(list({ ...setup(), from: DAY0 }).ok, false, "씨앗 없는 PC 는 못 본다");
 });
