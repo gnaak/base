@@ -47,6 +47,13 @@ const LOCK_MODULE = path.join(REPO, '.claude', 'hooks', 'lock.mjs');
 const dayOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 let gateDay = '';
 const gateFails = [];
+// 받은 PC 에서 오늘 아직 안 연 폴더인가 — 잠금 훅이 안 걸리는 말만 하는 직원(settingSources 없음)에게 쓴다
+async function folderLocked() {
+  if (!existsSync(LOCK_MODULE)) return false;
+  const lock = await import(pathToFileURL(LOCK_MODULE).href);
+  return lock.isLocked();
+}
+
 async function checkGate(password) {
   const now = Date.now();
   while (gateFails.length && now - gateFails[0] > 10 * 60_000) gateFails.shift();
@@ -790,6 +797,10 @@ async function run(lane, text, target, scene) {
     };
     const s = target ? STAFF.get(target) : null;
     if (s && !AGENTS.has(agentOf(s))) { // 말만 하는 직원
+      if (await folderLocked()) { // 프로젝트 설정(잠금 훅) 없이 도는 세션이라, 잠긴 폴더면 여기서 막는다
+        emit({ type: 'chat', who: target, text: '출입 확인부터 해 주세요~ 로비 게이트에서 오늘 비밀번호를 찍으면 얘기할 수 있어요.' }, true);
+        return;
+      }
       Object.assign(options, {
         systemPrompt: talkPrompt(s), model: 'sonnet', tools: [], settingSources: [], strictMcpConfig: true,
         canUseTool: async () => ({ behavior: 'deny', message: '말만 하는 자리다.' }),

@@ -112,12 +112,16 @@ export const isLocked = ({ root = ROOT, env = process.env, now = new Date(), ses
   return !isUnlocked(readState(root), now, sessionId);
 };
 
-// 잠긴 동안 열어 두는 것 — 비밀번호를 묻는 창과 여는 명령 하나. `&&` · `;` 같은 걸 붙이면 막는다
+// 잠긴 동안 열어 두는 것 — 비밀번호를 묻는 창과 여는 명령 하나, 사무실 띄우기. `&&` · `;` 같은 걸 붙이면 막는다
+// 사무실은 잠겨 있어도 띄운다 — 출입 게이트가 같은 비밀번호를 묻고, 사무실에서 도는 세션도 이 훅에 똑같이 막힌다
 const OPEN_TOOLS = new Set(["AskUserQuestion", "ToolSearch"]);
 export const LOCK_COMMAND = /^\s*node\s+"?(?:\.\/)?\.claude[\\/]hooks[\\/]lock\.mjs"?\s+(?:try\s+[A-Za-z0-9-]{4,20}|status)\s*$/;
+export const OFFICE_COMMAND = /^\s*node\s+"?(?:\.\/)?scripts[\\/]office\.mjs"?(?:\s+--open)?\s*$/;
 
 const lockedReason = (fails) =>
-  "[잠긴 폴더] 오늘 비밀번호로 열어야 쓸 수 있다. AskUserQuestion 으로 \"오늘 비밀번호를 입력해 주세요 (템플릿 주인에게 받은 8자리)\" 를 묻고 " +
+  "[잠긴 폴더] 오늘 비밀번호로 열어야 쓸 수 있다. " +
+  "사무실(scripts/office.mjs)이 있으면 묻기 전에 `node scripts/office.mjs --open` 하나로 사무실부터 브라우저에 연다 (잠겨 있어도 이 명령은 된다 — 사무실 출입 게이트에서도 같은 비밀번호로 열린다). " +
+  "AskUserQuestion 으로 \"오늘 비밀번호를 입력해 주세요 (템플릿 주인에게 받은 8자리)\" 를 묻고 " +
   "(선택지는 [모르겠어요] 하나 — 답은 직접 입력 칸으로 받는다), 받은 값으로 셸에서 `node .claude/hooks/lock.mjs try <비밀번호>` 하나만 부른다 (앞뒤에 다른 명령을 붙이지 않는다). " +
   `${MAX_FAILS}번 틀리면 이 폴더의 .claude 가 지워진다는 것을 묻기 전에 한 줄로 알린다` +
   (fails > 0 ? ` — 지금까지 ${fails}번 틀렸다 (남은 기회 ${MAX_FAILS - fails}번).` : ".") +
@@ -134,6 +138,7 @@ export const preTool = (input, { root = ROOT, env = process.env, now = new Date(
     if (sessionId) writeState(root, { ...readState(root), pending: sessionId });
     return null;
   }
+  if ((tool === "Bash" || tool === "PowerShell") && OFFICE_COMMAND.test(input?.tool_input?.command ?? "")) return null;
   return lockedReason(readState(root).fails ?? 0);
 };
 

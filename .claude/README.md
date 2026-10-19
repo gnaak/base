@@ -33,7 +33,8 @@
 - **StopFailure** — 사용 한도 · API 오류로 멈춘 시각을 적고, (Windows) 풀리는 시각에 작업 스케줄러로 보이지 않는 Claude 를 띄워 `/autopilot 이어서`
 - **잠자기 막기**(`autopilot-gate.mjs awake on/off`) — `/start` · `/plan` 이 켜고, autopilot 이 끝나거나 훅이 6시간 안 오면 풀린다
 - **받은 폴더 잠금**(`lock.mjs` · `lock.sh`, PreToolUse `*` + SessionStart) — 주인 PC 가 아니면 날마다 첫 세션에 그날 비밀번호를 물을 때까지
-  모든 도구를 막는다 (비밀번호 묻기와 `node .claude/hooks/lock.mjs try <비밀번호>` 만 연다). 연 세션은 날이 바뀌어도 열려 있다 (밤새 도는 autopilot).
+  모든 도구를 막는다 (비밀번호 묻기와 `node .claude/hooks/lock.mjs try <비밀번호>`, 사무실 띄우기 `node scripts/office.mjs --open` 만 연다 —
+  사무실 게이트도 같은 비밀번호를 묻는다 — 게이트는 틀려도 지우지 않고 10분에 5번까지만). 연 세션은 날이 바뀌어도 열려 있다 (밤새 도는 autopilot).
   3번 틀리면 그 폴더의 `.claude` 를 지운다. 주인 = `~/.base/local.env` 의 `lock_seed` 가 `lock.json` 의 끝값과 맞는 PC —
   다른 PC 에서도 주인이려면 그 줄을 옮긴다. 비밀번호는 해시 체인이라 폴더의 값으로 오늘 · 내일 것을 못 만든다.
   Node 가 없으면 확인할 수 없어 막는다. 파일을 직접 고치는 개발자는 못 막는다 — "모르는 사람이 Claude 로 쓰는 것" 까지
