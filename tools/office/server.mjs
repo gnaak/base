@@ -7,7 +7,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -32,6 +32,78 @@ const OFFICE_NOTE = [
   '파일 수정이나 명령 실행은 대표가 화면에서 결재해야 진행될 수 있다. 반려되면 그 일은 건너뛰고 왜 못 했는지 보고한다.',
   '대표에게 하는 답은 짧게 쓴다. 팀장 보고는 결론 위주로 옮긴다.',
 ].join('\n');
+
+// ── 로비 출입 게이트 ──────────────────────────────────
+// 오늘 비밀번호(받은 폴더 잠금과 같은 해시 사슬 — .claude/hooks/lock.mjs)로 한 번 확인하면 그날은 지나간다.
+// 맞으면 이 폴더의 잠금도 열어 VS Code 에서 따로 묻지 않게 한다. 틀려도 여기선 .claude 를 지우지 않는다 — 10분에 5번까지
+const LOCK_MODULE = path.join(REPO, '.claude', 'hooks', 'lock.mjs');
+const dayOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+let gateDay = '';
+const gateFails = [];
+async function checkGate(password) {
+  const now = Date.now();
+  while (gateFails.length && now - gateFails[0] > 10 * 60_000) gateFails.shift();
+  if (gateFails.length >= 5) return { status: 429, ok: false, message: '여러 번 틀렸어요. 10분 뒤에 다시 해 주세요' };
+  if (!existsSync(LOCK_MODULE)) return { status: 200, ok: true, message: '잠금이 없는 폴더라 그냥 들어가요' };
+  const lock = await import(pathToFileURL(LOCK_MODULE).href);
+  const conf = lock.readLock();
+  if (!conf) return { status: 200, ok: true, message: '잠금이 없는 폴더라 그냥 들어가요' };
+  if (!lock.verify(password, conf, new Date())) {
+    gateFails.push(now);
+    return { status: 401, ok: false, message: `비밀번호가 틀렸어요 (남은 기회 ${5 - gateFails.length}번)` };
+  }
+  if (lock.isLocked()) lock.tryUnlock(password); // 받은 PC 면 VS Code 쪽 잠금도 같이 연다
+  gateDay = dayOf();
+  saveState();
+  emit({ type: 'gate', passed: true });
+  return { status: 200, ok: true, message: '확인됐습니다. 들어가세요~' };
+}
+
+// ── 로비 입주사 새 소식 ────────────────────────────────
+// staff.json 의 tenants — feed(RSS · Atom 공식 블로그)가 있으면 그걸, 없으면 hn(해커뉴스 검색, 추천 30점 이상).
+// 주소는 명부에 적힌 것만 가져온다 (화면이 주소를 보내지 않는다). 30분 동안 다시 묻지 않는다
+const newsCache = new Map(); // tenant id -> { at, data }
+const ENTITY = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const unxml = (v) => String(v ?? '')
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/<[^>]+>/g, '')
+  .replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => (e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENTITY[e] ?? m))
+  .trim();
+function parseFeed(xml) {
+  const items = [];
+  for (const b of (xml.match(/<item[\s>][\s\S]*?<\/item>|<entry[\s>][\s\S]*?<\/entry>/g) ?? []).slice(0, 40)) {
+    const pick = (tag) => b.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`))?.[1] ?? '';
+    const title = unxml(pick('title'));
+    const link = unxml(pick('link')) || b.match(/<link[^>]*href="([^"]+)"/)?.[1] || '';
+    const when = new Date(unxml(pick('pubDate') || pick('published') || pick('updated') || pick('dc:date')));
+    if (title && /^https?:\/\//.test(link)) items.push({ title: title.slice(0, 200), link, date: Number.isNaN(when.getTime()) ? '' : when.toISOString() });
+  }
+  return items.sort((a, b) => (b.date > a.date ? 1 : -1)).slice(0, 8);
+}
+async function tenantNews(id) {
+  const t = (ORG.tenants ?? []).find((v) => v.id === id);
+  if (!t) return null;
+  const hit = newsCache.get(id);
+  if (hit && Date.now() - hit.at < 30 * 60_000) return hit.data;
+  const get = (url) => fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (office lobby news)' }, signal: AbortSignal.timeout(10_000) });
+  let data;
+  try {
+    if (t.feed) {
+      const res = await get(t.feed);
+      data = { source: '공식 블로그', items: res.ok ? parseFeed(await res.text()) : [] };
+    } else {
+      const q = encodeURIComponent(t.hn ?? t.name);
+      const res = await get(`https://hn.algolia.com/api/v1/search_by_date?query=${q}&tags=story&numericFilters=points%3E%3D30&hitsPerPage=8`);
+      const hits = res.ok ? (await res.json()).hits ?? [] : [];
+      data = { source: '해커뉴스에 올라온 글', items: hits.map((h) => ({ title: String(h.title ?? '').slice(0, 200), link: /^https?:\/\//.test(h.url ?? '') ? h.url : `https://news.ycombinator.com/item?id=${h.objectID}`, date: h.created_at ?? '' })) };
+    }
+  } catch {
+    data = { source: '', items: [], error: '소식을 가져오지 못했어요' };
+  }
+  data.page = t.page;
+  if (data.items.length) newsCache.set(id, { at: Date.now(), data });
+  return data;
+}
 
 // ── 상태 ────────────────────────────────────────────
 const clients = new Set();
@@ -60,13 +132,14 @@ try {
   steps.push(...(saved.steps ?? []));
   for (const [lane, id] of Object.entries(saved.sessions ?? {})) sessions.set(lane, id);
   for (const [id, list] of Object.entries(saved.reports ?? {})) reports.set(id, list);
+  gateDay = saved.gateDay ?? '';
 } catch { /* 처음 켰을 때는 파일이 없다 */ }
 let stateTimer = null;
 function saveState() {
   if (stateTimer) return;
   stateTimer = setTimeout(() => {
     stateTimer = null;
-    writeFile(STATE_FILE, JSON.stringify({ history, steps, sessions: Object.fromEntries(sessions), reports: Object.fromEntries(reports) })).catch(() => {});
+    writeFile(STATE_FILE, JSON.stringify({ history, steps, sessions: Object.fromEntries(sessions), reports: Object.fromEntries(reports), gateDay })).catch(() => {});
   }, 1000);
 }
 
@@ -119,6 +192,7 @@ function snapshot() {
     words: Object.fromEntries(lastWord),
     approvals: [...pending.values()].map((p) => p.event),
     meeting: meetingOn,
+    gate: { passed: gateDay === dayOf() },
     ...busyState(),
   };
 }
@@ -765,6 +839,10 @@ async function handlePost(pathname, body, res) {
       submit(text, cleanScene(body.scene));
       return reply(res, 202, 'ok');
     }
+    case '/gate': {
+      const r = await checkGate(String(body.password ?? '').slice(0, 40));
+      return reply(res, r.status, JSON.stringify({ ok: r.ok, message: r.message }), 'application/json; charset=utf-8');
+    }
     case '/approve': {
       const item = pending.get(String(body.id ?? ''));
       if (!item) return reply(res, 404, '이미 처리된 결재입니다');
@@ -799,6 +877,11 @@ const server = http.createServer(async (req, res) => {
     if (!HOSTS.has(req.headers.host ?? '')) return reply(res, 421, '잘못된 주소');
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (req.method === 'GET' && url.pathname === '/events') return openEvents(req, res, url);
+    if (req.method === 'GET' && url.pathname === '/news') {
+      if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
+      const data = await tenantNews(url.searchParams.get('id') ?? '');
+      return data ? reply(res, 200, JSON.stringify(data), 'application/json; charset=utf-8') : reply(res, 404, '없는 회사');
+    }
     if (req.method === 'GET' && url.pathname === '/profile') {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
       const card = await profile(url.searchParams.get('id') ?? '');

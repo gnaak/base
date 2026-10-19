@@ -132,6 +132,7 @@ function layoutWorld(asp) {
   if (ground?.single) { // 1층 로비, 그 밖: 건물 앞 보도 · 흡연 부스 · 차도
     const lobby = makeLobby(org, ground, OUT);
     layouts.set(LOBBY, lobby);
+    for (const s of lobby.seats ?? []) spots.set(s.id, { floor: LOBBY, kind: s.stand ? 'stand' : 'seat', x: s.x, y: s.y, dir: s.dir, canvas: s.stand ? offscreen(16, 22) : offscreen(20, 22), drawn: '' });
     const lb = offscreen(lobby.W, lobby.H);
     drawScene(lb.getContext('2d'), lobby);
     backgrounds.set(LOBBY, lb);
@@ -147,6 +148,7 @@ function layoutWorld(asp) {
   }
   for (const [id, v] of visits) if (!restSpot(v)) visits.delete(id);
   errands.clear(); // 들를 자리 좌표가 바뀌었다
+  buildNpcs();
   snapAll();
   if (player.seated || !player.placed) seatPlayer();
   else if (blocked(player.x, player.y, player.floor, true)) placeAtStairs(player.floor);
@@ -202,6 +204,12 @@ const doorState = new Map(); // '층:x:y' -> 열림
 const doorKey = (floor, d) => `${floor}:${d.x}:${d.y}`;
 const doorOpen = (floor, d) => doorState.get(doorKey(floor, d)) === true;
 
+// 로비 출입 게이트: 오늘 비밀번호로 한 번 확인하면(gatePass) 그날은 E 로 찍고 지나간다. 나갈 때(위 → 아래)는 그냥 열린다.
+// 직원은 출입증이 있어 막지 않는다 (길 찾기 격자에 넣지 않는다)
+let gatePass = false;
+let gateOpenUntil = 0;
+const gateOpen = (g) => performance.now() < gateOpenUntil || player.y < g.y; // 안쪽(위)에 있으면 나가는 길
+
 // doors: 닫힌 문도 막는다 (나만 — 직원 길 찾기 격자에는 넣지 않는다)
 function blocked(x, y, floor, doors = false) {
   const L = layouts.get(floor);
@@ -210,6 +218,7 @@ function blocked(x, y, floor, doors = false) {
   if (box.x < L.left || box.x + box.w > L.right || box.y < L.top || box.y + box.h > L.H - 18) return true;
   const hits = (b) => box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y;
   if (doors && (L.doors ?? []).some((d) => !doorOpen(floor, d) && hits(d))) return true;
+  if (doors && (L.gates ?? []).some((g) => !gateOpen(g) && hits(g))) return true;
   return L.blockers.some(hits);
 }
 
@@ -217,6 +226,7 @@ const inside = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 
 function approachPoint(spot) {
   if (spot.kind === 'point') return { x: spot.x, y: spot.y + 6 };
+  if (spot.kind === 'stand') return { x: spot.x + 8, y: spot.y + 52 }; // 카운터 앞에서 말을 건다
   if (spot.kind === 'exec') return spot.dir === 'right' ? { x: spot.x + 46, y: spot.y + spot.len / 2 } : { x: spot.x + 24, y: spot.y + 46 }; // 책상 앞에서 마주 본다
   if (spot.kind === 'cubicle') return spot.flip ? { x: spot.x + 20, y: spot.y } : { x: spot.x + 20, y: spot.y + 44 };
   return spot.dir === 'down' ? { x: spot.x + 10, y: spot.y - 6 } : { x: spot.x + 10, y: spot.y + 28 };
@@ -240,6 +250,8 @@ function findTarget() {
   if (player.using) return { kind: 'use', i: player.using.i, s: player.using.s };
   const L = layouts.get(player.floor);
   for (const [to, r] of Object.entries(L.links ?? {})) if (L.lobby && inside(player.x, player.y, r)) return { kind: 'link', to: Number(to) };
+  for (const g of L.gates ?? []) if (player.y > g.y && inside(player.x, player.y, { x: g.x - 4, y: g.y, w: g.w + 8, h: 22 })) return { kind: 'gate' };
+  for (const t of L.tenants ?? []) if (inside(player.x, player.y, t.zone)) return { kind: 'tenant', tenant: t };
   if (!L.lobby && inside(player.x, player.y, L.stairs)) return { kind: 'stairs' };
   if (L.smokeArea && inside(player.x, player.y, L.smokeArea)) return { kind: 'smoke' };
   const phone = phoneBox(player.floor);
@@ -255,6 +267,7 @@ function findTarget() {
   };
   for (const [id, spot] of spots) {
     if (spot.floor !== player.floor) continue;
+    if (['barista', 'lobby'].includes(people.get(id)?.person.post)) continue; // 바리스타 · 안내개미는 말 걸기 대상이 아니다 (카운터 앞 E 는 주문)
     if (id === 'founder') { // 내 자리는 의자 곁(위 · 아래)에서 앉는다
       consider(id, spot, chairPoint(spot));
       const below = chairBelow(spot);
@@ -301,6 +314,16 @@ function talkText(id) {
 function act(down = false) {
   const target = player.seated ? findTarget() : player.target; // 앉아 있을 땐 힌트가 없어 대상을 새로 본다 (전화)
   if (!target) return;
+  if (target.kind === 'tenant') { // 다른 회사 문: 새 소식
+    if ($('news-panel')) closeNews();
+    else openNews(target.tenant);
+    return;
+  }
+  if (target.kind === 'gate') { // 출입증 찍기 — 처음이면 비밀번호
+    if (gatePass) { gateOpenUntil = performance.now() + 2500; greetAtGate('딩동~ 들어가세요'); }
+    else openGatePrompt();
+    return;
+  }
   if (target.kind === 'link') { // 로비: 엘리베이터 → 사무실, 정문 → 밖
     if (!down) moveTo(target.to, player.floor);
     return;
@@ -400,6 +423,13 @@ function updatePlayer(dt) {
   if (dy) {
     if (free(player.x, ny)) player.y = ny;
     else if (!dx) slide('x', Math.sign(dy));
+  }
+  if (dy < 0 && !$('gate-modal') && player.floor === LOBBY) { // 게이트에 부딪혔다: 오늘 확인했으면 자동으로 찍히고, 아니면 비밀번호부터
+    const g = (layouts.get(LOBBY).gates ?? []).find((v) => player.x > v.x - 2 && player.x < v.x + v.w + 2 && player.y > v.y && player.y - v.y < 14);
+    if (g && blocked(player.x, player.y - 2, player.floor, true)) {
+      if (gatePass) { gateOpenUntil = performance.now() + 2500; greetAtGate('딩동~'); }
+      else { keys.clear(); openGatePrompt(); }
+    }
   }
   player.dir = dx !== 0 && Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
   player.moving = true;
@@ -644,7 +674,7 @@ function updateTrips(dt) {
 // ── 대표를 알아보기 ────────────────────────────────
 // 걷거나 쉬는 직원 곁에 가면 멈춰서 대표 쪽을 보고 한마디 한다. 멀어지면 하던 걸 계속한다.
 const HELLO = ['대표님!', '앗, 대표님', '안녕하세요 대표님', '대표님 오셨어요?'];
-const REST_LINE = { 커피: '커피 한 잔 하실래요?', 간식: '이거 맛있어요', 탁구: '한 판 하실래요?', 게임: '잠깐만요, 이 판만…', TV: '이거 재밌어요', 물: '물 드릴까요?', 음료: '하나 뽑아 드릴까요?', 수다: '대표님도 앉으세요', 소파: '잠깐 쉬고 있었어요', 복사: '출력물 찾으러 왔어요', 화장실: '잠깐만요…!', '손 씻기': '손 좀 씻고 갈게요', 로비: '로비 공기가 좋네요' };
+const REST_LINE = { 커피: '커피 한 잔 하실래요?', 간식: '이거 맛있어요', 탁구: '한 판 하실래요?', 게임: '잠깐만요, 이 판만…', TV: '이거 재밌어요', 물: '물 드릴까요?', 음료: '하나 뽑아 드릴까요?', 수다: '대표님도 앉으세요', 소파: '잠깐 쉬고 있었어요', 복사: '출력물 찾으러 왔어요', 화장실: '잠깐만요…!', '손 씻기': '손 좀 씻고 갈게요', 로비: '로비 공기가 좋네요', 주문: '아이스 아메리카노 주세요~', 카페: '여기 라떼 맛있어요' };
 const ON_WAY = { rest: ['잠깐 쉬러 가요', '금방 올게요'], desk: ['자리로 가는 길이에요'], meeting: ['회의 들어가요'], board: ['이사회 들어가요'], out: ['외근 다녀올게요', '현장 다녀오겠습니다'], errand: ['잠깐 저쪽 좀 다녀올게요'] };
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const faceDir = (dx, dy) => (Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
@@ -692,8 +722,9 @@ const REST_ACT = {
   TV: ['TV 보러', 'TV 보는 중'], 커피: ['커피 마시러', '커피 마시는 중'], 물: ['물 마시러', '물 마시는 중'], 게임: ['오락기 하러', '오락기 하는 중'],
   수다: ['소파에서 쉬러', '소파에서 쉬는 중'], 탁구: ['탁구 치러', '탁구 치는 중'], 간식: ['간식 먹으러', '간식 먹는 중'], 음료: ['음료 뽑으러', '음료 마시는 중'], 소파: ['소파에서 쉬러', '소파에서 쉬는 중'],
   복사: ['출력물 찾으러', '출력물 챙기는 중'], 화장실: ['화장실 가러', '화장실'], '손 씻기': ['손 씻으러', '손 씻는 중'], 로비: ['로비에 쉬러', '로비 소파에서 쉬는 중'],
+  주문: ['커피 사러', '커피 주문하는 중'], 카페: ['카페에', '카페에서 쉬는 중'],
 };
-const REST_WHERE = { 소파: '손님 소파', 복사: '복합기 앞', 화장실: '화장실', '손 씻기': '화장실', 로비: '대기 소파' };
+const REST_WHERE = { 소파: '손님 소파', 복사: '복합기 앞', 화장실: '화장실', '손 씻기': '화장실', 로비: '대기 소파', 주문: '카페', 카페: '카페' };
 
 function doingText(id) {
   const state = people.get(id);
@@ -760,9 +791,20 @@ const USE = {
   수다: ['소파에 앉기', '소파에서 쉬는 중'], 소파: ['소파에 앉기', '소파에서 쉬는 중'], 상석: ['상석에 앉기', '상석에서 쉬는 중'],
   화장실: ['응가하기', '응가 중…'], '손 씻기': ['손 씻기', '손 씻는 중'], 복사: ['출력물 찾기', '출력물 챙기는 중'],
   TV: ['TV 보기', 'TV 보는 중'], 게임: ['오락기 하기', '오락기 하는 중'], 탁구: ['탁구 치기', '탁구 치는 중'], 로비: ['소파에 앉기', '로비 소파에서 쉬는 중'],
+  주문: ['커피 주문하기', '커피 기다리는 중'], 카페: ['카페에 앉기', '커피 마시는 중'],
 };
 
+// 카페 카운터에서 주문하면 바리스타가 받고, 조금 뒤 커피가 나온다
+function baristaServe() {
+  const bs = org.staff.filter((s) => s.post === 'barista');
+  if (!bs.length) return;
+  const b = pick(bs);
+  line(b.id, pick(['주문 도와드릴게요~', '어서 오세요~ 뭐 드릴까요?', '오늘의 원두 추천드려요~']));
+  setTimeout(() => { if (player.using?.s?.label === '주문') line(b.id, pick(['아이스 아메리카노 나왔습니다~', '따뜻한 라떼 나왔어요~', '맛있게 드세요~'])); }, 3500);
+}
+
 function useRest(i, s) {
+  if (s.label === '주문') baristaServe();
   player.using = { floor: player.floor, i, s, from: { x: player.x, y: player.y } }; // 일어나면 앉으러 온 자리로
   player.x = s.x;
   player.y = s.y;
@@ -1323,7 +1365,8 @@ function paintSpot(spot, state, mode, frame) {
   if (key === spot.drawn) return;
   spot.drawn = key;
   const ctx = spot.canvas.getContext('2d');
-  if (spot.kind === 'seat') drawSeat(ctx, state.look, mode, frame, spot.dir, { chair: !spot.bench });
+  if (spot.kind === 'stand') drawWalker(ctx, state.look, spot.dir, -1); // 카운터 뒤에 선 바리스타
+  else if (spot.kind === 'seat') drawSeat(ctx, state.look, mode, frame, spot.dir, { chair: !spot.bench });
   else if (spot.kind === 'exec' && spot.dir === 'right') drawExecSide(ctx, state.look, mode, frame, spot.len);
   else if (spot.kind === 'exec') drawExecDesk(ctx, state.look, mode, frame);
   else drawCubicle(ctx, state.look, mode, frame, { partition: spot.partition, color: spot.color, flip: spot.flip });
@@ -1486,7 +1529,7 @@ function renderProfile(id, card) {
     if (card.source) body.append(el('div', 'pf-src', card.source));
   }
   const actions = el('div', 'pf-actions');
-  if (!p.human && talkText(id)) {
+  if (!p.human && !['barista', 'lobby'].includes(p.post) && talkText(id)) {
     const talk = el('button', 'btn main', '말 걸기');
     talk.type = 'button';
     talk.onclick = () => { closeProfile(); talkTo(id); };
@@ -1500,6 +1543,108 @@ function passing(d) {
   const near = (x, y) => x > d.x - 10 && x < d.x + d.w + 10 && y > d.y - 10 && y < d.y + d.h + 10;
   for (const t of trips.values()) if (t.floor === floorNo && near(t.x, t.y)) return true;
   return false;
+}
+
+function drawGate(ctx, g, open) {
+  const p = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  if (open) { p('#9fd0ee', g.x, g.y + 1, 3, 4); p('#9fd0ee', g.x + g.w - 3, g.y + 1, 3, 4); p('#4ccb7a', g.x - 3, g.y - 2, 2, 2); return; } // 문짝이 양옆으로 접힘 · 초록불
+  p('#7f93a8', g.x, g.y + 1, g.w, 4); p('#c4e6f6', g.x + 1, g.y + 2, g.w / 2 - 2, 2); p('#c4e6f6', g.x + g.w / 2 + 1, g.y + 2, g.w / 2 - 2, 2); p('#d64545', g.x - 3, g.y - 2, 2, 2);
+}
+
+// 다른 회사 새 소식 창 — 서버가 공식 블로그(없으면 해커뉴스)에서 가져온다. 제목을 누르면 새 탭
+async function openNews(t) {
+  closeNews();
+  const box = el('section', 'news-panel');
+  box.id = 'news-panel';
+  box.style.setProperty('--tenant', t.color);
+  const head = el('div', 'news-head');
+  const close = el('button', 'btn', '닫기');
+  close.type = 'button';
+  close.onclick = closeNews;
+  head.append(el('strong', '', t.product ? `${t.name} · ${t.product}` : t.name), close);
+  const body = el('div', 'news-body', '불러오는 중…');
+  box.append(head, body);
+  $('stage-wrap').append(box);
+  try {
+    const res = await fetch(`/news?id=${encodeURIComponent(t.id)}`, { headers: { 'X-Office-Token': token } });
+    const data = await res.json();
+    if (!$('news-panel') || $('news-panel') !== box) return;
+    body.replaceChildren();
+    if (!data.items?.length) body.append(el('p', 'news-empty', data.error ?? '새 소식이 없어요'));
+    else {
+      if (data.source) body.append(el('p', 'news-source', data.source));
+      const list = el('ol', 'news-list');
+      for (const it of data.items) {
+        const li = el('li');
+        const a = el('a', '', it.title);
+        a.href = it.link;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        li.append(el('time', '', it.date ? it.date.slice(0, 10) : ''), a);
+        list.append(li);
+      }
+      body.append(list);
+    }
+    if (data.page) {
+      const more = el('a', 'news-more', '사이트에서 더 보기');
+      more.href = data.page;
+      more.target = '_blank';
+      more.rel = 'noopener noreferrer';
+      body.append(more);
+    }
+  } catch {
+    body.textContent = '소식을 가져오지 못했어요';
+  }
+}
+function closeNews() { $('news-panel')?.remove(); }
+
+// 안내개미가 한마디 (게이트 앞)
+function greetAtGate(text) {
+  const id = org.staff.find((s) => s.post === 'lobby')?.id;
+  if (id) line(id, text);
+}
+
+// 비밀번호 창 — 오늘 비밀번호(8자리)를 서버가 확인한다
+function openGatePrompt() {
+  if ($('gate-modal')) return;
+  const box = el('form', 'gate-modal');
+  box.id = 'gate-modal';
+  const input = el('input');
+  input.type = 'password';
+  input.autocomplete = 'off';
+  input.placeholder = '오늘 비밀번호 8자리';
+  const msg = el('p', 'gate-msg', '');
+  const row = el('div', 'row');
+  const cancel = el('button', 'btn', '닫기');
+  cancel.type = 'button';
+  const ok = el('button', 'btn main', '확인');
+  ok.type = 'submit';
+  row.append(cancel, ok);
+  box.append(el('strong', '', '출입 확인'), el('p', '', '비밀번호를 입력해 주세요'), input, msg, row);
+  const close = () => { box.remove(); $('scene').focus?.(); };
+  cancel.onclick = close;
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    ok.disabled = true;
+    const res = await api('/gate', { password: input.value });
+    const r = await res.json().catch(() => ({ ok: false, message: '확인하지 못했어요' }));
+    ok.disabled = false;
+    if (r.ok) {
+      gatePass = true;
+      gateOpenUntil = performance.now() + 3000;
+      greetAtGate(r.message);
+      close();
+      updateHint();
+    } else {
+      msg.textContent = r.message;
+      greetAtGate('비밀번호가 달라요~');
+      input.select();
+    }
+  });
+  $('stage-wrap').append(box);
+  greetAtGate('출입증 찍어 주세요~');
+  input.focus();
 }
 
 // 칸에 누가 앉아 있나 (쉬러 온 직원 또는 나)
@@ -1541,10 +1686,11 @@ function render(now) {
   }
   for (const d of L.doors ?? []) drawDoor(ctx, d, doorOpen(floorNo, d) || passing(d));
   for (const st of L.stalls ?? []) drawStallDoor(ctx, st, stallBusy(st));
+  for (const g of L.gates ?? []) drawGate(ctx, g, (player.floor === floorNo && gateOpen(g) && Math.abs(player.x - (g.x + g.w / 2)) < 20 && Math.abs(player.y - g.y) < 24) || passing(g));
   const list = [];
   for (const [id, spot] of spots) {
     if (spot.floor !== floorNo || !people.get(id)) continue;
-    list.push({ y: spot.y + (spot.kind === 'seat' ? 20 : spot.kind === 'exec' ? (spot.dir === 'right' ? spot.len - 2 : 36) : 40), draw: () => {
+    list.push({ y: spot.y + (spot.kind === 'seat' || spot.kind === 'stand' ? 20 : spot.kind === 'exec' ? (spot.dir === 'right' ? spot.len - 2 : 36) : 40), draw: () => {
       const state = people.get(id);
       const mode = modeOf(state, now);
       paintSpot(spot, state, mode, frame);
@@ -1613,6 +1759,17 @@ function render(now) {
     player.smoking = false;
     updateHint();
   }
+  if (floorNo === LOBBY) {
+    for (const n of npcs) {
+      if (n.hidden) continue;
+      list.push({ y: n.y, draw: () => {
+        const step = n.path ? Math.floor(n.walk / 0.16) % 2 : -1;
+        const key = `${n.dir}:${step}`;
+        if (key !== n.drawn) { n.drawn = key; drawWalker(n.canvas.getContext('2d'), n.look, n.dir, step); }
+        ctx.drawImage(n.canvas, Math.round(n.x - 8), Math.round(n.y - 20));
+      } });
+    }
+  }
   if (!player.seated && player.floor === floorNo) {
     list.push({ y: player.y, draw: () => {
       if (player.using) {
@@ -1680,6 +1837,66 @@ function drawWeatherFx(ctx, L, now) {
   }
 }
 
+// ── 로비의 다른 회사 사람들 ─────────────────────────
+// 입주사마다 둘, 회사 색 셔츠. 회사 문 · 카페 · 정문 사이를 오가고, 문이나 정문으로 들어가면 잠깐 사라졌다 나온다 (말은 안 한다)
+const npcs = [];
+function buildNpcs() {
+  const L = layouts.get(LOBBY);
+  if (!L || npcs.length) return;
+  for (const t of L.tenants ?? []) {
+    for (let k = 0; k < 2; k += 1) {
+      const id = `npc-${t.id}-${k}`;
+      const z = t.zone;
+      npcs.push({ id, look: lookFor({ id }, t.color, {}), x: z.x + z.w / 2, y: z.y + z.h / 2, path: null, k: 0, dest: null, dir: 'down', walk: 0, wait: 1 + Math.random() * 10, hidden: true, canvas: offscreen(16, 22), drawn: '' });
+    }
+  }
+}
+function npcDests() {
+  const L = layouts.get(LOBBY);
+  const door = linkPoint(LOBBY, OUT);
+  return [
+    ...(L.tenants ?? []).map((t) => ({ x: t.zone.x + t.zone.w / 2, y: t.zone.y + t.zone.h / 2, hide: true })),
+    ...L.rest.filter((r) => r.label === '주문').map((r) => ({ x: r.x, y: r.y })),
+    { x: door.x, y: door.y - 6, hide: true },
+  ];
+}
+function updateNpcs(dt) {
+  if (!layouts.has(LOBBY)) return;
+  for (const n of npcs) {
+    if (n.wait > 0) {
+      n.wait -= dt;
+      if (n.wait > 0) continue;
+      n.hidden = false;
+    }
+    if (!n.path) {
+      const dest = pick(npcDests());
+      const path = findPath(LOBBY, { x: n.x, y: n.y }, dest);
+      if (!path || path.length < 2) { n.wait = 2; continue; }
+      Object.assign(n, { path, k: 1, dest });
+    }
+    let budget = SPEED * 0.9 * dt;
+    n.walk += dt;
+    while (budget > 0 && n.path) {
+      const to = n.path[n.k];
+      const dx = to.x - n.x;
+      const dy = to.y - n.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.5) n.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+      if (d > budget) { n.x += (dx / d) * budget; n.y += (dy / d) * budget; break; }
+      n.x = to.x;
+      n.y = to.y;
+      budget -= d;
+      n.k += 1;
+      if (n.k >= n.path.length) { // 도착: 문이면 들어가 잠깐 사라지고, 아니면 잠깐 머문다
+        n.path = null;
+        n.hidden = Boolean(n.dest?.hide);
+        n.wait = n.hidden ? 6 + Math.random() * 14 : 2 + Math.random() * 6;
+        if (n.dest?.hide && Math.random() < 0.5) { const z = pick(layouts.get(LOBBY).tenants ?? []); if (z) { n.x = z.zone.x + z.zone.w / 2; n.y = z.zone.y + z.zone.h / 2; } } // 다른 문에서 나오기도 한다
+      }
+    }
+  }
+}
+
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -1687,6 +1904,7 @@ function frame(now) {
   updatePlayer(dt);
   noticePlayer(now);
   updateTrips(dt);
+  updateNpcs(dt);
   render(now);
 }
 function loop(now) {
@@ -1747,7 +1965,7 @@ function buildOverlay() {
   for (const t of L.labels ?? []) { // 밖: 흡연 구역 · 간판
     const tag = el('div', 'room-tag', t.name);
     overlay.append(tag);
-    overlayItems.push({ node: tag, x: t.x, y: t.y, anchor: 'left' });
+    overlayItems.push({ node: tag, x: t.x, y: t.y, anchor: t.anchor ?? 'left' });
   }
   for (const room of L.rooms) {
     if (!room.name) continue;
@@ -1766,7 +1984,8 @@ function buildOverlay() {
     if (!state) return;
     const { person } = state;
     const seat = spot.kind === 'seat';
-    const name = el('div', `name-tag${person.lead ? ' lead' : ''}${person.human ? ' human' : ''}`, seat ? person.name : label(person));
+    const stand = spot.kind === 'stand';
+    const name = el('div', `name-tag${person.lead ? ' lead' : ''}${person.human ? ' human' : ''}`, seat || stand ? person.name : label(person));
     if (!person.human) linkTag(name, id);
     const icon = el('div', 'icon');
     const bubble = el('div', 'bubble');
@@ -1774,6 +1993,10 @@ function buildOverlay() {
     const exec = spot.kind === 'exec';
     const side = exec && spot.dir === 'right'; // 이름표는 책상 아래, 아이콘은 머리 위
     const flip = spot.kind === 'cubicle' && spot.flip; // 마주 앉는 윗줄: 이름표는 자리 위쪽
+    if (stand) { // 카운터 뒤 바리스타: 이름표는 캐릭터 오른쪽 위
+      overlayItems.push({ id, place, node: name, icon, bubble, anchor: 'left', x: spot.x + 15, y: spot.y - 2, iconY: spot.y - 6 });
+      return;
+    }
     overlayItems.push({
       id, place, node: name, icon, bubble, anchor: 'center',
       x: spot.x + (seat ? 10 : side ? 18 : exec ? 24 : 20),
@@ -1828,6 +2051,10 @@ function updateHint() {
     text = 'E 끄기 · 부스 밖으로 나가면 꺼져요';
   } else if (t?.kind === 'smoke') {
     text = 'E 담배 피우기';
+  } else if (t?.kind === 'tenant') {
+    text = `E ${t.tenant.name} 새 소식 보기`;
+  } else if (t?.kind === 'gate') {
+    text = gatePass ? 'E 출입증 찍기' : 'E 출입증 찍기 · 오늘 비밀번호가 필요해요';
   } else if (t?.kind === 'link') {
     text = t.to === OUT ? 'E 밖으로 나가기 · 흡연 구역' : `E 엘리베이터 · ${floorName(t.to)} 사무실로`;
   } else if (t?.kind === 'stairs' && player.floor === OUT) {
@@ -1857,6 +2084,7 @@ function placeOverlay() {
     item.node.style.left = `${x}px`;
     item.node.style.top = `${item.y * scale}px`;
     item.node.classList.toggle('center', item.anchor === 'center');
+    if (item.anchor === 'right') item.node.style.transform = 'translateX(-100%)';
     if (item.icon) {
       item.icon.style.left = `${x}px`;
       item.icon.style.top = `${item.iconY * scale}px`;
@@ -2175,6 +2403,20 @@ function showTab(name) {
 }
 
 // ── 대표 책상 (채팅 · 결재) ───────────────────────
+// 말풍선 속 코드 블록(명령 등)에 복사 버튼
+function addCopyButtons(root) {
+  for (const pre of root.querySelectorAll('pre')) {
+    const text = pre.textContent.replace(/\n$/, '');
+    const btn = el('button', 'copy-btn', '복사');
+    btn.type = 'button';
+    btn.onclick = async () => {
+      try { await navigator.clipboard.writeText(text); btn.textContent = '복사됨'; } catch { btn.textContent = '복사 못 함'; }
+      setTimeout(() => { btn.textContent = '복사'; }, 1500);
+    };
+    pre.append(btn);
+  }
+}
+
 function addMessage(event) {
   const log = $('log');
   log.querySelector('.empty')?.remove();
@@ -2185,6 +2427,7 @@ function addMessage(event) {
     node = el('div', 'msg chief');
     const body = el('div', 'body');
     body.innerHTML = DOMPurify.sanitize(marked.parse(event.text));
+    addCopyButtons(body);
     const name = el('div', 'who', whoName(event.who || 'chief'));
     name.style.setProperty('--who', colorOf(event.who ?? 'chief'));
     node.append(name, body);
@@ -2197,6 +2440,7 @@ function addMessage(event) {
       const fold = el('details');
       const full = el('div', 'full');
       full.innerHTML = DOMPurify.sanitize(marked.parse(event.text));
+      addCopyButtons(full);
       fold.append(el('summary', '', event.line), full);
       body.append(fold);
     } else body.textContent = event.line;
@@ -2266,8 +2510,9 @@ function handle(event) {
         document.title = `${org.company.name} 사무실`;
         $('brand-name').textContent = org.company.name;
       }
-      if (org.floors.length === 1) document.querySelector('.keys').textContent = '방향키 · WASD 걷기 · E 말 걸기 · 앉기 · 직원 누르면 직원 카드 · Enter 채팅 · Esc 카드 닫기 · 걷기로';
+      if (org.floors.length === 1) document.querySelector('.keys').textContent = '방향키 · WASD 걷기 · E 말 걸기 · 앉기 · 쓰기(커피 · 소파 · 화장실 …) · 문 · 전화 · 입구 매트에서 로비로 · 직원 누르면 직원 카드 · Enter 채팅 · Esc 걷기로';
       meetingOn = event.meeting;
+      gatePass = Boolean(event.gate?.passed);
       connected = true;
       usage = event.usage ?? usage;
       $('log').replaceChildren();
@@ -2282,9 +2527,13 @@ function handle(event) {
       layouts.clear();
       aspect = 0;
       resize(true);
-      { // 주소 끝에 #2 처럼 층을 붙이면 그 층을 보여 준다
+      { // 주소 끝에 #2 처럼 층을 붙이면 그 층을 보여 준다. 오늘 아직 출입 게이트를 지나지 않았으면 로비 정문 안쪽에서 시작한다
         const asked = Number(location.hash.slice(1));
-        showFloor(first && floorNos().includes(asked) ? asked : first ? player.floor : floorNo);
+        if (first && !gatePass && layouts.has(LOBBY) && !floorNos().includes(asked)) {
+          moveTo(LOBBY, OUT);
+          player.dir = 'up';
+          buildPlayerTags();
+        } else showFloor(first && floorNos().includes(asked) ? asked : first ? player.floor : floorNo);
       }
       for (const item of event.history) addMessage(item);
       showEmpty();
@@ -2331,6 +2580,10 @@ function handle(event) {
     case 'meeting':
       setMeeting(event.on);
       break;
+    case 'gate':
+      gatePass = Boolean(event.passed);
+      updateHint();
+      break;
     case 'busy':
       setBusy(event.busy, event.queued, event.since);
       break;
@@ -2375,6 +2628,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeProfile();
     closePhone();
+    closeNews();
   } else if (MOVE[e.code]) {
     keys.add(MOVE[e.code]);
     e.preventDefault();

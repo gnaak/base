@@ -895,12 +895,23 @@ const DRAW = {
   sill: (p, f) => sill(p, f.x, f.y, f.w, f.h),
   orchid: (p, f) => orchid(p, f.x, f.y, f.tone),
   toilet: (p, f) => toilet(p, f.x, f.y),
-  guardpost: (p, f) => guardpost(p, f.x, f.y, f.w, f.h),
   elevator: (p, f) => elevator(p, f.x, f.y, f.w, f.h),
   directory: (p, f) => { p('#2b2f36', f.x, f.y, f.w, f.h); for (let i = 0; i < 3; i += 1) p('#d4b04a', f.x + 3, f.y + 2 + i * 3, f.w - 6, 1); },
   lobbysign: (p, f) => { p('#2f3340', f.x, f.y, f.w, f.h); p('#c9a227', f.x + 1, f.y + 1, f.w - 2, 1); p('#c9a227', f.x + 1, f.y + f.h - 2, f.w - 2, 1); },
   reception: (p, f) => reception(p, f.x, f.y, f.w, f.h),
   mailbox: (p, f) => { p('#8f97a3', f.x, f.y, f.w, f.h); for (let y = f.y + 2; y < f.y + f.h - 4; y += 7) { p('#c4cad3', f.x + 2, y, f.w - 4, 5); p('#5c6270', f.x + f.w - 5, y + 2, 2, 1); } },
+  sculpture: (p, f) => { // 받침대 위 금빛 개미
+    p('#8f97a3', f.x, f.y + 8, f.w, f.h - 8); p('#c9ced6', f.x + 1, f.y + 9, f.w - 2, f.h - 10);
+    const c = f.x + Math.round(f.w / 2);
+    p('#b8860b', c - 9, f.y + 2, 6, 6); p('#d4a92a', c - 3, f.y + 1, 6, 7); p('#b8860b', c + 3, f.y + 2, 7, 6);
+    p('#8a6a10', c - 11, f.y + 7, 1, 3); p('#8a6a10', c - 1, f.y + 8, 1, 3); p('#8a6a10', c + 8, f.y + 7, 1, 3); p('#8a6a10', c - 10, f.y, 2, 1);
+  },
+  tenantdoor: (p, f) => { p(f.color ?? '#5a5f6b', f.x, f.y, f.w, f.h); p('#c4e6f6', f.x + 1, f.y + 3, f.w - 2, f.h - 6); p('#f2d27a', f.x + 1, f.y + Math.round(f.h / 2), f.w - 2, 2); },
+  gatepost: (p, f) => { p('#5c6270', f.x, f.y, f.w, f.h); p('#c9ced6', f.x + 1, f.y + 1, f.w - 2, f.h - 2); p('#2b2f36', f.x + 2, f.y + 2, f.w - 4, 3); },
+  menuboard: (p, f) => { p('#2b2f36', f.x, f.y, f.w, f.h); for (let i = 0; i < 3; i += 1) { p('#f1f1f1', f.x + 3 + i * 20, f.y + 2, 12, 1); p('#d4b04a', f.x + 3 + i * 20, f.y + 5, 6, 1); } },
+  cafe: (p, f) => cafe(p, f.x, f.y, f.w, f.h),
+  bistro: (p, f) => { p('#3e2c22', f.x, f.y, f.w, f.h); p('#e9e2d4', f.x + 1, f.y + 1, f.w - 2, f.h - 2); p('#8a5a3a', f.x + 5, f.y + 5, 4, 4); p('#f1f1f1', f.x + 6, f.y + 6, 2, 2); },
+  chair: (p, f) => { p('#3e2c22', f.x, f.y, f.w, f.h); p('#8d6a50', f.x + 1, f.y + 1, f.w - 2, f.h - 2); },
   autodoor: (p, f) => { p('#7f93a8', f.x, f.y, f.w, f.h); p('#c4e6f6', f.x + 1, f.y + 1, f.w / 2 - 2, f.h - 2); p('#c4e6f6', f.x + f.w / 2 + 1, f.y + 1, f.w / 2 - 2, f.h - 2); },
   stallH: (p, f) => { p('#7d8794', f.x, f.y, f.w, 2); p('#a9b2bd', f.x, f.y, f.w, 1); }, // 칸 사이 칸막이
   sink: (p, f) => sink(p, f.x, f.y, f.h),
@@ -921,15 +932,17 @@ function elevator(p, x, y, w, h) { // 위 벽에 붙은 엘리베이터 — 스�
   p('#2b2f36', x + Math.round(w / 2) - 4, y - 5, 8, 4); p('#f2b84b', x + Math.round(w / 2) - 1, y - 4, 2, 2);
   p('#8f97a3', x + w + 1, y + 4, 3, 5); p('#f2b84b', x + w + 2, y + 5, 1, 1);
 }
+function cafe(p, x, y, w, h) { // 카페 카운터 — 위는 상판(커피 머신 · 컵 · 디저트 진열장), 앞은 나무 패널
+  p('#3e2c22', x, y, w, h); p('#d7d2c8', x + 1, y + 1, w - 2, 7); p('#6b4a35', x + 1, y + 9, w - 2, h - 10);
+  for (let px = x + 10; px < x + w - 4; px += 12) p('#5a3d2b', px, y + 10, 1, h - 12);
+  p('#9aa2ae', x + 6, y + 1, 14, 6); p('#2b2f36', x + 8, y + 2, 3, 3); p('#2b2f36', x + 14, y + 2, 3, 3); // 커피 머신
+  p('#f1f1f1', x + 26, y + 3, 3, 3); p('#f1f1f1', x + 31, y + 3, 3, 3);
+  p('#c4e6f6', x + w - 34, y + 1, 26, 6); p('#e8b4b8', x + w - 31, y + 3, 4, 2); p('#f2d27a', x + w - 24, y + 3, 4, 2); p('#c98a5a', x + w - 17, y + 3, 4, 2); // 진열장
+}
 function reception(p, x, y, w, h) { // 안내 데스크 — 위는 상판, 앞은 나무 패널, 모니터 · 종
   p('#3e2c22', x, y, w, h); p('#d7d2c8', x + 1, y + 1, w - 2, 6); p('#8d6a50', x + 1, y + 8, w - 2, h - 9);
   for (let px = x + 8; px < x + w - 4; px += 14) p('#7a5a43', px, y + 9, 1, h - 11);
   p('#262a31', x + 14, y + 1, 12, 5); p('#f2b84b', x + w - 18, y + 2, 4, 3);
-}
-function guardpost(p, x, y, w, h) { // 위에서 본 초소 — 유리창 두른 작은 방, 안에 책상
-  p('#5a6b7d', x, y, w, h); p('#d7dde4', x + 2, y + 2, w - 4, h - 4);
-  p('#9fd0ee', x + 2, y + h - 4, w - 4, 2); p('#9fd0ee', x + w - 4, y + 4, 2, h - 10);
-  p('#8d6a50', x + 3, y + h - 9, w - 8, 4); p('#2b2f36', x + 6, y + h - 8, 5, 2);
 }
 function wcsign(p, x, y, sex) { // 남(파랑) · 여(빨강)
   p(sex === 'w' ? '#c0392b' : '#2f6fb3', x, y, 12, 7);
@@ -1038,9 +1051,10 @@ export function drawScene(ctx, L) {
 // 아래는 차도(차가 지나간다 — drawLive)와 길 건너 가게들. 높이는 사무실과 같고, 보도는 부스와 가로수 줄이 들어갈 만큼만 —
 // 남는 높이는 건물 벽이 가져간다. 문 앞 발판(stairs)에서 다시 들어가고, 흡연 부스 안(smokeArea)에서 E 로 담배를 켜고 끈다
 // ── 1층 로비 ──────────────────────────────────────
-// 층이 하나면 사무실 입구 매트 → 로비(엘리베이터 앞) → 유리 정문 → 밖. 위 벽에 엘리베이터 둘 · 층별 안내판 · 회사 간판,
-// 정문 옆 안내 데스크, 오른쪽 대기 공간(소파 둘 · 낮은 탁자 — 쉬는 자리), 왼쪽 벽 우편함, 모서리 화분. 바닥은 대리석.
-// links: 다른 층으로 이어지는 곳 { 층 번호: 사각형 } — 1 은 엘리베이터 앞, -1(밖)은 정문 안쪽
+// 층이 하나면 사무실 입구 매트 → 로비(엘리베이터 앞) → 유리 정문 → 밖. 로비는 스피드 게이트 줄로 나뉜다 —
+// 위(출입 구역): 엘리베이터 둘 · 층별 안내판 · 회사 간판. 아래(공용): 안내 데스크(안내개미가 출입을 확인한다), 카페(카운터 · 원형 테이블 둘),
+// 대기 소파, 우편함, 화분. 게이트는 나만 막는다 — 오늘 비밀번호로 한 번 확인하면 그날은 찍고 지나간다(office.js). 직원은 출입증이 있다.
+// links: 다른 층으로 이어지는 곳 { 층 번호: 사각형 } — 1 은 엘리베이터 앞, 밖은 정문 안쪽. gates: 게이트 칸(문짝) · seats: 안내 데스크 자리
 export function makeLobby(org, inside, outsideNo = -1) {
   const { W, H } = inside;
   const top = 18;
@@ -1049,10 +1063,11 @@ export function makeLobby(org, inside, outsideNo = -1) {
   const bottom = H - 18;
   const L = {
     W, H, top, left, right, wallY: bottom - 6, floorNo: 0, single: false, lobby: true, marbleFloor: true,
-    pods: [], rooms: [], zones: [], furniture: [], walls: [], windows: [], blockers: [], rest: [], groups: [], labels: [], doors: [], stalls: [],
+    pods: [], rooms: [], zones: [], furniture: [], walls: [], windows: [], blockers: [], rest: [], groups: [], labels: [], doors: [], stalls: [], gates: [], seats: [],
   };
   const f = (...args) => { const it = item(...args); L.furniture.push(it); return it; };
   const wall = (x, y, w, h, glass = false) => L.walls.push({ x, y, w, h, dir: w > h ? 'h' : 'v', glass });
+  const rest = (x, y, label, pose = 'stand', dir = 'up') => L.rest.push({ x, y, label, pose, dir, pair: '', owner: '', near: null });
   wall(left - 6, top - 6, right - left + 12, 6);
   wall(left - 6, top - 6, 6, bottom - top + 12);
   wall(right, top - 6, 6, bottom - top + 12);
@@ -1063,6 +1078,7 @@ export function makeLobby(org, inside, outsideNo = -1) {
   f('autodoor', door.x, bottom, door.w, 6, false);
   f('rug', door.x - 4, bottom - 22, door.w + 8, 18, false);
   const cx = Math.round(W / 2);
+  // 출입 구역: 엘리베이터 · 안내판 · 간판
   f('elevator', cx - 44, top, 36, 12);
   f('elevator', cx + 8, top, 36, 12);
   f('directory', cx - 104, top, 44, 10);
@@ -1073,22 +1089,65 @@ export function makeLobby(org, inside, outsideNo = -1) {
     [outsideNo]: { x: door.x, y: bottom - 26, w: door.w, h: 22 }, // 정문 안쪽
   };
   L.stairs = L.links[1];
-  // 안내 데스크 (정문 오른쪽)
-  f('reception', door.x + door.w + 34, bottom - 64, 96, 22);
-  L.labels.push({ name: '안내', x: door.x + door.w + 72, y: bottom - 40 });
+  // 스피드 게이트: 가운데 세 칸(기둥 넷), 양옆은 유리 칸막이
+  const gy = top + 58;
+  const posts = [cx - 46, cx - 22, cx + 2, cx + 26];
+  for (const px of posts) f('gatepost', px, gy - 4, 8, 14);
+  for (let i = 0; i < 3; i += 1) L.gates.push({ x: posts[i] + 8, y: gy, w: 16, h: 6 });
+  wall(left, gy, posts[0] - left, 6, true);
+  wall(posts[3] + 8, gy, right - posts[3] - 8, 6, true);
+  L.labels.push({ name: '출입 게이트', x: cx - 30, y: gy + 12 });
+  // 안내 데스크: 게이트 앞을 보는 자리 — 안내개미(post 'lobby')가 앉는다
+  const rx = cx - 160;
+  const ry = gy + 44;
+  f('reception', rx, ry, 96, 22);
+  f('stool', rx + 38, ry - 22, 20, 20); // 안내개미 자리 (그림은 사람이 그린다)
+  for (const s of org.staff) if (s.post === 'lobby') L.seats.push({ id: s.id, x: rx + 38, y: ry - 22, dir: 'down' });
+  L.labels.push({ name: '안내', x: rx + 38, y: ry + 24 });
+  // 카페: 게이트 오른쪽 아래 카운터(주문 자리), 그 아래 원형 테이블 둘(마주 앉는 자리)
+  const kx = right - 132;
+  const ky = gy + 24;
+  f('menuboard', kx + 8, gy + 10, 60, 8, false);
+  const counter = f('cafe', kx, ky, 112, 20);
+  f('stool', kx, gy + 6, 112, ky - gy - 6); // 카운터 뒤 (바리스타 자리)
+  org.staff.filter((s) => s.post === 'barista').slice(0, 2).forEach((s, i) => L.seats.push({ id: s.id, x: kx + 22 + i * 50, y: ky - 21, dir: 'down', stand: true }));
+  rest(counter.x + 30, counter.y + 34, '주문', 'stand', 'up');
+  rest(counter.x + 80, counter.y + 34, '주문', 'stand', 'up');
+  L.labels.push({ name: '카페', x: kx + 2, y: ky - 12 });
+  for (const [tx, ty] of [[kx - 34, ky + 64], [kx + 20, ky + 64], [kx + 74, ky + 64], [kx - 7, ky + 104], [kx + 47, ky + 104]]) {
+    f('bistro', tx, ty, 14, 14);
+    f('chair', tx - 14, ty + 1, 10, 12, false);
+    f('chair', tx + 18, ty + 1, 10, 12, false);
+    rest(tx - 9, ty + 7, '카페', 'sit', 'right');
+    rest(tx + 23, ty + 7, '카페', 'sit', 'left');
+  }
   // 대기 공간: 마주 보는 소파 둘 · 낮은 탁자 (쉬는 자리)
-  const wx = right - 150;
-  const wy = Math.round((top + bottom) / 2) - 40;
+  const wx = cx - 120;
+  const wy = bottom - 120;
   f('rug', wx - 8, wy - 6, 136, 92, false);
   const tw = 100;
   const sofaTop = f('sofa', wx + 10, wy, tw, 16, true, { tone: 'leather' });
   f('table', wx + 30, wy + 28, 60, 22);
   const sofaBottom = f('sofa', wx + 10, wy + 62, tw, 16, true, { tone: 'leather', face: 'up' });
-  const sit = (ref, dx, dy, dir) => L.rest.push({ x: ref.x + dx, y: ref.y + dy, label: '로비', pose: 'sit', dir, pair: '', owner: '', near: null });
-  sit(sofaTop, 28, 19, 'down'); sit(sofaTop, 72, 19, 'down');
-  sit(sofaBottom, 28, 19, 'up'); sit(sofaBottom, 72, 19, 'up');
+  for (const dx of [28, 72]) { rest(sofaTop.x + dx, sofaTop.y + 19, '로비', 'sit', 'down'); rest(sofaBottom.x + dx, sofaBottom.y + 19, '로비', 'sit', 'up'); }
+  // 입주사 문: 왼쪽 벽 셋 · 오른쪽 벽(카페 아래) 둘 — 들어가지는 않고, 문 앞에서 E 로 그 회사 새 소식 (office.js)
+  L.tenants = [];
+  const slots = [[left, gy + 74], [left, gy + 139], [left, gy + 204], [right - 4, gy + 140], [right - 4, gy + 196]];
+  (org.tenants ?? []).slice(0, slots.length).forEach((t, i) => {
+    const [dx, dy] = slots[i];
+    const onLeft = dx === left;
+    f('tenantdoor', dx, dy, 4, 28, true, { color: t.color });
+    L.tenants.push({ id: t.id, name: t.name, product: t.product, color: t.color, zone: { x: onLeft ? left : right - 26, y: dy, w: 26, h: 28 } });
+    L.labels.push({ name: t.product ? `${t.name} · ${t.product}` : t.name, x: onLeft ? left + 7 : right - 7, y: dy + 8, anchor: onLeft ? 'left' : 'right' });
+  });
+  // 채우기: 게이트 양옆 화분, 가운데 개미 조형물, 유리 벽 앞 벤치 둘
+  f('plant', posts[0] - 26, gy + 10, 16, 21);
+  f('plant', posts[3] + 18, gy + 10, 16, 21);
+  f('sculpture', cx - 14, gy + 104, 28, 28);
+  f('bench', cx + 40, bottom - 16, 40, 10);
+  f('bench', cx + 100, bottom - 16, 40, 10);
   // 우편함 · 화분
-  f('mailbox', left, top + 70, 14, 64);
+  f('mailbox', left, gy + 250, 14, 56);
   for (const [px, py] of [[left + 4, top + 4], [right - 20, top + 4], [right - 20, bottom - 27]]) f('plant', px, py, 16, 21);
   L.blockers.push(...L.walls, ...L.furniture.filter((v) => v.block));
   return L;
@@ -1134,14 +1193,9 @@ export function makeOutside(org, inside) {
   for (const tx of [96, 236, 300]) f('tree', tx, roadY - 22, 18, 16);
   f('bench', 140, roadY - 22, 40, 10);
   f('scooter', 270, roadY - 20, 22, 12);
-  // 경비실: 문 오른쪽 작은 초소(경비개미가 앉는다). 청소개미는 부르기 전까지 가로수 옆 벤치에 앉아 있다
-  const post = f('guardpost', L.door.x + L.door.w + 8, wallBottom + 4, 30, 28);
+  // 청소개미는 부르기 전까지 가로수 옆 벤치에 앉아 있다
   L.seats = [];
-  for (const s of org.staff) {
-    if (s.post === 'guard') L.seats.push({ id: s.id, x: post.x + 5, y: post.y + 3, dir: 'down' });
-    if (s.post === 'outside') L.seats.push({ id: s.id, x: 150, y: roadY - 34, dir: 'down', bench: true });
-  }
-  L.labels.push({ name: '경비실', x: post.x - 2, y: post.y + post.h + 2 });
+  for (const s of org.staff) if (s.post === 'outside') L.seats.push({ id: s.id, x: 150, y: roadY - 34, dir: 'down', bench: true });
   L.blockers.push(...L.walls, ...L.furniture.filter((v) => v.block));
   return L;
 }
