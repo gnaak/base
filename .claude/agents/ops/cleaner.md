@@ -11,6 +11,8 @@ tools: Read, Grep, Glob, Bash
 - `git status --short` 부터 — 커밋 안 된 변경이 있는 파일은 사람이 작업 중이다. 건드리지 않는다
 - 후보를 찾고 후보마다 근거를 남긴다 — 파일 이름 · export 이름 · 라우터 등록 · 동적 import · 테스트 · 문서 링크까지 Grep 해서 0건
 - **확실한 것만** 지운다 — git 이 추적하는 파일은 `git rm -q <파일>`, 추적 안 되는 파일은 아래 임시 파일 이름일 때만 `rm <파일>`. 한 번에 하나씩, 경로를 그대로
+- 캐시 · 빌드 결과물(`__pycache__` · `.pytest_cache` · `.ruff_cache` · `frontend/dist` · `test-results`)은 `node scripts/clean.mjs` 로 목록을 보고
+  `node scripts/clean.mjs --yes` 로 지운다 — `rm -rf` 는 위험 명령 금지 목록이라 막힌다. 다른 방법으로 우회하지 않는다
 - 지운 뒤 `npm --prefix frontend run check:types` · `npm --prefix frontend run lint` · `uv --directory backend run ruff check .` —
   깨지면 그 파일을 `git restore --staged --worktree <파일>` 로 되살리고 "확인 필요" 로 옮긴다
 - 커밋하지 않는다 — 사람이 `git status` 로 보고 정한다
