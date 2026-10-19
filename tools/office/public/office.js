@@ -1718,7 +1718,16 @@ function spawnWalker(at, goal) {
   if (!dest) return;
   const path = findPath(OUT, at, dest);
   if (!path || path.length < 2) return;
-  walkers.push({ id, look: lookFor({ id }, t?.color ?? '#5a6b7d', {}), x: at.x, y: at.y, path, k: 1, dir: 'down', walk: 0, goal, dest, slot: dest.slot, waiting: false, umbrella: UMBRELLAS[walkerSeq % UMBRELLAS.length], canvas: offscreen(16, 22), drawn: '' });
+  const w = { id, look: lookFor({ id }, t?.color ?? '#5a6b7d', {}), x: at.x, y: at.y, path, k: 1, dir: 'down', walk: 0, goal, dest, slot: dest.slot, waiting: false, umbrella: UMBRELLAS[walkerSeq % UMBRELLAS.length], canvas: offscreen(16, 22), drawn: '' };
+  walkers.push(w);
+  return w;
+}
+function spawnBuddy(lead) { // 앞사람 바로 뒤에서 같은 길을 따라 걷는 짝 — 걸으면서 얘기한다
+  const tenants = org.tenants ?? [];
+  const t = tenants.length ? tenants[(walkerSeq + 2) % tenants.length] : null;
+  const id = `walker-${walkerSeq += 1}`;
+  const back = lead.path[1].x >= lead.x ? -13 : 13;
+  walkers.push({ ...lead, id, look: lookFor({ id }, t?.color ?? '#5a6b7d', {}), x: lead.x + back, umbrella: UMBRELLAS[walkerSeq % UMBRELLAS.length], canvas: offscreen(16, 22), drawn: '' });
 }
 function stopSlot() { // 정류장 줄에서 빈 자리 — 표지판 쪽부터 왼쪽으로 한 줄, 14칸씩 (겹쳐 서지 않는다). 5명까지 — 그 왼쪽은 가로등
   const O = layouts.get(OUT);
@@ -1747,7 +1756,8 @@ function updateOutside(now, dt) {
     if (evening && Math.random() < 0.45) spawnWalker(linkPoint(OUT, LOBBY), 'stop');
     else {
       const rows = [O.wallBottom + 26, O.busStop.y - 32]; // 건물 앞 · 정류장 뒤
-      spawnWalker({ x: Math.random() < 0.5 ? 8 : O.W - 8, y: pick(rows) }, Math.random() < 0.2 ? 'door' : 'pass');
+      const lead = spawnWalker({ x: Math.random() < 0.5 ? 8 : O.W - 8, y: pick(rows) }, Math.random() < 0.2 ? 'door' : 'pass');
+      if (lead && walkers.length < 16 && Math.random() < 0.4) spawnBuddy(lead); // 둘이 같이 걸으며 얘기한다
     }
   }
   for (let i = walkers.length - 1; i >= 0; i -= 1) {
@@ -1985,6 +1995,7 @@ function render(now) {
   drawNight(ctx, L);
   if (L.outside) drawWeatherFx(ctx, L, now);
   syncFloatTags(now);
+  syncChatter(now);
   placePlayerTags();
 }
 
@@ -2039,7 +2050,7 @@ function buildNpcs() {
     for (let k = 0; k < 2; k += 1) {
       const id = `npc-${t.id}-${k}`;
       const z = t.zone;
-      npcs.push({ id, look: lookFor({ id }, t.color, {}), x: z.x + z.w / 2, y: z.y + z.h / 2, path: null, k: 0, dest: null, dir: 'down', walk: 0, wait: 1 + Math.random() * 10, hidden: true, canvas: offscreen(16, 22), drawn: '' });
+      npcs.push({ id, mate: `npc-${t.id}-${1 - k}`, look: lookFor({ id }, t.color, {}), x: z.x + z.w / 2, y: z.y + z.h / 2, path: null, k: 0, dest: null, dir: 'down', walk: 0, wait: 1 + Math.random() * 10, hidden: true, canvas: offscreen(16, 22), drawn: '' });
     }
   }
 }
@@ -2049,6 +2060,7 @@ function npcDests() {
   return [
     ...(L.tenants ?? []).map((t) => ({ x: t.zone.x + t.zone.w / 2, y: t.zone.y + t.zone.h / 2, hide: true })),
     ...L.rest.filter((r) => r.label === '주문').map((r) => ({ x: r.x, y: r.y })),
+    ...(L.hangouts ?? []).map((h) => ({ x: h.x, y: h.y, meet: true })),
     { x: door.x, y: door.y - 6, hide: true },
   ];
 }
@@ -2065,6 +2077,13 @@ function updateNpcs(dt) {
       const path = findPath(LOBBY, { x: n.x, y: n.y }, dest);
       if (!path || path.length < 2) { n.wait = 2; continue; }
       Object.assign(n, { path, k: 1, dest });
+      const mate = npcs.find((m) => m.id === n.mate);
+      const join = dest.meet ? Math.random() < 0.75 : Math.hypot(mate?.x - n.x, mate?.y - n.y) < 40 && Math.random() < 0.5; // 수다 자리면 짝을 불러 만나고, 아니면 옆에 있던 짝이 따라간다
+      if (mate && !mate.hidden && !mate.path && join) {
+        const md = { ...dest, x: dest.x + 14 };
+        const mp = findPath(LOBBY, { x: mate.x, y: mate.y }, md);
+        if (mp && mp.length > 1) Object.assign(mate, { path: mp, k: 1, dest: md, wait: 0 });
+      }
     }
     let budget = SPEED * 0.9 * dt;
     n.walk += dt;
@@ -2082,10 +2101,107 @@ function updateNpcs(dt) {
       if (n.k >= n.path.length) { // 도착: 문이면 들어가 잠깐 사라지고, 아니면 잠깐 머문다
         n.path = null;
         n.hidden = Boolean(n.dest?.hide);
-        n.wait = n.hidden ? 6 + Math.random() * 14 : 2 + Math.random() * 6;
+        n.wait = n.hidden ? 6 + Math.random() * 14 : n.dest?.meet ? 8 + Math.random() * 8 : 2 + Math.random() * 6; // 수다 자리에선 오래 선다
         if (n.dest?.hide && Math.random() < 0.5) { const z = pick(layouts.get(LOBBY).tenants ?? []); if (z) { n.x = z.zone.x + z.zone.w / 2; n.y = z.zone.y + z.zone.h / 2; } } // 다른 문에서 나오기도 한다
       }
     }
+  }
+}
+
+// ── 지나가는 사람들의 잡담 ──────────────────────────
+// 로비의 다른 회사 사람들 · 밖의 행인은 둘이 붙어 서 있거나 같은 쪽으로 나란히 걸으면 가끔 몇 마디 주고받는다
+// (같이 다니는 짝 · 정류장 줄 · 카페 앞). 멀어지면 멈춘다. 지금 보는 층에서만 돈다
+const SMALL_TALK = [
+  ['점심 뭐 먹지?', '김밥집 어때요?', '또요? ㅋㅋ'],
+  ['오늘 회의 몇 시예요?', '세 시요', '아 맞다 ㅠ'],
+  ['커피 한잔 할래요?', '좋죠! 제가 살게요'],
+  ['어제 배포 잘 됐어요?', '새벽에 롤백했어요…', '헉 고생했어요'],
+  ['주말에 뭐 해요?', '그냥 푹 쉬려고요', '최고네요'],
+  ['새 모델 나왔다던데요?', '벌써요? 또요?', '따라가기 힘드네요 ㅋㅋ'],
+  ['요즘 GPU 구하기 힘들대요', '그러니까요…'],
+  ['저 다음 주 휴가예요', '부럽다~ 어디 가요?', '제주도요!'],
+  ['그 PR 봤어요?', '아직요, 지금 볼게요'],
+  ['오늘 야근각이에요', '화이팅…'],
+  ['여기 라떼 맛있어요', '오 다음에 먹어 볼게요'],
+  ['요즘 바쁘죠?', '정신없어요 ㅋㅋ'],
+];
+function smallTalk() {
+  const h = hourNow();
+  const extra = [];
+  if (raining()) extra.push(['비 엄청 오네요', '우산 챙기길 잘했어요'], ['신발 다 젖었어요 ㅠ', '저도요…']);
+  if (weatherNow?.kind === 'snow') extra.push(['눈 온다!', '퇴근길 막히겠다…']);
+  if (h >= 7 && h < 10) extra.push(['좋은 아침이에요~', '커피부터 마셔야겠어요'], ['어제 늦게 잤어요?', '네… 졸려요']);
+  if (h >= 11 && h < 14) extra.push(['배고프다…', '밥 먹으러 가요!'], ['점심 뭐 드셨어요?', '국밥이요', '역시 ㅋㅋ'], ['식후 커피 콜?', '콜!']);
+  if (!raining() && weatherNow?.kind !== 'snow' && h >= 10 && h < 17) extra.push(['오늘 날씨 좋네요', '산책하기 딱이에요']);
+  if (h >= 17 && h < 22) extra.push(['오늘 고생 많았어요', '내일 봬요~'], ['버스 금방 오겠죠?', '앱 보니까 3분이요']);
+  return pick(extra.length && Math.random() < 0.5 ? extra : SMALL_TALK);
+}
+const talks = []; // { a, b, lines, k, next }
+const chatterLines = new Map(); // 사람 id -> { text, until }
+const chatterBubbles = new Map(); // 사람 id -> 말풍선 노드
+let talkScanAt = 0;
+function crowd() {
+  if (floorNo === LOBBY) return npcs.filter((n) => !n.hidden);
+  if (floorNo === OUT) return walkers;
+  return [];
+}
+const standing = (p) => (p.goal ? p.waiting : !p.path); // 행인은 goal 이 있다 (정류장에서 기다리면 서 있다)
+function updateSmallTalk(now) {
+  const list = crowd();
+  const byId = new Map(list.map((p) => [p.id, p]));
+  for (let i = talks.length - 1; i >= 0; i -= 1) {
+    const t = talks[i];
+    const a = byId.get(t.a);
+    const b = byId.get(t.b);
+    if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > 60) { talks.splice(i, 1); continue; }
+    if (now < t.next) continue;
+    if (t.k >= t.lines.length) { talks.splice(i, 1); continue; }
+    chatterLines.set((t.k % 2 ? b : a).id, { text: t.lines[t.k], until: now + 2600 });
+    if (standing(a) && standing(b)) { a.dir = b.x >= a.x ? 'right' : 'left'; b.dir = a.x > b.x ? 'right' : 'left'; } // 서 있으면 마주 본다
+    t.k += 1;
+    t.next = now + 2900;
+  }
+  if (now < talkScanAt) return;
+  talkScanAt = now + 1000;
+  for (const [id, c] of chatterLines) if (now > c.until) chatterLines.delete(id);
+  const inTalk = new Set(talks.flatMap((t) => [t.a, t.b]));
+  for (let i = 0; i < list.length; i += 1) {
+    const a = list[i];
+    if (inTalk.has(a.id) || now < (a.talkCool ?? 0)) continue;
+    for (let j = i + 1; j < list.length; j += 1) {
+      const b = list[j];
+      if (inTalk.has(b.id) || now < (b.talkCool ?? 0) || Math.hypot(a.x - b.x, a.y - b.y) > 30) continue;
+      const together = (standing(a) && standing(b)) || (!standing(a) && !standing(b) && a.dir === b.dir);
+      if (!together) continue;
+      a.talkCool = now + 15_000 + Math.random() * 25_000;
+      b.talkCool = a.talkCool;
+      if (Math.random() < 0.35) break; // 늘 떠들지는 않는다
+      const lines = smallTalk();
+      talks.push({ a: a.id, b: b.id, lines, k: 0, next: now + 300 });
+      inTalk.add(a.id).add(b.id);
+      for (const p of [a, b]) if (!p.goal && !p.path) p.wait = Math.max(p.wait, lines.length * 2.9 + 1.5); // 로비에 서 있던 둘은 얘기가 끝날 때까지 머문다
+      break;
+    }
+  }
+}
+function syncChatter(now) {
+  const want = new Map();
+  for (const p of crowd()) {
+    const c = chatterLines.get(p.id);
+    if (c && now < c.until) want.set(p.id, { x: p.x, y: p.y, text: c.text });
+  }
+  for (const [id, node] of chatterBubbles) if (!want.has(id)) { node.remove(); chatterBubbles.delete(id); }
+  const lift = floorNo === OUT && raining() ? 28 : 22; // 비 오면 우산 위로
+  for (const [id, w] of want) {
+    let node = chatterBubbles.get(id);
+    if (!node) {
+      node = el('div', 'bubble chatter show');
+      $('overlay').append(node);
+      chatterBubbles.set(id, node);
+    }
+    if (node.textContent !== w.text) node.textContent = w.text;
+    node.style.left = `${w.x * scale}px`;
+    node.style.top = `${(w.y - lift) * scale}px`;
   }
 }
 
@@ -2098,6 +2214,7 @@ function frame(now) {
   updateTrips(dt);
   updateNpcs(dt);
   updateOutside(now, dt);
+  updateSmallTalk(now);
   render(now);
 }
 function loop(now) {
@@ -2141,6 +2258,7 @@ function buildOverlay() {
   overlay.replaceChildren();
   overlayItems = [];
   floatTags.clear();
+  chatterBubbles.clear();
   playerTag = null;
   playerHint = null;
   const L = layouts.get(floorNo);
@@ -2612,6 +2730,8 @@ function addCopyButtons(root) {
   }
 }
 
+// 모델 답 · 보고의 HTML 에서 style 태그 · 속성을 뺀다 — 답에 섞인 CSS 로 결재 카드를 덮거나 바꿔 보이게 할 수 없게
+const PURIFY = { FORBID_TAGS: ['style'], FORBID_ATTR: ['style'] };
 function addMessage(event) {
   const log = $('log');
   log.querySelector('.empty')?.remove();
@@ -2621,7 +2741,7 @@ function addMessage(event) {
   } else if (event.type === 'chat') {
     node = el('div', 'msg chief');
     const body = el('div', 'body');
-    body.innerHTML = DOMPurify.sanitize(marked.parse(event.text));
+    body.innerHTML = DOMPurify.sanitize(marked.parse(event.text), PURIFY);
     addCopyButtons(body);
     const name = el('div', 'who', whoName(event.who || 'chief'));
     name.style.setProperty('--who', colorOf(event.who ?? 'chief'));
@@ -2634,7 +2754,7 @@ function addMessage(event) {
     if (event.text) {
       const fold = el('details');
       const full = el('div', 'full');
-      full.innerHTML = DOMPurify.sanitize(marked.parse(event.text));
+      full.innerHTML = DOMPurify.sanitize(marked.parse(event.text), PURIFY);
       addCopyButtons(full);
       fold.append(el('summary', '', event.line), full);
       body.append(fold);
@@ -2857,6 +2977,8 @@ $('composer').addEventListener('submit', async (e) => {
   if (!text) return;
   input.value = '';
   lastPrefill = '';
+  input.blur(); // 보내고 나면 Esc 처럼 채팅 칸에서 빠져나와 바로 걷는다
+  document.activeElement?.blur?.(); // 보내기 단추로 보냈을 때
   showTab('desk');
   founderBusyUntil = performance.now() + 1500;
   const res = await api('/chat', { text, scene: sceneFor() });
@@ -2872,6 +2994,22 @@ $('input').addEventListener('keydown', (e) => {
 
 $('stop').addEventListener('click', () => api('/stop'));
 $('move-btn').addEventListener('click', (e) => { e.currentTarget.blur(); toggleMove(); });
+
+// 화면 밝기: 다크(기본) · 라이트. 이 브라우저에 기억한다 (사무실 그림은 그대로, 둘레 · 대표 책상만 바뀐다)
+const THEME_KEY = 'office-theme';
+let theme = 'dark';
+try { theme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { /* 저장소를 못 쓰면 다크 */ }
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  $('theme-btn').textContent = theme === 'light' ? '☾ 다크' : '☀ 라이트';
+}
+applyTheme();
+$('theme-btn').addEventListener('click', (e) => {
+  e.currentTarget.blur();
+  theme = theme === 'light' ? 'dark' : 'light';
+  applyTheme();
+  try { localStorage.setItem(THEME_KEY, theme); } catch { /* 이번 창에서만 */ }
+});
 $('reset').addEventListener('click', async () => {
   const res = await api('/reset');
   if (!res.ok) addMessage({ type: 'system', text: await res.text() });

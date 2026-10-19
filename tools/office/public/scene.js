@@ -1155,6 +1155,8 @@ export function makeLobby(org, inside, outsideNo = -1) {
   // 우편함 · 화분
   f('mailbox', left, gy + 250, 14, 56);
   for (const [px, py] of [[left + 4, top + 4], [right - 20, top + 4], [right - 20, bottom - 27]]) f('plant', px, py, 16, 21);
+  // 서서 수다 떠는 자리 — 같은 회사 둘이 여기서 만나 얘기한다 (office.js 잡담)
+  L.hangouts = [{ x: cx - 40, y: gy + 152 }, { x: cx + 20, y: gy + 152 }, { x: cx + 54, y: bottom - 30 }, { x: cx + 114, y: bottom - 30 }, { x: kx - 44, y: ky + 40 }];
   L.blockers.push(...L.walls, ...L.furniture.filter((v) => v.block));
   return L;
 }
