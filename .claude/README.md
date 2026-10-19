@@ -4,8 +4,8 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| `skills/` · `commands/` | `/start` → `/plan` → `/autopilot` (또는 `/feature` · `/design` · `/fullstack` · `/fix` · `/test`) → `/verify` · `/seo_check`. `deploy` · `modules` · `security` · `seo` · `morning-report`(autopilot 마무리가 부른다) |
-| `agents/` | `plan/`(리서치 · PRD · 페이지 맵 · 디자인) · `dev/backend/`(탐색 · 모델 · API · 외부 연동) · `dev/frontend/`(탐색 · 작성) · `verify/`(테스트 작성 · 보안 검토 · 완료 기준 대조) |
+| `skills/` · `commands/` | `/start` → `/plan` → `/autopilot` (또는 `/feature` · `/design` · `/fullstack` · `/fix` · `/test`) → `/verify` · `/seo_check`. `deploy` · `modules` · `security` · `seo` · `morning-report`(autopilot 마무리가 부른다) · `screen-spec`(다 만든 앱 → 화면 기획서) |
+| `agents/` | `plan/`(리서치 · PRD · 페이지 맵 · 디자인 · 화면 기획서의 화면) · `dev/backend/`(탐색 · 모델 · API · 외부 연동) · `dev/frontend/`(탐색 · 작성) · `verify/`(테스트 작성 · 보안 검토 · 완료 기준 대조) |
 | `hooks/` · `settings.json` | 아래 "훅" |
 
 ## 에이전트 파일 규칙

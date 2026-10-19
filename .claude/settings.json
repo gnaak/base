@@ -14,7 +14,8 @@
       "Skill(test)",
       "Skill(artifact-design)",
       "Artifact",
-      "Skill(morning-report)"
+      "Skill(morning-report)",
+      "Skill(screen-spec)"
     ],
     "deny": [
       "Bash(rm -rf *)",
