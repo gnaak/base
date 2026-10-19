@@ -197,7 +197,8 @@ node .claude/hooks/autopilot-gate.mjs auto-continue      # ~/.claude/settings.js
    - **비밀번호가 필요하다**("Access denied") — 이미 깔린 MySQL 의 비밀번호다 (`PP pc` 의 PC 기본값도 없거나 틀렸다).
      **다른 프로젝트 폴더의 `.env` 에서 가져오지 않는다** — 사람이 메모장으로 적는다 (**메모장 절차** — 9 의 팀즈도 같다):
      1. `PP line local_mysql_password` 로 줄 번호를 얻는다
-     2. 연다 — Windows `Start-Process notepad "$PWD\backend\.env" -WorkingDirectory $env:USERPROFILE`(PowerShell — 프로젝트 폴더를 물지 않게) ·
+     2. 연다 — Windows `Start-Process "$env:WINDIR\System32\notepad.exe" "$PWD\backend\.env" -WorkingDirectory $env:USERPROFILE`(PowerShell — 프로젝트 폴더를 물지 않게.
+        메모장은 전체 경로로 — 그냥 `notepad` 는 사무실을 거친 세션 등에서 이름을 못 찾아 "어떤 앱으로 열까요?" 창이 뜬다) ·
         macOS `open -t backend/.env` · Linux `xdg-open backend/.env`. 끝날 때까지 기다리는 형태로 열지 않는다.
         Windows 는 창이 앞으로 안 나와 작업 표시줄에서 깜빡이기만 하거나 열린 메모장의 새 탭으로 열릴 수 있다.
         탐색기 더블클릭으로 열게 하지 않는다 (`.env` 는 연결된 앱이 없다)

@@ -1644,22 +1644,24 @@ function openGatePrompt() {
   input.autocomplete = 'off';
   input.placeholder = '오늘 비밀번호 8자리';
   const msg = el('p', 'gate-msg', '');
-  const row = el('div', 'row');
-  const cancel = el('button', 'btn', '닫기');
-  cancel.type = 'button';
-  const ok = el('button', 'btn main', '확인');
-  ok.type = 'submit';
-  row.append(cancel, ok);
-  box.append(el('strong', '', '출입 확인'), el('p', '', '비밀번호를 입력해 주세요'), input, msg, row);
+  const head = el('div', 'gate-head');
+  const x = el('button', 'gate-x', '×'); // 오른쪽 위 닫기 (Esc 도 같다)
+  x.type = 'button';
+  x.title = '닫기 (Esc)';
+  x.setAttribute('aria-label', '닫기');
+  head.append(el('strong', '', '출입 확인'), x);
+  box.append(head, el('p', '', '오늘 비밀번호를 넣고 Enter 를 눌러 주세요'), input, msg); // 입력 칸 하나라 Enter 가 곧 보내기
   const close = () => { box.remove(); $('scene').focus?.(); };
-  cancel.onclick = close;
+  x.onclick = close;
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  let sending = false;
   box.addEventListener('submit', async (e) => {
     e.preventDefault();
-    ok.disabled = true;
+    if (sending || !input.value.trim()) return;
+    sending = true;
     const res = await api('/gate', { password: input.value });
     const r = await res.json().catch(() => ({ ok: false, message: '확인하지 못했어요' }));
-    ok.disabled = false;
+    sending = false;
     if (r.ok) {
       gatePass = true;
       gateOpenUntil = performance.now() + 3000;
@@ -2561,7 +2563,7 @@ const hhmm = (at) => {
 
 function addStep(event) {
   const list = $('steps');
-  const li = el('li', `step ${event.kind}`);
+  const li = el('li', `step s-${event.kind}`); // 종류는 s- 를 붙인다 — 그냥 progress · approval 이면 진행 패널 · 결재 카드 모양을 받아 버린다
   li.style.setProperty('--who', event.id === 'ceo' ? '#f2b84b' : colorOf(event.id));
   const head = el('div', 'step-head');
   head.append(el('span', 'step-who', whoName(event.id)), el('span', 'step-kind', KIND[event.kind] ?? event.kind), el('span', 'step-time', hhmm(event.at)));
@@ -2784,6 +2786,17 @@ function addMessage(event) {
       body.append(fold);
     } else body.textContent = event.line;
     node.append(name, body);
+  } else if (event.type === 'qa') { // 직원이 묻고 대표가 답한 것 (질문 카드) — VS Code 처럼 채팅에 남긴다
+    node = el('div', 'msg chief qa');
+    const name = el('div', 'who', `${whoName(event.who)} 질문`);
+    name.style.setProperty('--who', colorOf(event.who));
+    const body = el('div', 'body');
+    for (const it of event.items ?? []) {
+      const line = el('div', 'qa-item');
+      line.append(el('div', 'qa-q', it.question), el('div', `qa-a${event.skipped ? ' skipped' : ''}`, event.skipped ? '답하지 않고 닫음' : `→ ${it.answer}`));
+      body.append(line);
+    }
+    node.append(name, body);
   } else {
     node = el('div', 'msg system', event.text);
   }
@@ -2820,22 +2833,47 @@ function addApproval(event) {
 }
 
 // 직원의 질문(AskUserQuestion) — VS Code 처럼 질문마다 선택지 단추 + 직접 입력 칸.
+// 질문이 여럿이면 위에 탭(머리말)을 두고 한 번에 하나씩 — 고르면 다음 질문으로, 다 답하면 보내기.
 // 질문이 하나고 하나만 고르면 누르는 즉시 보낸다
 function addQuestion(event) {
   const card = el('div', 'approval question');
   card.dataset.id = event.id;
   const by = org.staff.find((s) => s.id === event.who);
   card.append(el('div', 'approval-title', `질문 · ${by ? label(by) : event.who}`));
+  const qs = event.questions;
   const answers = {};
-  const quick = event.questions.length === 1 && !event.questions[0].multiSelect;
+  const quick = qs.length === 1 && !qs[0].multiSelect;
   const send = el('button', 'btn main', '보내기');
   send.type = 'button';
   send.disabled = true;
-  const sync = () => { send.disabled = event.questions.some((q) => !answers[q.question]); };
   const submit = () => answerQuestion(event.id, answers, card);
-  for (const q of event.questions) {
+  const tabs = el('div', 'q-tabs');
+  const boxes = [];
+  let cur = 0;
+  const show = (i) => {
+    cur = i;
+    boxes.forEach((b, k) => { b.hidden = k !== i; });
+    [...tabs.children].forEach((t, k) => t.classList.toggle('on', k === i));
+  };
+  const sync = () => {
+    [...tabs.children].forEach((t, k) => t.classList.toggle('done', Boolean(answers[qs[k].question])));
+    send.disabled = qs.some((q) => !answers[q.question]);
+  };
+  const next = () => { // 아직 답하지 않은 다음 질문으로 (다 했으면 그대로 — 보내기만 남는다)
+    for (let k = 1; k <= qs.length; k += 1) {
+      const i = (cur + k) % qs.length;
+      if (!answers[qs[i].question]) { show(i); return; }
+    }
+  };
+  qs.forEach((q, i) => {
+    if (qs.length > 1) {
+      const t = el('button', 'q-tab', q.header || `질문 ${i + 1}`);
+      t.type = 'button';
+      t.onclick = () => show(i);
+      tabs.append(t);
+    }
     const box = el('div', 'q');
-    if (q.header) box.append(el('span', 'q-chip', q.header));
+    if (q.header && qs.length === 1) box.append(el('span', 'q-chip', q.header));
     box.append(el('div', 'q-text', q.question));
     const opts = el('div', 'q-options');
     const picked = new Set();
@@ -2851,16 +2889,18 @@ function addQuestion(event) {
           if (picked.has(o.label)) picked.delete(o.label); else picked.add(o.label);
           b.classList.toggle('on', picked.has(o.label));
           if (picked.size) answers[q.question] = [...picked].join(', '); else delete answers[q.question];
-        } else {
-          for (const x of opts.children) x.classList.toggle('on', x === b);
-          answers[q.question] = o.label;
-          if (quick) { submit(); return; }
+          sync();
+          return;
         }
+        for (const x of opts.children) x.classList.toggle('on', x === b);
+        answers[q.question] = o.label;
+        if (quick) { submit(); return; }
         sync();
+        next();
       };
       opts.append(b);
     }
-    other.placeholder = '직접 입력 (Enter 로 보내기)';
+    other.placeholder = '직접 입력 (Enter)';
     other.autocomplete = 'off'; // 가리지 않는다 (VS Code 처럼) — 가린 칸은 안전해 보여 API 키 같은 비밀값까지 적게 된다. 답은 세션 기록에 남는다
     other.oninput = () => {
       for (const x of opts.children) x.classList.remove('on');
@@ -2868,10 +2908,16 @@ function addQuestion(event) {
       if (other.value.trim()) answers[q.question] = other.value.trim(); else delete answers[q.question];
       sync();
     };
-    other.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && !send.disabled) { e.preventDefault(); submit(); } };
+    other.onkeydown = (e) => { // Enter: 다 답했으면 보내고, 아니면 다음 질문으로
+      if (e.key !== 'Enter' || e.isComposing || !answers[q.question]) return;
+      e.preventDefault();
+      if (!send.disabled) submit(); else next();
+    };
     box.append(opts, other);
-    card.append(box);
-  }
+    boxes.push(box);
+  });
+  if (qs.length > 1) card.append(tabs);
+  card.append(...boxes);
   const row = el('div', 'row');
   const skip = el('button', 'btn', '닫기');
   skip.type = 'button';
@@ -2880,6 +2926,8 @@ function addQuestion(event) {
   send.onclick = submit;
   row.append(skip, send);
   card.append(row);
+  show(0);
+  sync();
   $('approvals').append(card);
   refreshPerson('founder');
   updateHud();
@@ -2965,6 +3013,7 @@ function handle(event) {
     case 'chat':
     case 'system':
     case 'report':
+    case 'qa':
       addMessage(event);
       break;
     case 'step':

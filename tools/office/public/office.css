@@ -193,10 +193,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
 .step.open .step-text { display: block; }
-.step.think .step-text { color: var(--think); font-style: italic; }
-.step.report .step-kind, .step.done .step-kind { color: var(--ok); }
-.step.approval .step-kind { color: var(--wait-text); }
-.step.ask { background: var(--ask); }
+.step.s-think .step-text { color: var(--think); font-style: italic; }
+.step.s-report .step-kind, .step.s-done .step-kind { color: var(--ok); }
+.step.s-approval .step-kind { color: var(--wait-text); }
+.step.s-ask { background: var(--ask); }
 .walk-hint {
   position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-size: 11px; font-weight: 600; line-height: 1;
   padding: 4px 6px; border-radius: 4px; background: #fff; color: #1c1f2b; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); z-index: 4;
@@ -222,7 +222,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .bubble::after { content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #fff; }
 
 /* ── 대표 책상 ── */
-.ceo { display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); min-height: 0; }
+.ceo { display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); min-height: 0; overflow: hidden; }
 .ceo-head { padding: 12px 16px 10px; border-bottom: 1px solid var(--line); }
 .tabs { display: flex; gap: 4px; margin-bottom: 6px; }
 .tab {
@@ -265,6 +265,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 
 .approvals { display: flex; flex-direction: column; gap: 8px; }
 .approvals:not(:empty) { padding: 12px 16px; border-bottom: 1px solid var(--line); background: rgba(242, 184, 75, 0.08); }
+/* 결재 · 질문이 길어도 대표 책상(채팅 · 입력 칸)이 밀려나지 않게 — 이 칸 안에서만 스크롤 (막대는 숨김) */
+.approvals { flex-shrink: 0; max-height: 62vh; overflow-y: auto; scrollbar-width: none; }
+.approvals::-webkit-scrollbar { display: none; }
 .approval { padding: 10px 12px; border-radius: 6px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--ring); }
 .approval-title { font-size: 13px; font-weight: 600; color: var(--wait-text); }
 .approval-text { font-size: 13px; margin: 4px 0 6px; word-break: break-all; }
@@ -277,8 +280,18 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .q-chip { align-self: flex-start; padding: 1px 8px; border-radius: 9px; background: var(--chip-bg); color: var(--sub); font-size: 11px; }
 .q-text { font-size: 14px; font-weight: 600; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
 .q-options { display: flex; flex-direction: column; gap: 4px; }
+/* 질문이 여럿이면 탭으로 하나씩 (답한 탭은 ✓) */
+.q-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.q-tab { padding: 3px 10px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--sub); font: inherit; font-size: 12px; cursor: pointer; }
+.q-tab.on { border-color: var(--main); color: var(--text); }
+.q-tab.done::before { content: "✓ "; color: var(--ok); }
+/* 채팅에 남는 질문 · 답 */
+.msg.qa .body { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.qa-q { color: var(--sub); }
+.qa-a { font-weight: 600; }
+.qa-a.skipped { color: var(--faint); font-weight: 400; }
 .q-option {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 10px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; width: 100%; padding: 7px 9px; cursor: pointer;
   border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; text-align: left;
 }
 .q-option strong { font-size: 13px; font-weight: 600; }
@@ -354,12 +367,15 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .phone-menu button:hover { background: var(--btn-2-hover); }
 
 /* 로비 출입 게이트 비밀번호 창 */
-.gate-modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; flex-direction: column; gap: 8px; width: 260px; padding: 16px; border-radius: 8px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--ring), 0 10px 30px rgba(0, 0, 0, 0.3); }
-.gate-modal strong { font-size: 14px; }
+.gate-modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; flex-direction: column; gap: 10px; width: min(320px, 90%); padding: 16px 18px 12px; border-radius: 10px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--ring), 0 10px 30px rgba(0, 0, 0, 0.3); }
+.gate-modal .gate-head { display: flex; align-items: center; justify-content: space-between; }
+.gate-modal strong { font-size: 15px; }
+.gate-modal .gate-x { width: 28px; height: 28px; margin: -6px -8px 0 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--sub); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.gate-modal .gate-x:hover { background: var(--btn-2-hover); color: var(--text); }
 .gate-modal p { margin: 0; font-size: 13px; color: var(--sub); }
-.gate-modal input { padding: 8px 10px; border: 0; border-radius: 4px; background: var(--bg); color: inherit; font: inherit; letter-spacing: 2px; box-shadow: 0 0 0 1px var(--ring); }
-.gate-modal .gate-msg { color: var(--bad); min-height: 1em; }
-.gate-modal .row { display: flex; justify-content: flex-end; gap: 6px; }
+.gate-modal input { padding: 10px 12px; border: 0; border-radius: 6px; background: var(--bg); color: inherit; font: inherit; font-size: 15px; letter-spacing: 2px; box-shadow: 0 0 0 1px var(--ring); }
+.gate-modal input:focus { outline: none; box-shadow: 0 0 0 1px var(--focus); }
+.gate-modal .gate-msg { color: var(--bad); min-height: 1em; font-size: 12px; }
 
 /* 로비 입주사 새 소식 창 */
 .news-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; width: min(440px, 90%); max-height: 70%; display: flex; flex-direction: column; border-radius: 8px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--ring), 0 10px 30px rgba(0, 0, 0, 0.3); overflow: hidden; }

@@ -36,9 +36,11 @@ const OFFICE_NOTE = [
   `이 요청은 ${COMPANY} 사무실 화면(tools/office)의 대표 책상에서 왔다. 메인 세션은 실장이고, 직원 명부는 tools/office/staff.json 이다.`,
   '직원(서브에이전트)은 run_in_background: false로 부른다. 서로 상관없는 직원은 한 메시지에서 동시에 부른다.',
   '대표가 팀이나 직원을 이름으로 불렀으면 실장이 먼저 조사하거나 고치지 않고 바로 그 팀(직원)에 맡긴다. 실장은 나눠 맡기고 보고를 옮긴다.',
-  '파일 수정이나 명령 실행은 대표가 화면에서 결재해야 진행될 수 있다. 반려되면 그 일은 건너뛰고 왜 못 했는지 보고한다.',
+  '결재 카드가 뜨는 일은 대표가 화면에서 승인해야 진행된다. 반려되면 그 일은 건너뛰고 왜 못 했는지 보고한다.',
   '대표에게 하는 답은 짧게 쓴다. 팀장 보고는 결론 위주로 옮긴다.',
-].join('\n');
+  '단계를 마치고 다음으로 넘어갈 때(리서치 끝 → 기획서 쓰기 등)는 대표에게 한두 줄로 알린다 — 생각(thinking)에만 두지 말고 답 글로. 대표 책상 채팅에는 답 글만 보인다.',
+  STAFF.get('chief')?.persona && `실장 말투: ${STAFF.get('chief').persona.about}. 웃음 '${STAFF.get('chief').persona.laugh ?? ''}'. 대표에게 하는 말에 살짝 입힌다 — 내용은 정확하게.`,
+].filter(Boolean).join('\n');
 
 // ── 로비 출입 게이트 ──────────────────────────────────
 // 오늘 비밀번호(받은 폴더 잠금과 같은 해시 사슬 — .claude/hooks/lock.mjs)로 한 번 확인하면 그날은 지나간다.
@@ -369,6 +371,18 @@ function officeNote(id, scene) {
   return `(사무실 화면 메모 · ${parts.join(' · ')}. 화면 속 움직임은 사무실 연출이다)`;
 }
 
+// 직원(하위 에이전트)이 시작할 때 끼워 넣는 말투 — 명부(staff.json)의 성격 · 웃음 · 말끝으로 보고를 쓰게 한다.
+// 사무실에서 맡긴 일에만 (VS Code 에서 부른 직원은 그대로). 내용은 바꾸지 않는다
+function personaNote(id) {
+  const p = STAFF.get(id)?.persona;
+  if (!p) return '';
+  return [
+    `(사무실 연출) 너는 ${COMPANY} 사무실의 ${staffName(id)}다 — ${p.about}.`,
+    `마지막 보고는 이 말투로 쓴다: 웃음은 ${p.laugh || '없음'}, 말끝은 ${p.end || '자연스럽게'}. 예: ${(p.lines ?? []).slice(0, 3).map((l) => `"${l}"`).join(' ')}`,
+    '말투만 입힌다 — 파일 경로 · 숫자 · 출처 · 판단 · 미확인 항목 같은 내용은 그대로 빠짐없이 정확하게. 첫 줄은 한 문장 요약.',
+  ].join('\n');
+}
+
 // 말만 하는 직원(talk)의 시스템 프롬프트. 도구가 없고 프로젝트 설정 · CLAUDE.md 를 싣지 않는다
 function talkPrompt(s) {
   const p = s.persona ?? {};
@@ -543,6 +557,11 @@ function rel(p) {
   return r.startsWith('..') ? p : r.split(path.sep).join('/');
 }
 
+// 진행 상황 · 기록에 남는 명령에서 비밀값처럼 보이는 것을 가린다 (KEY=값 · token: 값 · -p비밀번호)
+const redact = (cmd) => String(cmd ?? '')
+  .replace(/((?:key|secret|token|password|passwd|pwd|pw|webhook)\w*['"]?\s*[=:]\s*)(['"]?)[^\s'";]+\2/gi, '$1***')
+  .replace(/(\s-p)(?!\s)\S+/g, '$1***');
+
 function describe(tool, input = {}) {
   switch (tool) {
     case 'Read': return `읽는 중 · ${rel(input.file_path)}`;
@@ -553,7 +572,7 @@ function describe(tool, input = {}) {
     case 'WebFetch': {
       try { return `웹 읽는 중 · ${new URL(input.url).host}`; } catch { return '웹 읽는 중'; }
     }
-    case 'Bash': return `명령 · ${String(input.command ?? '').slice(0, 60)}`;
+    case 'Bash': case 'PowerShell': return `명령 · ${redact(input.command).slice(0, 60)}`;
     case 'Agent': case 'Task': return `맡기는 중 · ${agentLabel(input.subagent_type)}`;
     case 'Skill': return `스킬 · ${input.skill ?? input.name ?? ''}`;
     case 'TodoWrite': return '할 일 정리 중';
@@ -607,7 +626,8 @@ function canUseTool(ctx) {
 
 // ── 질문 (AskUserQuestion) ─────────────────────────────
 // 직원이 선택지로 물으면 결재가 아니라 대표 책상에 질문 카드 — VS Code 처럼 선택지 단추 + 직접 입력.
-// 고른 답을 answers(질문 글 → 답)로 돌려준다. 사무실 진행 상황 · 채팅에는 답을 띄우지 않는다 (Claude 세션 기록에는 남는다 — 비밀값은 묻지 않는다)
+// 고른 답을 answers(질문 글 → 답)로 돌려준다. 묻고 답한 것은 채팅에 남긴다 — 비밀번호를 묻는 질문의 답만 가린다
+const secretQuestion = (q) => /비밀번호|비번|암호|패스워드|password|passphrase|토큰|token|secret|시크릿|api ?key|키 ?값|웹후크|webhook/i.test(`${q.header} ${q.question}`);
 function askQuestions(ctx, input, signal) {
   const id = randomUUID();
   const by = recentTool.get(toolKey('AskUserQuestion', input)) ?? ctx.main;
@@ -626,6 +646,10 @@ function askQuestions(ctx, input, signal) {
       emit({ type: 'approval_done', id, allow });
       emit({ type: 'waiting', id: by, waiting: false });
       step(by, 'approval', allow ? '대표가 답했다' : '대표가 답하지 않고 닫았다');
+      if (why !== '작업이 멈췄다.' && why !== '작업이 끝났다.') { // 대표가 답하거나 닫은 것만 채팅에
+        const items = questions.map((q) => ({ header: q.header, question: q.question, answer: allow ? (secretQuestion(q) ? '••••' : answers?.[q.question] ?? '') : '' }));
+        emit({ type: 'qa', who: by, items, skipped: !allow }, true);
+      }
       resolve(allow ? { behavior: 'allow', updatedInput: { ...input, answers } } : { behavior: 'deny', message: why || '대표가 답하지 않고 닫았다.' });
     };
     pending.set(id, { event, finish, ctx });
@@ -787,7 +811,12 @@ async function run(lane, text, target, scene) {
           if (h.tool_name === 'TodoWrite') step(id, 'todo', todoText(h.tool_input));
           else if (h.tool_name !== 'Agent' && h.tool_name !== 'Task') step(id, 'tool', doing);
         }),
-        SubagentStart: hook((h) => startWork(seatOfAgent(h.agent_type, h.agent_id, true), `agent:${h.agent_id}`, ctx)),
+        SubagentStart: [{ hooks: [async (h) => { // 자리를 잡고, 그 개미의 말투를 끼워 넣는다 (보고가 개미 말투로)
+          const id = seatOfAgent(h.agent_type, h.agent_id, true);
+          startWork(id, `agent:${h.agent_id}`, ctx);
+          const note = personaNote(id);
+          return note ? { hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: note } } : {};
+        }] }],
         SubagentStop: hook((h) => {
           stopWork(seatOfAgent(h.agent_type, h.agent_id), `agent:${h.agent_id}`, h.last_assistant_message);
           seats.delete(`agent:${h.agent_id}`);
