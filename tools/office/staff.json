@@ -1,10 +1,10 @@
 {
   "company": {
-    "name": "개미공방"
+    "name": "개미AI"
   },
   "width": 500,
   "floors": [
-    { "no": 1, "name": "1층", "sub": "개미공방" }
+    { "no": 1, "name": "1층", "sub": "개미AI" }
   ],
   "depts": [
     { "id": "research", "name": "리서치팀", "shirt": "#2a9d8f", "theme": "research" },

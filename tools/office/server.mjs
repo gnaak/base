@@ -3,7 +3,9 @@
 // 직원(서브에이전트)이 일을 시작하고 끝낼 때마다 화면에 알린다.
 // 대표가 직원 이름으로 말을 걸면 실장을 거치지 않고 그 직원이 직접 답한다(직원마다 따로 대화).
 import http from 'node:http';
-import { existsSync, readdirSync } from 'node:fs';
+import net from 'node:net';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, openSync, readdirSync, writeFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -57,6 +59,12 @@ async function folderLocked() {
   return lock.isLocked();
 }
 
+// 받은 PC 에서 오늘 아직 안 연 폴더면 게이트에서 틀린 것도 지우기 횟수에 든다 — 창에 미리 알린다
+let gateStrict = false;
+(async () => {
+  try { if (existsSync(LOCK_MODULE)) gateStrict = (await import(pathToFileURL(LOCK_MODULE).href)).isLocked(); } catch { /* 잠금을 못 읽으면 알리지 않는다 */ }
+})();
+
 async function checkGate(password) {
   const now = Date.now();
   while (gateFails.length && now - gateFails[0] > 10 * 60_000) gateFails.shift();
@@ -66,10 +74,16 @@ async function checkGate(password) {
   const conf = lock.readLock();
   if (!conf) return { status: 200, ok: true, message: '잠금이 없는 폴더라 그냥 들어가요' };
   if (!lock.verify(password, conf, new Date())) {
-    gateFails.push(now);
+    if (lock.isLocked()) { // 받은 PC — Claude 잠금과 같은 횟수로 센다. 합쳐 3번이면 이 폴더 .claude 삭제 (lock.mjs)
+      const r = lock.tryUnlock(password);
+      gateStrict = lock.isLocked();
+      return { status: 401, ok: false, message: r.message };
+    }
+    gateFails.push(now); // 주인 PC (또는 오늘 이미 연 폴더) — 지우지 않고 10분에 5번까지만
     return { status: 401, ok: false, message: `비밀번호가 틀렸어요 (남은 기회 ${5 - gateFails.length}번)` };
   }
   if (lock.isLocked()) lock.tryUnlock(password); // 받은 PC 면 VS Code 쪽 잠금도 같이 연다
+  gateStrict = false;
   gateDay = dayOf();
   saveState();
   emit({ type: 'gate', passed: true });
@@ -209,7 +223,8 @@ function snapshot() {
     words: Object.fromEntries(lastWord),
     approvals: [...pending.values()].map((p) => p.event),
     meeting: meetingOn,
-    gate: { passed: gateDay === dayOf() },
+    gate: { passed: gateDay === dayOf(), strict: gateStrict },
+    dev,
     ...busyState(),
   };
 }
@@ -298,7 +313,7 @@ function startWork(id, key, ctx, talk = false) {
   const idle = keys.size === 0;
   keys.add(key);
   ctx?.started.push([id, key]);
-  if (idle) emit({ type: 'work', id, working: true, talk });
+  if (idle) { emit({ type: 'work', id, working: true, talk }); openSpan(id, 'work'); }
 }
 
 // 끝났다는 소식은 훅(SubagentStop)과 메시지(task_notification) 두 군데서 올 수 있다. 같은 보고는 한 번만 띄운다.
@@ -328,6 +343,7 @@ function stopWork(id, key, word) {
   if (keys.size === 0) {
     lastActivity.delete(id);
     emit({ type: 'work', id, working: false });
+    closeSpan(id, 'work');
   }
 }
 
@@ -352,18 +368,26 @@ const DIRECT = [...STAFF.values()]
   .sort((a, b) => b.name.length - a.name.length);
 const PREFIXES = [...new Set(ORG.depts.map((d) => d.name))].sort((a, b) => b.length - a.length);
 
-function directTarget(text) {
+// 부른 직원과 나머지 말 — "시설 안내개미, 헤이~" → { id: 'guard', rest: '헤이~' } (채팅엔 [안내개미] 헤이~)
+function splitTarget(text) {
   let t = text.trim();
+  const tag = t.match(/^\[([^\]]{1,24})\]\s*/); // 말 걸기로 채운 [안내개미] 머리
+  if (tag) {
+    const key = tag[1].trim();
+    const s = DIRECT.find((v) => v.name === key || staffName(v.id) === key);
+    if (s) return { id: s.id, rest: t.slice(tag[0].length).trim() };
+  }
   const dept = PREFIXES.find((p) => t.startsWith(p));
   if (dept) t = t.slice(dept.length).trimStart();
   for (const s of DIRECT) {
     if (!t.startsWith(s.name)) continue;
     let rest = t.slice(s.name.length).trimStart();
     if (s.title && rest.startsWith(s.title)) rest = rest.slice(s.title.length);
-    if (!rest || /^[\s,.!?~·:]|^(님|아|야|씨)/.test(rest)) return s.id;
+    if (!rest || /^[\s,.!?~·:]|^(님|아|야|씨)/.test(rest)) return { id: s.id, rest: rest.replace(/^(님|아|야|씨)?[\s,.!?~·:]*/, '').trim() };
   }
   return null;
 }
+const directTarget = (text) => splitTarget(text)?.id ?? null;
 
 // 대표의 말 뒤에 붙이는 그 직원의 지금 모습. scene은 화면이 보내 준 것(쉬러 가는 중, 대표가 옆에 있음)
 function officeNote(id, scene) {
@@ -525,12 +549,115 @@ function bump(id, field, n) {
     row[field] = (row[field] ?? 0) + n; // 예전 기록엔 cached 가 없다
     row.at = Date.now();
   }
+  if (field === 'tokens' || field === 'cached') statHour(field, n); // 데이터 탭의 시간대별 그래프
   if (!usageTimer) usageTimer = setTimeout(() => { usageTimer = null; emit({ type: 'usage', usage }); }, 400);
   if (!saveTimer) saveTimer = setTimeout(() => { saveTimer = null; writeFile(USAGE_FILE, JSON.stringify(usage)).catch(() => {}); }, 2000);
 }
 const addTokens = (id, n) => bump(id, 'tokens', n);
 const addCall = (id) => bump(id, 'calls', 1);
 const addCached = (id, n) => bump(id, 'cached', n);
+
+// ── 데이터 (화면의 데이터 탭) ─────────────────────────────
+// 시간대별 토큰 · 지시 하나당 토큰과 걸린 시간 · 개미별 일한 구간 · 기다린 구간(결재 · 질문) · 직원이 읽고 고친 파일을
+// .stats.json 에 쌓는다 (시간대는 14일, 지시는 100개, 구간은 800개, 파일은 많이 본 1200개까지)
+const STATS_FILE = path.join(DATA, '.stats.json');
+const hourKey = (t = Date.now()) => { const d = new Date(t); return `${d.toLocaleDateString('sv-SE')} ${String(d.getHours()).padStart(2, '0')}`; };
+let stats = { hours: {}, runs: [], spans: [], files: {} };
+try {
+  const saved = JSON.parse(await readFile(STATS_FILE, 'utf8'));
+  if (saved?.hours) stats = { ...stats, ...saved };
+  for (const s of stats.spans) if (!s.end) s.end = s.start; // 서버가 꺼질 때 열려 있던 구간 (언제 끝났는지 모른다)
+} catch { /* 처음 켰을 때는 파일이 없다 */ }
+let statsTimer = null;
+function saveStats() {
+  if (statsTimer) return;
+  statsTimer = setTimeout(() => {
+    statsTimer = null;
+    const cut = hourKey(Date.now() - 14 * 86_400_000);
+    for (const k of Object.keys(stats.hours)) if (k < cut) delete stats.hours[k];
+    stats.runs = stats.runs.slice(-100);
+    stats.spans = stats.spans.slice(-800);
+    const files = Object.entries(stats.files);
+    if (files.length > 1500) stats.files = Object.fromEntries(files.sort((a, b) => b[1].r + b[1].e - (a[1].r + a[1].e)).slice(0, 1200));
+    writeFile(STATS_FILE, JSON.stringify(stats)).catch(() => {});
+  }, 3000);
+}
+function statHour(field, n) {
+  const h = (stats.hours[hourKey()] ??= { tokens: 0, cached: 0 });
+  h[field] = (h[field] ?? 0) + n;
+  saveStats();
+}
+const openSpans = new Map(); // `${id}:${kind}` -> 열려 있는 구간
+function openSpan(id, kind) {
+  const k = `${id}:${kind}`;
+  if (openSpans.has(k)) return;
+  const s = { id, kind, start: Date.now(), end: 0 };
+  openSpans.set(k, s);
+  stats.spans.push(s);
+  saveStats();
+}
+function closeSpan(id, kind) {
+  const s = openSpans.get(`${id}:${kind}`);
+  if (!s) return;
+  s.end = Date.now();
+  openSpans.delete(`${id}:${kind}`);
+  saveStats();
+}
+const READS = new Set(['Read']);
+const WRITES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+function touchFile(id, tool, input) {
+  if (!READS.has(tool) && !WRITES.has(tool)) return;
+  const p = rel(input?.file_path ?? input?.notebook_path);
+  if (!p || p.startsWith('..') || path.isAbsolute(p)) return; // 저장소 안 파일만
+  if (p === '__proto__' || p === 'constructor' || p === 'prototype') return; // 객체 키로 쓰면 꼬이는 이름
+  const f = Object.hasOwn(stats.files, p) ? stats.files[p] : (stats.files[p] = { r: 0, e: 0, by: {} });
+  f[READS.has(tool) ? 'r' : 'e'] += 1;
+  f.by[id] = (f.by[id] ?? 0) + 1;
+  saveStats();
+}
+
+// git 활동 — 최근 30일 커밋을 날짜 · 영역(맨 위 폴더) · 분류([개발] 등)로 센다. 1분 동안은 같은 답
+const AREA = { frontend: '프론트', backend: '백엔드', 'tools/office': '사무실', '.claude': '에이전트 · 스킬', docs: '문서', infra: '인프라', deploy: '배포', scripts: '스크립트', '.github': 'CI' };
+let gitCache = null;
+function gitStats() {
+  if (gitCache && Date.now() - gitCache.at < 60_000) return Promise.resolve(gitCache.data);
+  return new Promise((resolve) => {
+    execFile('git', ['log', '--since=30 days ago', '--numstat', '--date=short', '--format=@%ad\t%s'], { cwd: REPO, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, out) => {
+      if (err) { resolve({ error: 'git 기록을 못 읽었어요' }); return; }
+      const days = Object.create(null); // 커밋 제목의 [분류] 가 __proto__ 같은 이름이어도 꼬이지 않게
+      const areas = Object.create(null);
+      const kinds = Object.create(null);
+      let day = null;
+      let touched = new Set();
+      const flush = () => { for (const a of touched) areas[a].commits += 1; touched = new Set(); };
+      for (const line of out.split('\n')) {
+        if (line.startsWith('@')) {
+          flush();
+          const [date, subject = ''] = line.slice(1).split('\t');
+          day = (days[date] ??= { commits: 0, added: 0, deleted: 0 });
+          day.commits += 1;
+          const kind = subject.match(/^\[([^\]]+)\]/)?.[1] ?? '기타';
+          kinds[kind] = (kinds[kind] ?? 0) + 1;
+        } else if (day && /^(\d+|-)\t(\d+|-)\t/.test(line)) {
+          const [a, d, file] = line.split('\t');
+          const added = Number(a) || 0;
+          const deleted = Number(d) || 0;
+          day.added += added;
+          day.deleted += deleted;
+          const key = Object.keys(AREA).find((k) => file === k || file.startsWith(`${k}/`));
+          const area = key ? AREA[key] : '그 밖';
+          (areas[area] ??= { added: 0, deleted: 0, commits: 0 });
+          areas[area].added += added;
+          areas[area].deleted += deleted;
+          touched.add(area);
+        }
+      }
+      flush();
+      gitCache = { at: Date.now(), data: { days, areas, kinds } };
+      resolve(gitCache.data);
+    });
+  });
+}
 
 function countMessage(ctx, id, message, parent) {
   if (!message?.id || !message.usage) return;
@@ -543,6 +670,8 @@ function countMessage(ctx, id, message, parent) {
   const c = cacheRead(message.usage);
   const cPrev = msgCached.get(message.id) ?? 0;
   if (c > cPrev) { msgCached.set(message.id, c); trim(msgCached, 3000); addCached(id, c - cPrev); }
+  ctx.tokens += n - prev; // 이 지시 하나에 든 토큰 (직원 몫까지)
+  ctx.cached += Math.max(0, c - cPrev);
   if (parent) seenTool.add(parent);
   else {
     ctx.live += n - prev;
@@ -656,12 +785,14 @@ function askQuestions(ctx, input, signal) {
   })).filter((q) => q.question);
   const event = { type: 'question', id, who: by, questions };
   emit({ type: 'waiting', id: by, waiting: true });
+  openSpan(by, 'wait'); // 데이터 탭 타임라인: 대표를 기다린 구간
   step(by, 'approval', `질문 · ${questions[0]?.question ?? ''}`);
   return new Promise((resolve) => {
     const finish = (allow, why, answers) => {
       if (!pending.delete(id)) return;
       emit({ type: 'approval_done', id, allow });
       emit({ type: 'waiting', id: by, waiting: false });
+      closeSpan(by, 'wait');
       step(by, 'approval', allow ? '대표가 답했다' : '대표가 답하지 않고 닫았다');
       if (why !== '작업이 멈췄다.' && why !== '작업이 끝났다.') { // 대표가 답하거나 닫은 것만 채팅에
         const items = questions.map((q) => ({ header: q.header, question: q.question, answer: allow ? (secretQuestion(q) ? '••••' : answers?.[q.question] ?? '') : '' }));
@@ -680,12 +811,14 @@ function askCeo(ctx, tool, input, signal) {
   const by = recentTool.get(toolKey(tool, input)) ?? ctx.main;
   const event = { type: 'approval', id, who: by, tool, text: describe(tool, input), detail: JSON.stringify(input, null, 2).slice(0, 1500) };
   emit({ type: 'waiting', id: by, waiting: true });
+  openSpan(by, 'wait'); // 데이터 탭 타임라인: 대표를 기다린 구간
   step(by, 'approval', `결재 요청 · ${event.text}`);
   return new Promise((resolve) => {
     const finish = (allow, why) => {
       if (!pending.delete(id)) return;
       emit({ type: 'approval_done', id, allow });
       emit({ type: 'waiting', id: by, waiting: false });
+      closeSpan(by, 'wait');
       emit({ type: 'system', text: `결재 ${allow ? '승인' : '반려'} · ${staffName(by)} · ${event.text}` }, true);
       step(by, 'approval', `결재 ${allow ? '승인' : '반려'} · ${event.text}`);
       resolve(allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: why || '대표가 반려했다.' });
@@ -732,7 +865,7 @@ function onMessage(ctx, msg) {
     if (!id) return;
     const tool = taskTool.get(msg.task_id);
     if (tool) memos.delete(tool); // 마지막 말은 보고로 뜬다
-    if (!tool || !seenTool.has(tool)) addTokens(id, msg.usage?.total_tokens ?? 0); // 메시지 사용량이 안 들어왔을 때만
+    if (!tool || !seenTool.has(tool)) { addTokens(id, msg.usage?.total_tokens ?? 0); ctx.tokens += msg.usage?.total_tokens ?? 0; } // 메시지 사용량이 안 들어왔을 때만
     taskOwner.delete(msg.task_id);
     taskTool.delete(msg.task_id);
     stopWork(id, `task:${msg.task_id}`, msg.summary);
@@ -749,7 +882,7 @@ function onMessage(ctx, msg) {
     const parent = msg.parent_tool_use_id;
     const id = parent ? toolOwner.get(parent) ?? 'temp' : ctx.main;
     const held = parent && memos.get(parent); // 그 직원이 또 말했다 = 앞의 말은 중간 말 → 이제 채팅에
-    if (held) { memos.delete(parent); emit({ type: 'chat', who: held.id, text: held.text }, true); }
+    if (held) { memos.delete(parent); emit({ type: 'chat', who: held.id, text: held.text, memo: true }, true); } // 중간 말은 화면에서 조금 작게
     for (const block of msg.message?.content ?? []) {
       if (block.type === 'thinking' && block.thinking?.trim()) step(id, 'think', block.thinking);
       else if (block.type === 'text' && block.text.trim()) {
@@ -777,10 +910,10 @@ function onMessage(ctx, msg) {
   if (msg.type === 'result') {
     if (msg.session_id) sessions.set(ctx.lane, msg.session_id);
     const final = sumUsage(msg.usage); // 세션 주인(메인 루프) 몫만 들어 있다
-    if (final > ctx.live) addTokens(ctx.main, final - ctx.live);
+    if (final > ctx.live) { addTokens(ctx.main, final - ctx.live); ctx.tokens += final - ctx.live; }
     ctx.live = final;
     const finalCached = cacheRead(msg.usage);
-    if (finalCached > ctx.liveCached) addCached(ctx.main, finalCached - ctx.liveCached);
+    if (finalCached > ctx.liveCached) { addCached(ctx.main, finalCached - ctx.liveCached); ctx.cached += finalCached - ctx.liveCached; }
     ctx.liveCached = finalCached;
     step(ctx.main, 'done', `${msg.subtype === 'success' ? '끝' : '멈춤'} · ${Math.round((msg.duration_ms ?? 0) / 1000)}초`);
     emit({ type: 'done', ok: msg.subtype === 'success', ms: msg.duration_ms });
@@ -803,7 +936,7 @@ function submit(text, scene) {
 }
 
 async function run(lane, text, target, scene) {
-  const ctx = { lane, main: target ?? 'chief', direct: Boolean(target), abort: new AbortController(), since: Date.now(), live: 0, liveCached: 0, started: [], tasks: new Set() };
+  const ctx = { lane, main: target ?? 'chief', direct: Boolean(target), abort: new AbortController(), since: Date.now(), live: 0, liveCached: 0, tokens: 0, cached: 0, started: [], tasks: new Set() };
   // 일을 시작하기 전의 모습으로 메모를 쓴다. 실장을 부른 말에도 실장 모습을 붙인다
   const note = target ? officeNote(target, scene) : /^실장/.test(text) ? officeNote('chief', scene) : '';
   const now = new Date();
@@ -839,6 +972,7 @@ async function run(lane, text, target, scene) {
           for (const id of SKILL_STAFF.get(skill) ?? []) startWork(id, `skill:${skill}:${ctx.since}`, ctx); // 일이 끝나면 같이 쉰다
           const doing = describe(h.tool_name, h.tool_input);
           lastActivity.set(id, doing);
+          touchFile(id, h.tool_name, h.tool_input); // 데이터 탭 코드 지도
           emit({ type: 'activity', id, text: doing });
           if (h.tool_name === 'TodoWrite') step(id, 'todo', todoText(h.tool_input));
           else if (h.tool_name !== 'Agent' && h.tool_name !== 'Task') step(id, 'tool', doing);
@@ -877,6 +1011,8 @@ async function run(lane, text, target, scene) {
     for (const [id, key] of ctx.started) stopWork(id, key);
     if (!target) setMeeting(false);
     runs.delete(ctx);
+    stats.runs.push({ at: ctx.since, ms: Date.now() - ctx.since, who: ctx.main, text: text.slice(0, 60), tokens: ctx.tokens, cached: ctx.cached, ok: !ctx.abort.signal.aborted }); // 지시 하나
+    saveStats();
     const line = lanes.get(lane);
     line.ctx = null;
     emitBusy();
@@ -894,6 +1030,7 @@ const STATIC = {
   '/office.js': ['public/office.js', 'text/javascript; charset=utf-8'],
   '/sprites.js': ['public/sprites.js', 'text/javascript; charset=utf-8'],
   '/scene.js': ['public/scene.js', 'text/javascript; charset=utf-8'],
+  '/favicon.svg': ['public/favicon.svg', 'image/svg+xml'],
   '/vendor/marked.js': ['node_modules/marked/lib/marked.esm.js', 'text/javascript; charset=utf-8'],
   '/vendor/purify.js': ['node_modules/dompurify/dist/purify.es.mjs', 'text/javascript; charset=utf-8'],
 };
@@ -973,7 +1110,8 @@ async function handlePost(pathname, body, res) {
     case '/chat': {
       const text = String(body.text ?? '').trim().slice(0, 8000);
       if (!text) return reply(res, 400, '빈 메시지');
-      emit({ type: 'chat', who: 'ceo', text }, true);
+      const hit = splitTarget(text); // 직원을 불렀으면 화면엔 [이름] 나머지 말
+      emit({ type: 'chat', who: 'ceo', text, ...(hit ? { to: hit.id, body: hit.rest } : {}) }, true);
       submit(text, cleanScene(body.scene));
       return reply(res, 202, 'ok');
     }
@@ -1003,6 +1141,12 @@ async function handlePost(pathname, body, res) {
       }
       return reply(res, 200, 'ok');
     }
+    case '/restart': { // 화면의 ↻ — 일하는 중이면 한 번 더 확인받는다(force)
+      if (runs.size && !body.force) return reply(res, 409, '일하는 중이에요');
+      reply(res, 202, 'ok');
+      setTimeout(restartSelf, 200);
+      return;
+    }
     case '/reset': {
       if (runs.size) return reply(res, 409, '일하는 중에는 새 대화를 열 수 없습니다');
       sessions.clear();
@@ -1028,6 +1172,11 @@ const server = http.createServer(async (req, res) => {
       const data = await tenantNews(url.searchParams.get('id') ?? '');
       return data ? reply(res, 200, JSON.stringify(data), 'application/json; charset=utf-8') : reply(res, 404, '없는 회사');
     }
+    if (req.method === 'GET' && (url.pathname === '/stats' || url.pathname === '/git')) { // 데이터 탭
+      if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
+      const data = url.pathname === '/git' ? await gitStats() : { ...stats, spans: stats.spans.filter((s) => s.start > Date.now() - 2 * 86_400_000), usage };
+      return reply(res, 200, JSON.stringify(data), 'application/json; charset=utf-8');
+    }
     if (req.method === 'GET' && url.pathname === '/profile') {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
       const card = await profile(url.searchParams.get('id') ?? '');
@@ -1051,6 +1200,83 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// ── 다시 켜기 ───────────────────────────────────────
+// 화면의 ↻: 하던 일을 멈추고 기록을 바로 쓴 뒤, 같은 포트로 새 서버를 창 없이 띄우고 이 서버는 끝난다.
+// 하던 일은 대표 책상에서 "이어서 해줘" 하면 같은 세션으로 잇는다. scripts/office.mjs 의 상태 파일을 새 번호로 고쳐 둬서 stop · status 가 그대로 듣는다
+function restartSelf() {
+  for (const line of lanes.values()) line.queue.length = 0;
+  for (const ctx of runs) ctx.abort.abort();
+  const write = (file, data) => { try { writeFileSync(file, JSON.stringify(data)); } catch { /* 못 써도 다시 켠다 */ } };
+  write(STATE_FILE, { history, steps, sessions: Object.fromEntries(sessions), reports: Object.fromEntries(reports), gateDay });
+  write(USAGE_FILE, usage);
+  write(STATS_FILE, stats);
+  for (const res of clients) res.end();
+  server.closeAllConnections?.();
+  server.close(() => {
+    try {
+      const dir = path.join(REPO, '.claude', 'autopilot');
+      mkdirSync(dir, { recursive: true });
+      // 처음 띄운 창(cmd 의 >>)이 office.log 를 잠그고 있을 수 있다 — 그러면 다른 파일에, 그것도 안 되면 기록 없이
+      let out = 'ignore';
+      for (const name of ['office.log', 'office-restart.log']) {
+        try { out = openSync(path.join(dir, name), 'a'); break; } catch { /* 다음 파일 */ }
+      }
+      const child = spawn(process.execPath, [path.join(HERE, 'server.mjs')], {
+        cwd: HERE, env: { ...process.env, OFFICE_PORT: String(PORT) }, detached: true, stdio: ['ignore', out, out], windowsHide: true,
+      });
+      child.unref();
+      // 새 서버가 실제로 이 포트를 들을 때까지 기다렸다 끝난다. 바로 죽거나(문법 오류 등) 8초 안에 안 뜨면 이 서버가 다시 듣는다
+      let gaveUp = false;
+      const giveUp = (why) => {
+        if (gaveUp) return;
+        gaveUp = true;
+        try { child.kill(); } catch { /* 이미 끝났다 */ }
+        console.error(`다시 켜기 실패 (${why}) — 지금 서버를 그대로 쓴다`);
+        listen(PORT);
+      };
+      child.once('error', (err) => giveUp(err?.message ?? 'spawn'));
+      child.once('exit', (code) => giveUp(`새 서버가 바로 끝남 · ${code}`));
+      const t0 = Date.now();
+      (async () => {
+        while (!gaveUp) {
+          if (await portOpen(PORT, '127.0.0.1')) {
+            try { writeFileSync(path.join(dir, 'office.json'), `${JSON.stringify({ port: PORT, pid: child.pid, startedAt: new Date().toISOString() }, null, 2)}\n`); } catch { /* 상태 파일 없이도 돈다 */ }
+            process.exit(0);
+          }
+          if (Date.now() - t0 > 8000) return giveUp('8초 안에 안 뜸');
+          await new Promise((r) => setTimeout(r, 200));
+        }
+      })();
+    } catch (err) { // 새 서버를 못 띄웠다 — 이 서버가 다시 듣는다 (죽지 않게)
+      console.error('다시 켜기 실패 — 지금 서버를 그대로 쓴다:', err?.message ?? err);
+      listen(PORT);
+    }
+  });
+}
+
+// ── 개발 서버 ────────────────────────────────────────
+// scripts/dev.mjs 가 띄운 화면(3000 …)이 떠 있으면 대표 자리 모니터에 불이 들어오고, 모니터를 누르면 그 화면이 열린다. 10초마다 본다
+let dev = { up: false, web: 0 };
+const portOpen = (port, host) => new Promise((done) => {
+  const s = net.connect({ port, host });
+  const fin = (v) => { s.destroy(); done(v); };
+  s.once('connect', () => fin(true));
+  s.once('error', () => fin(false));
+  s.setTimeout(800, () => fin(false));
+});
+async function checkDev() {
+  let next = { up: false, web: 0 };
+  try {
+    const s = JSON.parse(await readFile(path.join(REPO, '.claude', 'autopilot', 'dev.json'), 'utf8'));
+    const web = Number(s.web);
+    if (web && ((await portOpen(web, '127.0.0.1')) || (await portOpen(web, '::1')))) next = { up: true, web }; // Vite 는 ::1 에만 뜰 수 있다
+  } catch { /* 개발 서버를 안 띄웠다 */ }
+  if (next.up !== dev.up || next.web !== dev.web) {
+    dev = next;
+    emit({ type: 'dev', ...dev });
+  }
+}
+
 // 포트가 차 있으면(다른 폴더의 사무실이 떠 있으면) 다음 번호로 — 10번까지 (8888 → 8889 → …)
 function listen(port, left = 10) {
   usePort(port);
@@ -1061,6 +1287,8 @@ function listen(port, left = 10) {
     console.log(`저장소: ${REPO}`);
     fetchWeather();
     setInterval(fetchWeather, 30 * 60_000);
+    checkDev();
+    setInterval(checkDev, 10_000);
   };
   const onError = (err) => {
     server.off('listening', onListening); // 실패한 시도의 "뜨면 할 일" 은 버린다 (안 그러면 다음 포트에서 두 번 돈다)

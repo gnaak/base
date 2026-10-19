@@ -34,9 +34,10 @@ PRD/sources/
 .claude/worktrees/
 # 아침 브리핑 페이지 (morning-report 스킬이 채워 Artifact 로 올린다) — .claude/ 아래는 무인 실행 중 편집이 막힌다
 .morning-report/
-# 사무실 화면의 채팅 · 진행 상황 · 토큰 기록 (tools/office — PC 마다 다르다)
+# 사무실 화면의 채팅 · 진행 상황 · 토큰 · 데이터 탭 기록 (tools/office — PC 마다 다르다)
 tools/office/.state.json
 tools/office/.usage.json
+tools/office/.stats.json
 
 # Playwright (E2E 결과물)
 frontend/test-results/

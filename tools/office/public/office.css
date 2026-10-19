@@ -265,6 +265,51 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .tok { position: relative; padding-bottom: 4px; }
 .tok .bar { position: absolute; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--who); opacity: 0.8; }
 
+/* ── 데이터 탭 ── */
+.data { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: none; }
+.data::-webkit-scrollbar { display: none; }
+.data > * { flex-shrink: 0; }
+.data-body { display: flex; flex-direction: column; gap: 16px; }
+.data-sec h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--sub); }
+.data-empty { margin: 24px 0; text-align: center; color: var(--sub); font-size: 13px; line-height: 1.6; }
+.vbars { display: flex; align-items: stretch; gap: 2px; height: 116px; }
+.vbar { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vbar-stack { flex: 1; display: flex; flex-direction: column-reverse; border-radius: 2px; overflow: hidden; background: var(--soft); }
+.vbar:hover .vbar-stack { box-shadow: 0 0 0 1px var(--focus); }
+.vbar-label { height: 14px; margin-top: 2px; font-size: 9px; color: var(--faint); text-align: center; white-space: nowrap; overflow: visible; }
+.seg { display: block; flex-shrink: 0; }
+.seg.new { background: var(--main); }
+.seg.cache { background: color-mix(in srgb, var(--main) 35%, var(--soft)); }
+.seg.work { background: var(--sub); }
+.seg.wait { background: var(--wait); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 11px; color: var(--sub); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend .seg { width: 9px; height: 9px; border-radius: 2px; }
+.hstack { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--soft); }
+.hstack i { display: block; height: 100%; }
+.data-list { display: flex; flex-direction: column; gap: 4px; }
+.data-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 8px 9px; border-radius: 5px; background: var(--soft); font-size: 12px; }
+.data-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.data-num { color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.data-row small { grid-column: 1 / -1; color: var(--faint); font-size: 10px; }
+.data-bar { position: absolute; left: 8px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--main); max-width: calc(100% - 16px); }
+.data-row.area .data-bar.plus { background: var(--ok); bottom: 5px; }
+.data-row.area .data-bar.minus { background: var(--bad); bottom: 2px; }
+.pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.pill { padding: 2px 8px; border-radius: 10px; background: var(--chip-bg); font-size: 11px; }
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 6px; font-size: 11px; }
+.tl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.tl-track { position: relative; height: 12px; border-radius: 3px; background: var(--soft); }
+.tl-seg { position: absolute; top: 1px; bottom: 1px; min-width: 2px; border-radius: 2px; }
+.tl-seg.wait { top: 3px; bottom: 3px; background: var(--wait); }
+.tl-axis { position: relative; height: 14px; margin-left: 90px; font-size: 9px; color: var(--faint); }
+.tl-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.tmap { display: flex; flex-wrap: wrap; gap: 3px; }
+.tmap-cell { flex-basis: 72px; min-width: 72px; min-height: 46px; padding: 5px 6px; border-radius: 4px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; color: var(--text); }
+.tmap-cell strong { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tmap-cell span { font-size: 10px; color: var(--text-2); }
+
 .approvals { display: flex; flex-direction: column; gap: 8px; }
 .approvals:not(:empty) { padding: 12px 16px; border-bottom: 1px solid var(--line); background: rgba(242, 184, 75, 0.08); }
 /* 결재 · 질문이 길어도 대표 책상(채팅 · 입력 칸)이 밀려나지 않게 — 이 칸 안에서만 스크롤 (막대는 숨김) */
@@ -307,6 +352,12 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .msg.ceo { align-self: flex-end; background: var(--main); color: var(--main-text); padding: 8px 12px; border-radius: 10px 10px 2px 10px; white-space: pre-wrap; }
 .msg.chief { align-self: flex-start; }
 .msg.chief .who { font-size: 12px; color: var(--sub); margin-bottom: 2px; }
+.msg .who.link, .step-who.link { cursor: pointer; } /* 누르면 직원 카드 */
+.msg.memo .body { font-size: 12px; } /* 직원의 중간 말 — 보고 · 실장 답(14px)보다 작게 */
+.msg.ceo .to-tag { font-weight: 700; opacity: 0.75; } /* [안내개미] — 누구에게 한 말인지 */
+.msg .who.link:hover, .step-who.link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+/* 글을 끌어 고르면 진한 검정 바탕에 흰 글씨 (기본 파랑 대신) */
+.log ::selection, .steps ::selection, .profile ::selection, .data ::selection { background: #0b0d12; color: #fff; }
 .msg.chief .who::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 2px; background: var(--who, #9aa0a6); }
 .msg.chief .body { background: var(--panel-2); padding: 8px 12px; border-radius: 2px 10px 10px 10px; overflow-x: hidden; }
 .msg.chief .body > :first-child { margin-top: 0; }
@@ -372,6 +423,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .gate-modal input:focus { outline: none; box-shadow: 0 0 0 1px var(--focus); }
 .gate-modal input::placeholder { font-size: 13px; letter-spacing: 0; color: var(--faint); } /* 입력 글자만 크게 · 띄워 쓰고, 안내 글은 작게 */
 .gate-modal .gate-msg { color: var(--bad); min-height: 1em; font-size: 12px; }
+.gate-modal .gate-warn { color: var(--wait-text); font-size: 12px; }
 
 /* 로비 입주사 새 소식 창 */
 .news-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; width: min(440px, 90%); max-height: 70%; display: flex; flex-direction: column; border-radius: 8px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--ring), 0 10px 30px rgba(0, 0, 0, 0.3); overflow: hidden; }
@@ -390,6 +442,19 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 /* 바로 이동 (M) — 전화 메뉴와 같은 모양, 무대 왼쪽 위 */
 .move-btn { height: 32px; white-space: nowrap; }
 /* 라이트 · 다크 — 대표 책상 탭 줄 오른쪽 아이콘 (다크면 해, 라이트면 달) */
+#restart-btn { margin-left: auto; }
+#restart-btn + .theme-btn { margin-left: 0; }
+.restarting { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(128, 128, 128, 0.3); cursor: progress; }
+.spinner { position: fixed; width: 40px; height: 40px; margin: -20px 0 0 -20px; border: 4px solid rgba(255, 255, 255, 0.35); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; } /* left · top 은 사무실 그림 가운데 (office.js) */
+@keyframes spin { to { transform: rotate(360deg); } }
+.restarting-card { max-width: min(460px, 90vw); padding: 10px 18px; border-radius: 8px; background: #0b0d12; color: #ffb4b4; font-size: 15px; font-weight: 700; text-align: center; line-height: 1.5; word-break: keep-all; }
+/* 확인 창 (confirm 대신) */
+.modal-back { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(10, 12, 20, 0.45); }
+.modal { display: flex; flex-direction: column; gap: 10px; width: min(340px, 90vw); padding: 16px 18px 14px; border-radius: 10px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--ring), 0 10px 30px rgba(0, 0, 0, 0.3); }
+.modal strong { font-size: 15px; }
+.modal p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--sub); white-space: pre-line; word-break: keep-all; }
+.modal .row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.btn.main.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 .theme-btn {
   margin-left: auto; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px;
   background: transparent; color: var(--sub); cursor: pointer;

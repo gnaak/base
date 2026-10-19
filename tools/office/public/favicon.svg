@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- 개미AI 파비콘: 앰버 바탕에 위에서 본 개미 (머리 · 가슴 · 배, 더듬이 둘, 다리 여섯) -->
+  <rect width="32" height="32" rx="8" fill="#f2b84b"/>
+  <g fill="none" stroke="#2b1d00" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14.6 6.6 Q12.8 3.4 10.6 2.8"/>
+    <path d="M17.4 6.6 Q19.2 3.4 21.4 2.8"/>
+    <path d="M14.4 13.6 L10.4 11.2 L8.4 12.4"/>
+    <path d="M14.2 15.4 L9.6 15.8 L7.4 18.2"/>
+    <path d="M14.4 17.2 L10.8 20.4 L10 23.6"/>
+    <path d="M17.6 13.6 L21.6 11.2 L23.6 12.4"/>
+    <path d="M17.8 15.4 L22.4 15.8 L24.6 18.2"/>
+    <path d="M17.6 17.2 L21.2 20.4 L22 23.6"/>
+  </g>
+  <g fill="#2b1d00">
+    <circle cx="16" cy="9.4" r="3.3"/>
+    <ellipse cx="16" cy="15.4" rx="2.4" ry="3"/>
+    <ellipse cx="16" cy="23.6" rx="4.4" ry="5.4"/>
+  </g>
+  <circle cx="14.6" cy="8.6" r="0.8" fill="#f2b84b"/>
+  <circle cx="17.4" cy="8.6" r="0.8" fill="#f2b84b"/>
+</svg>

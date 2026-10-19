@@ -37,6 +37,7 @@ let overlayItems = [];
 
 // 대표 캐릭터
 const player = { floor: 1, x: 0, y: 0, dir: 'up', seated: true, moving: false, walk: 0, placed: false, target: null, canvas: null, drawn: '' };
+let devServer = { up: false, web: 0 }; // scripts/dev.mjs 가 띄운 화면 — 떠 있으면 대표 자리 모니터에 불
 // 대표실 퍼팅 (미니게임) — 아래 "미니게임: 퍼팅"
 const putt = { on: false, phase: '', t: 0, aim: 0, power: 0, ball: null, mat: null, brk: 0, streak: 0, best: 0, msg: '' };
 try { putt.best = Number(localStorage.getItem('office-putt-best')) || 0; } catch { /* 기억 못 하면 0 부터 */ }
@@ -210,6 +211,7 @@ const doorOpen = (floor, d) => doorState.get(doorKey(floor, d)) === true;
 // 로비 출입 게이트: 오늘 비밀번호로 한 번 확인하면(gatePass) 그날은 E 로 찍고 지나간다. 나갈 때(위 → 아래)는 그냥 열린다.
 // 직원은 출입증이 있어 막지 않는다 (길 찾기 격자에 넣지 않는다)
 let gatePass = false;
+let gateStrict = false; // 받은 PC — 게이트에서 틀린 것도 3번이면 .claude 삭제
 let gateOpenUntil = 0;
 const gateOpen = (g) => performance.now() < gateOpenUntil || player.y < g.y; // 안쪽(위)에 있으면 나가는 길
 
@@ -313,7 +315,7 @@ function talkText(id) {
   const { person } = state;
   if (id === 'chief') return '실장, ';
   if (id === 'temp') return '';
-  return `${deptOf(person).name} ${label(person)}, `;
+  return `[${person.name}] `; // 말 걸기: [안내개미] … — 서버가 이 머리로 그 직원에게 바로 보낸다
 }
 
 function act(down = false) {
@@ -1390,6 +1392,30 @@ function drawPutt(ctx) {
   }
 }
 
+// ── 대표 자리 모니터: 만든 화면 ─────────────────────────
+// 개발 서버(node scripts/dev.mjs)가 떠 있으면 대표 책상의 듀얼 모니터가 초록으로 켜지고, 누르면 그 화면(localhost:3000 …)이 새 탭으로 열린다
+function devMonitorRect() {
+  const s = spots.get('founder');
+  if (!devServer.up || !s || s.floor !== floorNo || s.kind !== 'exec') return null;
+  if (s.dir === 'right') { const c = Math.round(s.len / 2); return { x: s.x + 22, y: s.y + c - 23, w: 14, h: 46 }; } // 옆으로 앉는 책상: 모니터 둘이 세로로
+  return { x: s.x + 8, y: s.y + 2, w: 32, h: 14 };
+}
+const devMonitorAt = (x, y) => { const r = devMonitorRect(); return Boolean(r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h); };
+function drawDevMonitor(ctx, now) {
+  const r = devMonitorRect();
+  if (!r) return;
+  const s = spots.get('founder');
+  const p = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  const glow = (0.25 + 0.12 * Math.sin(now / 400)).toFixed(2);
+  if (s.dir !== 'right') { p(`rgba(52, 211, 153, ${glow})`, r.x, r.y, r.w, r.h); return; }
+  const c = Math.round(s.len / 2);
+  for (const my of [c - 21, c + 2]) {
+    p(`rgba(52, 211, 153, ${glow})`, s.x + 23, s.y + my - 1, 4, 21); // 책상 쪽으로 번지는 빛
+    p('#34d399', s.x + 28, s.y + my + 1, 3, 17); // 켜진 화면
+    p('#d1fae5', s.x + 29, s.y + my + 2, 1, 4 + Math.floor((now / 300) % 10)); // 화면 위 글줄
+  }
+}
+
 // 직원이 보고를 올리면 서류를 들고 실장 자리로 가서 건네고 돌아온다 (실장 자신 · 사람 · 자리 없는 직원은 빼고)
 function deliverReport(id) {
   const to = 'chief';
@@ -1770,6 +1796,7 @@ function openGatePrompt() {
   x.setAttribute('aria-label', '닫기');
   head.append(el('strong', '', '출입 확인'), x);
   box.append(head, el('p', '', '오늘 비밀번호를 넣고 Enter 를 눌러 주세요'), input, msg); // 입력 칸 하나라 Enter 가 곧 보내기
+  if (gateStrict) box.insertBefore(el('p', 'gate-warn', '3번 틀리면 이 폴더의 .claude 가 지워져요'), input); // 받은 PC
   const close = () => { box.remove(); $('scene').focus?.(); };
   x.onclick = close;
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
@@ -2140,6 +2167,7 @@ function render(now) {
   if (players >= 2) for (const f of L.furniture) if (f.type === 'pingpong') drawBall(ctx, f, now);
   if (L.outside) drawBus(ctx, L);
   drawPutt(ctx);
+  drawDevMonitor(ctx, now);
   drawNight(ctx, L);
   if (L.outside) drawWeatherFx(ctx, L, now);
   syncFloatTags(now);
@@ -2693,7 +2721,13 @@ function addStep(event) {
   const li = el('li', `step s-${event.kind}`); // 종류는 s- 를 붙인다 — 그냥 progress · approval 이면 진행 패널 · 결재 카드 모양을 받아 버린다
   li.style.setProperty('--who', event.id === 'ceo' ? '#f2b84b' : colorOf(event.id));
   const head = el('div', 'step-head');
-  head.append(el('span', 'step-who', whoName(event.id)), el('span', 'step-kind', KIND[event.kind] ?? event.kind), el('span', 'step-time', hhmm(event.at)));
+  const who = el('span', 'step-who', whoName(event.id));
+  if (people.get(event.id) && !people.get(event.id).person.human) { // 이름을 누르면 직원 카드 (줄 펼치기는 그대로)
+    who.classList.add('link');
+    who.title = `${whoName(event.id)} 카드 보기`;
+    who.onclick = (e) => { e.stopPropagation(); openProfile(event.id); };
+  }
+  head.append(who, el('span', 'step-kind', KIND[event.kind] ?? event.kind), el('span', 'step-time', hhmm(event.at)));
   li.append(head, el('div', 'step-text', event.text));
   li.onclick = () => li.classList.toggle('open');
   const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
@@ -2871,8 +2905,262 @@ function showTab(name) {
   for (const t of document.querySelectorAll('.tab')) t.classList.toggle('active', t.dataset.tab === name);
   $('log').hidden = name !== 'desk';
   $('stats').hidden = name !== 'stats';
-  $('ceo-sub').textContent = name === 'stats' ? '직원별 일한 횟수와 토큰' : '일을 맡기고 결재합니다';
+  $('data').hidden = name !== 'data';
+  $('ceo-sub').textContent = name === 'stats' ? '직원별 일한 횟수와 토큰' : name === 'data' ? '토큰 · 일한 구간 · 많이 본 파일 · git' : '일을 맡기고 결재합니다';
   if (name === 'stats') renderStats();
+  if (name === 'data') loadData();
+}
+
+// ── 데이터 탭 ─────────────────────────────────────────
+// 토큰(시간대별 · 날짜별 · 팀별 · 지시별) · 타임라인(개미별 일한 구간 · 대표를 기다린 구간) · 코드 지도(직원이 많이 본 파일) · git(최근 30일).
+// 서버가 .stats.json 에 쌓은 것(/stats)과 git log(/git)를 열 때 받아 오고, 보고 있는 동안 15초마다 새로 그린다
+let dataView = store.get('office.data.view') || 'tokens';
+let dataTimer = null;
+let dataStats = null;
+let dataGit = null;
+async function loadData() {
+  clearTimeout(dataTimer);
+  if ($('data').hidden) return;
+  const git = dataView === 'git';
+  try {
+    const res = await fetch(git ? '/git' : '/stats', { headers: { 'X-Office-Token': token } });
+    if (res.ok) { if (git) dataGit = await res.json(); else dataStats = await res.json(); }
+  } catch { /* 다음 차례에 */ }
+  renderData();
+  dataTimer = setTimeout(loadData, 15_000);
+}
+const dayKey = (t) => new Date(t).toLocaleDateString('sv-SE');
+const dur = (ms) => (ms >= 60_000 ? `${Math.floor(ms / 60_000)}분 ${Math.round((ms % 60_000) / 1000)}초` : `${Math.round(ms / 1000)}초`);
+const hm = (ms) => `${Math.floor(ms / 3_600_000)}시간 ${Math.round((ms % 3_600_000) / 60_000)}분`;
+function section(title, ...kids) {
+  const s = el('div', 'data-sec');
+  s.append(el('h4', '', title), ...kids);
+  return s;
+}
+function statCards(pairs) {
+  const sum = el('div', 'stats-sum');
+  for (const [k, v] of pairs) {
+    const cell = el('div', 'stat');
+    cell.append(el('span', '', k), el('strong', '', v));
+    sum.append(cell);
+  }
+  return sum;
+}
+function vbars(items) { // 세로 막대 — parts 를 아래부터 쌓는다
+  const max = Math.max(1, ...items.map((it) => it.parts.reduce((n, p) => n + p.v, 0)));
+  const wrap = el('div', 'vbars');
+  for (const it of items) {
+    const col = el('div', 'vbar');
+    col.title = it.tip;
+    const stack = el('div', 'vbar-stack');
+    for (const part of it.parts) {
+      if (part.v <= 0) continue;
+      const seg = el('i', `seg ${part.cls}`);
+      seg.style.height = `${(part.v / max) * 100}%`;
+      stack.append(seg);
+    }
+    col.append(stack, el('span', 'vbar-label', it.label));
+    wrap.append(col);
+  }
+  return wrap;
+}
+function legend(pairs) {
+  const l = el('div', 'legend');
+  for (const [cls, name, color] of pairs) {
+    const s = el('span');
+    const dot = el('i', `seg ${cls}`);
+    if (color) dot.style.background = color;
+    s.append(dot, document.createTextNode(name));
+    l.append(s);
+  }
+  return l;
+}
+function tokenView(d) {
+  const hours = [];
+  for (let i = 23; i >= 0; i -= 1) {
+    const t = new Date(Date.now() - i * 3_600_000);
+    const h = d.hours?.[`${dayKey(t)} ${String(t.getHours()).padStart(2, '0')}`] ?? { tokens: 0, cached: 0 };
+    hours.push({ label: t.getHours() % 6 === 0 ? `${t.getHours()}시` : '', tip: `${t.getHours()}시 · 토큰 ${fmt(h.tokens)} · 캐시 ${fmt(h.cached ?? 0)}`, parts: [{ v: h.tokens - (h.cached ?? 0), cls: 'new' }, { v: h.cached ?? 0, cls: 'cache' }] });
+  }
+  const days = {};
+  for (const [k, h] of Object.entries(d.hours ?? {})) {
+    const day = (days[k.slice(0, 10)] ??= { tokens: 0, cached: 0 });
+    day.tokens += h.tokens;
+    day.cached += h.cached ?? 0;
+  }
+  const dayBars = [];
+  for (let i = 13; i >= 0; i -= 1) {
+    const t = new Date(Date.now() - i * 86_400_000);
+    const h = days[dayKey(t)] ?? { tokens: 0, cached: 0 };
+    dayBars.push({ label: i % 2 ? '' : `${t.getMonth() + 1}/${t.getDate()}`, tip: `${dayKey(t)} · 토큰 ${fmt(h.tokens)} · 캐시 ${fmt(h.cached)}`, parts: [{ v: h.tokens - h.cached, cls: 'new' }, { v: h.cached, cls: 'cache' }] });
+  }
+  const out = [section('최근 24시간', vbars(hours), legend([['new', '새로 쓴 것'], ['cache', '캐시로 다시 읽은 것']])), section('최근 14일', vbars(dayBars))];
+  const byDept = {}; // 오늘 팀별
+  for (const [id, row] of Object.entries(d.usage?.today ?? {})) {
+    const s = org.staff.find((v) => v.id === id);
+    const dep = s ? deptOf(s) : null;
+    const k = dep?.name ?? '그 밖';
+    (byDept[k] ??= { v: 0, color: dep?.color ?? dep?.shirt ?? '#9aa0a6' }).v += row.tokens ?? 0;
+  }
+  const total = Object.values(byDept).reduce((n, x) => n + x.v, 0);
+  if (total) {
+    const parts = Object.entries(byDept).sort((a, b) => b[1].v - a[1].v);
+    const bar = el('div', 'hstack');
+    for (const [name, x] of parts) {
+      const seg = el('i');
+      seg.style.width = `${(x.v / total) * 100}%`;
+      seg.style.background = x.color;
+      seg.title = `${name} · ${fmt(x.v)}`;
+      bar.append(seg);
+    }
+    out.push(section('오늘 팀별', bar, legend(parts.map(([name, x]) => ['', `${name} ${Math.round((x.v / total) * 100)}%`, x.color]))));
+  }
+  const runs = (d.runs ?? []).slice(-10).reverse(); // 지시 하나에 든 토큰 · 걸린 시간
+  if (runs.length) {
+    const max = Math.max(1, ...runs.map((r) => r.tokens));
+    const list = el('div', 'data-list');
+    for (const r of runs) {
+      const row = el('div', 'data-row');
+      const bar = el('i', 'data-bar');
+      bar.style.width = `${Math.round((r.tokens / max) * 100)}%`;
+      row.append(el('span', 'data-name', r.text || '(지시)'), el('span', 'data-num', `${fmt(r.tokens)} · ${dur(r.ms)}`), bar);
+      row.title = `${mdhm(r.at)} · ${whoName(r.who)} · 캐시 ${fmt(r.cached)} · ${r.ok ? '끝' : '멈춤'}`;
+      list.append(row);
+    }
+    out.push(section('지시별 (최근 10개 · 토큰 · 걸린 시간)', list));
+  }
+  return out;
+}
+function timelineView(d) {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const now = Date.now();
+  const spans = (d.spans ?? []).filter((s) => s.start >= midnight.getTime());
+  if (!spans.length) return [el('p', 'data-empty', '오늘 일한 기록이 아직 없어요. 일을 맡기면 개미마다 일한 구간이 쌓여요')];
+  const end = (s) => s.end || now;
+  const from = Math.min(...spans.map((s) => s.start));
+  const span = Math.max(60_000, now - from);
+  const pct = (t) => ((t - from) / span) * 100;
+  const work = spans.filter((s) => s.kind === 'work');
+  const ev = work.flatMap((s) => [[s.start, 1], [end(s), -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let cur = 0;
+  let peak = 0;
+  for (const [, k] of ev) { cur += k; peak = Math.max(peak, cur); }
+  const ids = [...new Set(spans.map((s) => s.id))].sort((a, b) => Math.min(...spans.filter((s) => s.id === a).map((s) => s.start)) - Math.min(...spans.filter((s) => s.id === b).map((s) => s.start)));
+  const waitMs = spans.filter((s) => s.kind === 'wait').reduce((n, s) => n + end(s) - s.start, 0);
+  const sum = statCards([['동시에 최대', `${peak}명`], ['일한 개미', `${new Set(work.map((s) => s.id)).size}명`], ['일한 시간 합', hm(work.reduce((n, s) => n + end(s) - s.start, 0))], ['대표를 기다림', dur(waitMs)]]);
+  const axis = el('div', 'tl-axis');
+  const step = span > 8 * 3_600_000 ? 2 : 1;
+  const first = new Date(from);
+  first.setMinutes(0, 0, 0);
+  for (let t = first.getTime() + 3_600_000; t < now; t += step * 3_600_000) {
+    const tick = el('span', '', `${new Date(t).getHours()}시`);
+    tick.style.left = `${pct(t)}%`;
+    axis.append(tick);
+  }
+  const chart = el('div', 'tl');
+  for (const id of ids) {
+    const row = el('div', 'tl-row');
+    const track = el('div', 'tl-track');
+    for (const s of spans.filter((v) => v.id === id)) {
+      const seg = el('i', `tl-seg ${s.kind}`);
+      seg.style.left = `${pct(s.start)}%`;
+      seg.style.width = `${Math.max(0.4, pct(end(s)) - pct(s.start))}%`;
+      if (s.kind === 'work') seg.style.background = colorOf(id);
+      seg.title = `${whoName(id)} · ${hhmm(s.start)}–${s.end ? hhmm(s.end) : '지금'} · ${s.kind === 'work' ? '일함' : '대표를 기다림'} ${dur(end(s) - s.start)}`;
+      track.append(seg);
+    }
+    row.append(el('span', 'tl-name', whoName(id)), track);
+    chart.append(row);
+  }
+  return [sum, section(`오늘 ${hhmm(from)}부터 지금까지`, axis, chart, legend([['work', '일함 (개미 색)'], ['wait', '결재 · 질문으로 대표를 기다림']]))];
+}
+function filesView(d) {
+  const files = Object.entries(d.files ?? {});
+  if (!files.length) return [el('p', 'data-empty', '직원이 파일을 읽거나 고치면 여기 쌓여요')];
+  const folders = Object.create(null); // 폴더 이름이 constructor 같은 이름이어도 꼬이지 않게
+  for (const [p, f] of files) {
+    const parts = p.split('/');
+    const key = parts.length > 2 ? parts.slice(0, 2).join('/') : parts.length === 2 ? parts[0] : '(맨 위)';
+    const g = (folders[key] ??= { r: 0, e: 0, files: [] });
+    g.r += f.r;
+    g.e += f.e;
+    g.files.push([p, f]);
+  }
+  const map = el('div', 'tmap');
+  for (const [name, g] of Object.entries(folders).sort((a, b) => b[1].r + b[1].e - (a[1].r + a[1].e)).slice(0, 24)) {
+    const n = g.r + g.e;
+    const cell = el('div', 'tmap-cell');
+    cell.style.flexGrow = String(n);
+    cell.style.background = `color-mix(in srgb, var(--main) ${Math.round(18 + (g.e / Math.max(1, n)) * 70)}%, var(--soft))`; // 많이 고칠수록 진하다
+    cell.append(el('strong', '', name), el('span', '', `${n}번 · 고침 ${g.e}`));
+    cell.title = g.files.sort((a, b) => b[1].r + b[1].e - (a[1].r + a[1].e)).slice(0, 8).map(([p, f]) => `${p}  (읽음 ${f.r} · 고침 ${f.e})`).join('\n');
+    map.append(cell);
+  }
+  const list = el('div', 'data-list');
+  for (const [p, f] of files.sort((a, b) => b[1].e * 3 + b[1].r - (a[1].e * 3 + a[1].r)).slice(0, 10)) {
+    const who = Object.entries(f.by ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => whoName(id)).join(' · ');
+    const row = el('div', 'data-row');
+    row.append(el('span', 'data-name', p), el('span', 'data-num', `읽음 ${f.r} · 고침 ${f.e}`), el('small', '', who));
+    row.title = p;
+    list.append(row);
+  }
+  return [section('폴더 (넓을수록 많이 봄 · 진할수록 많이 고침)', map), section('많이 고친 파일', list)];
+}
+function gitView(g) {
+  if (!g) return [el('p', 'data-empty', '불러오는 중…')];
+  if (g.error) return [el('p', 'data-empty', g.error)];
+  let commits = 0;
+  let added = 0;
+  let deleted = 0;
+  const bars = [];
+  for (let i = 29; i >= 0; i -= 1) {
+    const t = new Date(Date.now() - i * 86_400_000);
+    const v = g.days?.[dayKey(t)] ?? { commits: 0, added: 0, deleted: 0 };
+    commits += v.commits;
+    added += v.added;
+    deleted += v.deleted;
+    bars.push({ label: i % 5 ? '' : `${t.getMonth() + 1}/${t.getDate()}`, tip: `${dayKey(t)} · 커밋 ${v.commits} · +${v.added} −${v.deleted}`, parts: [{ v: v.commits, cls: 'new' }] });
+  }
+  const out = [statCards([['커밋', `${commits}개`], ['더한 줄', fmt(added)], ['뺀 줄', fmt(deleted)], ['하루 평균', `${(commits / 30).toFixed(1)}개`]]), section('최근 30일 커밋', vbars(bars))];
+  const areas = Object.entries(g.areas ?? {}).sort((a, b) => b[1].added + b[1].deleted - (a[1].added + a[1].deleted));
+  if (areas.length) {
+    const max = Math.max(1, ...areas.map(([, a]) => Math.max(a.added, a.deleted)));
+    const list = el('div', 'data-list');
+    for (const [name, a] of areas) {
+      const row = el('div', 'data-row area');
+      const plus = el('i', 'data-bar plus');
+      plus.style.width = `${(a.added / max) * 100}%`;
+      const minus = el('i', 'data-bar minus');
+      minus.style.width = `${(a.deleted / max) * 100}%`;
+      row.append(el('span', 'data-name', name), el('span', 'data-num', `+${fmt(a.added)} −${fmt(a.deleted)} · 커밋 ${a.commits}`), plus, minus);
+      list.append(row);
+    }
+    out.push(section('영역별 바뀐 줄', list));
+  }
+  const kinds = Object.entries(g.kinds ?? {}).sort((a, b) => b[1] - a[1]);
+  if (kinds.length) {
+    const pills = el('div', 'pills');
+    for (const [k, n] of kinds) pills.append(el('span', 'pill', `[${k}] ${n}`));
+    out.push(section('커밋 분류', pills));
+  }
+  return out;
+}
+function renderData() {
+  const box = $('data');
+  if (box.hidden) return;
+  const chips = el('div', 'stats-range');
+  for (const [key, name] of [['tokens', '토큰'], ['timeline', '타임라인'], ['files', '코드 지도'], ['git', 'git']]) {
+    const b = el('button', `chip${dataView === key ? ' active' : ''}`, name);
+    b.type = 'button';
+    b.onclick = () => { dataView = key; store.set('office.data.view', key); loadData(); };
+    chips.append(b);
+  }
+  const body = el('div', 'data-body');
+  if (dataView === 'git') body.append(...gitView(dataGit));
+  else if (!dataStats) body.append(el('p', 'data-empty', '불러오는 중…'));
+  else body.append(...({ tokens: tokenView, timeline: timelineView, files: filesView }[dataView] ?? tokenView)(dataStats));
+  box.replaceChildren(chips, body);
 }
 
 // ── 대표 책상 (채팅 · 결재) ───────────────────────
@@ -2892,24 +3180,35 @@ function addCopyButtons(root) {
 
 // 모델 답 · 보고의 HTML 에서 style 태그 · 속성을 뺀다 — 답에 섞인 CSS 로 결재 카드를 덮거나 바꿔 보이게 할 수 없게
 const PURIFY = { FORBID_TAGS: ['style'], FORBID_ATTR: ['style'] };
+// 채팅의 이름 줄 — 직원이면 누르면 그 직원 카드가 열린다
+function whoTag(id, text = whoName(id)) {
+  const w = el('div', 'who', text);
+  w.style.setProperty('--who', colorOf(id));
+  if (people.get(id) && !people.get(id).person.human) {
+    w.classList.add('link');
+    w.title = `${whoName(id)} 카드 보기`;
+    w.onclick = () => openProfile(id);
+  }
+  return w;
+}
+
 function addMessage(event) {
   const log = $('log');
   log.querySelector('.empty')?.remove();
   let node;
   if (event.type === 'chat' && event.who === 'ceo') {
     node = el('div', 'msg ceo', event.text);
+    const to = event.to && people.get(event.to); // 직원을 불러서 한 말: [안내개미] 헤이~
+    if (to) node.replaceChildren(el('span', 'to-tag', `[${to.person.name}]`), document.createTextNode(event.body ? ` ${event.body}` : ''));
   } else if (event.type === 'chat') {
-    node = el('div', 'msg chief');
+    node = el('div', `msg chief${event.memo ? ' memo' : ''}`); // memo: 직원이 일하면서 한 중간 말 (조금 작게)
     const body = el('div', 'body');
     body.innerHTML = DOMPurify.sanitize(marked.parse(event.text), PURIFY);
     addCopyButtons(body);
-    const name = el('div', 'who', whoName(event.who || 'chief'));
-    name.style.setProperty('--who', colorOf(event.who ?? 'chief'));
-    node.append(name, body);
+    node.append(whoTag(event.who || 'chief'), body);
   } else if (event.type === 'report') { // 직원 보고: 실장 말처럼 이름을 달고, 펼친 채로 전부 (개미 말투라 읽는 맛이 있다)
     node = el('div', 'msg chief report');
-    const name = el('div', 'who', `${whoName(event.who)} 보고`);
-    name.style.setProperty('--who', colorOf(event.who));
+    const name = whoTag(event.who, `${whoName(event.who)} 보고`);
     const body = el('div', 'body');
     if (event.text) {
       body.innerHTML = DOMPurify.sanitize(marked.parse(event.text), PURIFY);
@@ -2920,9 +3219,7 @@ function addMessage(event) {
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     for (const it of event.items ?? []) {
       const q = el('div', 'msg chief');
-      const name = el('div', 'who', whoName(event.who));
-      name.style.setProperty('--who', colorOf(event.who));
-      q.append(name, el('div', 'body plain', it.question));
+      q.append(whoTag(event.who), el('div', 'body plain', it.question));
       log.append(q, el('div', `msg ceo${event.skipped ? ' skipped' : ''}`, event.skipped ? '답하지 않고 닫았어요' : it.answer));
     }
     if (atBottom || !event.skipped) log.scrollTop = log.scrollHeight;
@@ -3104,6 +3401,8 @@ function handle(event) {
       if (org.floors.length === 1) document.querySelector('.keys').textContent = '방향키 · WASD 걷기 · E 말 걸기 · 앉기 · 쓰기(커피 · 소파 · 화장실 …) · 문 · 전화 · M 바로 이동 · 직원 누르면 직원 카드 · Enter 채팅 · Esc 걷기로';
       meetingOn = event.meeting;
       gatePass = Boolean(event.gate?.passed);
+      gateStrict = Boolean(event.gate?.strict);
+      devServer = event.dev ?? devServer;
       connected = true;
       usage = event.usage ?? usage;
       $('log').replaceChildren();
@@ -3169,6 +3468,9 @@ function handle(event) {
       break;
     case 'question':
       addQuestion(event);
+      break;
+    case 'dev': // 개발 서버가 뜨거나 꺼졌다 — 대표 자리 모니터
+      devServer = { up: Boolean(event.up), web: event.web };
       break;
     case 'approval_done':
       document.querySelector(`.approval[data-id="${CSS.escape(event.id)}"]`)?.remove();
@@ -3290,6 +3592,60 @@ function applyTheme() { // 아이콘은 CSS 가 바꾼다 (다크면 해 · 라�
   $('theme-btn').setAttribute('aria-label', tip);
 }
 applyTheme();
+// 확인 창 (브라우저 confirm 대신) — 예면 true. Esc · 바깥 · 취소면 false
+function confirmModal({ title, text, ok = '확인', cancel = '취소', danger = false }) {
+  return new Promise((done) => {
+    const back = el('div', 'modal-back');
+    const box = el('div', 'modal');
+    const okBtn = el('button', `btn ${danger ? 'main danger' : 'main'}`, ok);
+    const noBtn = el('button', 'btn', cancel);
+    okBtn.type = 'button';
+    noBtn.type = 'button';
+    const row = el('div', 'row');
+    row.append(noBtn, okBtn);
+    box.append(el('strong', '', title), el('p', '', text), row);
+    back.append(box);
+    const close = (v) => { back.remove(); document.removeEventListener('keydown', onKey, true); done(v); };
+    const onKey = (e) => { // 사무실 키(걷기 · Enter 채팅)로 새지 않게 여기서 멈춘다
+      if (e.key !== 'Escape' && e.key !== 'Enter') return;
+      e.preventDefault();
+      e.stopPropagation();
+      close(e.key === 'Enter');
+    };
+    okBtn.onclick = () => close(true);
+    noBtn.onclick = () => close(false);
+    back.onclick = (e) => { if (e.target === back) close(false); };
+    document.addEventListener('keydown', onKey, true);
+    document.body.append(back);
+    okBtn.focus();
+  });
+}
+
+// 사무실 서버 다시 켜기 (↻) — 서버 코드 · 명부(staff.json)를 고친 뒤 바로 반영. 다시 켜진 뒤 이 화면을 새로 연다
+$('restart-btn').addEventListener('click', async (e) => {
+  e.currentTarget.blur();
+  if (busy && !(await confirmModal({ title: '사무실 서버를 다시 켤까요?', text: '지금 일하는 중이에요. 다시 켜면 하던 일이 멈춰요.\n다시 켠 뒤 대표 책상에서 "이어서 해줘" 하면 같은 대화로 이어 가요.', ok: '다시 켜기', danger: true }))) return;
+  const res = await api('/restart', { force: busy });
+  if (!res.ok) { addMessage({ type: 'system', text: `다시 켜지 못했어요 · ${await res.text()}` }); return; }
+  const cover = el('div', 'restarting'); // 화면 전체를 옅은 회색으로 덮고 가운데 스피너
+  cover.title = '사무실 서버를 다시 켜는 중…';
+  cover.setAttribute('role', 'status');
+  cover.setAttribute('aria-label', '사무실 서버를 다시 켜는 중');
+  const spin = el('div', 'spinner');
+  const r = $('scene').getBoundingClientRect(); // 스피너는 사무실 그림 한가운데
+  spin.style.left = `${r.left + r.width / 2}px`;
+  spin.style.top = `${r.top + r.height / 2}px`;
+  cover.append(spin);
+  document.body.append(cover);
+  await new Promise((r) => setTimeout(r, 1200));
+  const until = Date.now() + 20_000;
+  while (Date.now() < until) { // 새 서버가 뜨면 새로 연다 (토큰이 바뀐다). 보통 2~3초
+    try { if ((await fetch('/', { cache: 'no-store' })).ok) { location.reload(); return; } } catch { /* 아직 */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  cover.replaceChildren(el('div', 'restarting-card failed', '다시 켜지 못했어요. 터미널에서 node scripts/office.mjs --open 으로 켜 주세요'));
+});
+
 $('theme-btn').addEventListener('click', (e) => {
   e.currentTarget.blur();
   theme = theme === 'light' ? 'dark' : 'light';
@@ -3304,7 +3660,9 @@ const worldAt = (e) => ({ x: e.offsetX / scale, y: e.offsetY / scale });
 $('scene').addEventListener('mousemove', (e) => {
   const p = worldAt(e);
   setHover(personAt(p.x, p.y));
-  $('scene').style.cursor = phoneAt(p.x, p.y) ? 'pointer' : '';
+  const monitor = devMonitorAt(p.x, p.y);
+  $('scene').style.cursor = phoneAt(p.x, p.y) || monitor ? 'pointer' : '';
+  $('scene').title = monitor ? `만든 화면 열기 · localhost:${devServer.web}` : '';
 });
 $('scene').addEventListener('mouseleave', () => setHover(null));
 // ── 바로 이동 (M) ─────────────────────────────────────
@@ -3426,6 +3784,7 @@ $('scene').addEventListener('click', (e) => {
   const p = worldAt(e);
   const phone = phoneAt(p.x, p.y);
   if (phone) { openPhone(phone); return; }
+  if (devMonitorAt(p.x, p.y)) { window.open(`http://localhost:${devServer.web}`, '_blank', 'noopener'); return; } // 대표 자리 모니터 → 만든 화면
   closePhone();
   const id = personAt(p.x, p.y);
   if (id) openProfile(id);
