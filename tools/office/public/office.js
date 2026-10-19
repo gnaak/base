@@ -1,13 +1,15 @@
 import { marked } from '/vendor/marked.js';
 import DOMPurify from '/vendor/purify.js';
 import { drawCubicle, drawCubiclePerson, drawExecDesk, drawExecPerson, drawExecSide, drawExecSidePerson, drawSeat, drawWalker, lookFor } from '/sprites.js';
-import { makeLayout, makeOutside, drawScene, drawOutside, drawTvScreen, drawBall, drawLive } from '/scene.js';
+import { makeLayout, makeLobby, makeOutside, drawScene, drawOutside, drawTvScreen, drawBall, drawLive } from '/scene.js';
 
 const token = document.querySelector('meta[name="office-token"]').content;
 const $ = (id) => document.getElementById(id);
 
 let org = null;
-const OUT = 0; // 층이 하나면 입구 밖(흡연 구역)을 층 0 으로 둔다
+// 층이 하나면 사무실 입구 → 1층 로비(층 0) → 정문 밖(흡연 구역 · 층 -1). 층 번호가 하나씩 이어져야 직원 길 찾기가 층을 건넌다
+const LOBBY = 0;
+const OUT = -1;
 let floorNo = 1; // 보고 있는 층
 let aspect = 0;
 let scale = 2;
@@ -127,9 +129,18 @@ function layoutWorld(asp) {
     }
   }
   const ground = layouts.get(1);
-  if (ground?.single) { // 입구 밖: 건물 앞 보도 · 흡연 부스 · 차도
+  if (ground?.single) { // 1층 로비, 그 밖: 건물 앞 보도 · 흡연 부스 · 차도
+    const lobby = makeLobby(org, ground, OUT);
+    layouts.set(LOBBY, lobby);
+    const lb = offscreen(lobby.W, lobby.H);
+    drawScene(lb.getContext('2d'), lobby);
+    backgrounds.set(LOBBY, lb);
     const O = makeOutside(org, ground);
+    O.floorNo = OUT;
+    O.links = { [LOBBY]: O.stairs };
+    ground.links = { [LOBBY]: ground.stairs };
     layouts.set(OUT, O);
+    for (const s of O.seats ?? []) spots.set(s.id, { floor: OUT, kind: 'seat', x: s.x, y: s.y, dir: s.dir, bench: s.bench, canvas: offscreen(20, 22), drawn: '' });
     const bg = offscreen(O.W, O.H);
     drawOutside(bg.getContext('2d'), O);
     backgrounds.set(OUT, bg);
@@ -138,7 +149,7 @@ function layoutWorld(asp) {
   errands.clear(); // 들를 자리 좌표가 바뀌었다
   snapAll();
   if (player.seated || !player.placed) seatPlayer();
-  else if (blocked(player.x, player.y, player.floor)) placeAtStairs(player.floor);
+  else if (blocked(player.x, player.y, player.floor, true)) placeAtStairs(player.floor);
   player.placed = true;
 }
 
@@ -153,15 +164,29 @@ function snapAll() {
 }
 
 // ── 대표 캐릭터 ───────────────────────────────────
-function seatPlayer() {
+// 옆으로 놓인 임원 책상(대표)의 의자 아래쪽 곁 — 아래에서도 앉고, 그러면 아래로 일어난다
+const chairBelow = (spot) => (spot.kind === 'exec' && spot.dir === 'right' ? { x: spot.x + 12, y: spot.y + spot.len / 2 + 16 } : null);
+
+function seatPlayer(fromY = null) {
   const desk = spots.get('founder');
   if (!desk) return;
-  const side = chairPoint(desk); // 일어나면 의자 곁에 선다
+  const below = chairBelow(desk);
+  const side = below && fromY != null && fromY > desk.y + desk.len / 2 ? below : chairPoint(desk); // 일어나면 앉으러 온 쪽 의자 곁에 선다
   player.floor = desk.floor;
   player.x = side.x;
   player.y = side.y;
   player.dir = desk.kind === 'exec' && desk.dir === 'right' ? 'down' : 'up';
   player.seated = true;
+}
+
+// no 층의, from 층에서 들어오는 문 앞에 선다 (로비: 엘리베이터에서 내리거나 정문으로 들어온다)
+function moveTo(no, from) {
+  const r = layouts.get(no).links?.[from] ?? layouts.get(no).stairs;
+  player.floor = no;
+  player.x = r.x + r.w / 2;
+  player.y = r.y + r.h / 2;
+  player.seated = false;
+  showFloor(no);
 }
 
 function placeAtStairs(no) {
@@ -172,12 +197,20 @@ function placeAtStairs(no) {
   player.seated = false;
 }
 
-function blocked(x, y, floor) {
+// 문 (대표실 · 실장실 · 화장실). 처음엔 닫혀 있고 E 로 열고 닫는다. 직원은 지나갈 때 스스로 열고 지나간다
+const doorState = new Map(); // '층:x:y' -> 열림
+const doorKey = (floor, d) => `${floor}:${d.x}:${d.y}`;
+const doorOpen = (floor, d) => doorState.get(doorKey(floor, d)) === true;
+
+// doors: 닫힌 문도 막는다 (나만 — 직원 길 찾기 격자에는 넣지 않는다)
+function blocked(x, y, floor, doors = false) {
   const L = layouts.get(floor);
   if (!L) return true;
   const box = { x: x - 5, y: y - 3, w: 10, h: 4 };
   if (box.x < L.left || box.x + box.w > L.right || box.y < L.top || box.y + box.h > L.H - 18) return true;
-  return L.blockers.some((b) => box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y);
+  const hits = (b) => box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y;
+  if (doors && (L.doors ?? []).some((d) => !doorOpen(floor, d) && hits(d))) return true;
+  return L.blockers.some(hits);
 }
 
 const inside = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -189,20 +222,44 @@ function approachPoint(spot) {
   return spot.dir === 'down' ? { x: spot.x + 10, y: spot.y - 6 } : { x: spot.x + 10, y: spot.y + 28 };
 }
 
+// 두 점 사이에 벽이나 닫힌 문이 있나 (2칸마다 짚어 본다). 가구는 넘어가 앉으니 보지 않는다 — 벽 너머 변기를 쓰지 않게
+function wallBetween(floor, x0, y0, x1, y1) {
+  const L = layouts.get(floor);
+  const walls = [...(L?.walls ?? []), ...(L?.doors ?? []).filter((d) => !doorOpen(floor, d))];
+  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2));
+  for (let k = 0; k <= n; k += 1) {
+    const x = x0 + ((x1 - x0) * k) / n;
+    const y = y0 + ((y1 - y0) * k) / n;
+    if (walls.some((w) => x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h)) return true;
+  }
+  return false;
+}
+
 function findTarget() {
-  if (player.seated) return null;
+  if (player.seated) return phoneBox(player.floor) ? { kind: 'phone' } : null; // 앉아 있으면 E 는 전화
+  if (player.using) return { kind: 'use', i: player.using.i, s: player.using.s };
   const L = layouts.get(player.floor);
-  if (inside(player.x, player.y, L.stairs)) return { kind: 'stairs' };
+  for (const [to, r] of Object.entries(L.links ?? {})) if (L.lobby && inside(player.x, player.y, r)) return { kind: 'link', to: Number(to) };
+  if (!L.lobby && inside(player.x, player.y, L.stairs)) return { kind: 'stairs' };
   if (L.smokeArea && inside(player.x, player.y, L.smokeArea)) return { kind: 'smoke' };
+  const phone = phoneBox(player.floor);
+  if (phone && Math.hypot(player.x - (phone.x + 5), player.y - (phone.y + 5)) < 18) return { kind: 'phone' };
+  for (const d of L.doors ?? []) { // 문 칸 앞뒤 14 안
+    if (inside(player.x, player.y, { x: d.x - 4, y: d.y - 14, w: d.w + 8, h: d.h + 28 })) return { kind: 'door', door: d };
+  }
   let best = null;
   let bestD = 22;
   const consider = (id, spot, pt = approachPoint(spot)) => {
     const d = Math.hypot(pt.x - player.x, pt.y - player.y);
-    if (d < bestD) { bestD = d; best = { kind: id === 'founder' ? 'sit' : 'talk', id }; }
+    if (d < bestD && !wallBetween(player.floor, player.x, player.y, pt.x, pt.y)) { bestD = d; best = { kind: id === 'founder' ? 'sit' : 'talk', id }; }
   };
   for (const [id, spot] of spots) {
     if (spot.floor !== player.floor) continue;
-    if (id === 'founder') consider(id, spot, chairPoint(spot)); // 내 자리는 의자 곁에서 앉는다
+    if (id === 'founder') { // 내 자리는 의자 곁(위 · 아래)에서 앉는다
+      consider(id, spot, chairPoint(spot));
+      const below = chairBelow(spot);
+      if (below) consider(id, spot, below);
+    }
     else if (atPlace(id, 'desk')) consider(id, spot);
   }
   for (const [id, seat] of meetSeats) if (seat.floor === player.floor && atPlace(id, 'meeting')) consider(id, seat);
@@ -213,11 +270,18 @@ function findTarget() {
   }
   for (const [id, e] of errands) if (e.floor === player.floor && atPlace(id, 'errand')) consider(id, { kind: 'point', x: e.x, y: e.y });
   for (const [id, t] of trips) if (t.floor === player.floor) consider(id, { kind: 'point', x: t.x, y: t.y });
+  const taken = takenRest();
+  (L.rest ?? []).forEach((s, i) => { // 비어 있는 쉬는 자리 (주인 있는 자리는 내 것만). 앉는 자리는 가구 안이라 조금 멀리서도
+    if ((s.owner && s.owner !== 'founder') || taken.has(`${player.floor}:${i}`)) return;
+    const at = s.near ?? s;
+    const d = Math.hypot(at.x - player.x, at.y - player.y) - (s.pose === 'sit' && !s.near ? 4 : 0);
+    if (d < bestD && !wallBetween(player.floor, player.x, player.y, at.x, at.y)) { bestD = d; best = { kind: 'use', i, s }; }
+  });
   return best;
 }
 
 const floorNos = () => org.floors.map((f) => f.no);
-const floorName = (no) => org.floors.find((f) => f.no === no)?.name ?? `${no}층`;
+const floorName = (no) => (no === LOBBY ? '로비' : no === OUT ? '건물 밖' : org.floors.find((f) => f.no === no)?.name ?? `${no}층`);
 
 function changeFloor(no) {
   if (!floorNos().includes(no)) return;
@@ -235,16 +299,19 @@ function talkText(id) {
 }
 
 function act(down = false) {
-  const target = player.target;
+  const target = player.seated ? findTarget() : player.target; // 앉아 있을 땐 힌트가 없어 대상을 새로 본다 (전화)
   if (!target) return;
+  if (target.kind === 'link') { // 로비: 엘리베이터 → 사무실, 정문 → 밖
+    if (!down) moveTo(target.to, player.floor);
+    return;
+  }
   if (target.kind === 'stairs') {
-    if (player.floor === OUT) { // 사무실로 들어간다
-      placeAtStairs(1);
-      showFloor(1);
+    if (player.floor === OUT) { // 정문으로 로비에 들어간다
+      moveTo(LOBBY, OUT);
       return;
     }
-    if (layouts.get(player.floor)?.single && layouts.has(OUT)) { // 입구 매트: 밖으로 나간다
-      if (!down) { placeAtStairs(OUT); showFloor(OUT); }
+    if (layouts.get(player.floor)?.single && layouts.has(LOBBY)) { // 입구 매트: 엘리베이터로 로비에 내려간다
+      if (!down) moveTo(LOBBY, player.floor);
       return;
     }
     const next = player.floor + (down ? -1 : 1);
@@ -253,6 +320,24 @@ function act(down = false) {
     return;
   }
   if (down) return;
+  if (target.kind === 'phone') {
+    if ($('phone-menu')) closePhone();
+    else openPhone(phoneBox(player.floor), true);
+    return;
+  }
+  if (target.kind === 'use') {
+    if (player.using) standUp();
+    else useRest(target.i, target.s);
+    return;
+  }
+  if (target.kind === 'door') { // 문 칸 안에 서 있으면 닫지 않는다
+    const d = target.door;
+    const open = doorOpen(player.floor, d);
+    if (open && inside(player.x, player.y, { x: d.x - 5, y: d.y - 3, w: d.w + 10, h: d.h + 6 })) return;
+    doorState.set(doorKey(player.floor, d), !open);
+    updateHint();
+    return;
+  }
   if (target.kind === 'smoke') { // 흡연 부스 안: E 로 담배를 켜고 끈다
     player.smoking = !player.smoking;
     if (player.smoking) player.dir = 'down';
@@ -260,7 +345,7 @@ function act(down = false) {
     return;
   }
   if (target.kind === 'sit') {
-    seatPlayer();
+    seatPlayer(player.y);
     buildPlayerTags();
     refreshPerson('founder');
     return;
@@ -279,6 +364,7 @@ function updatePlayer(dt) {
     return;
   }
   if (floorNo !== player.floor) showFloor(player.floor);
+  if (player.using) standUp();
   if (player.seated) {
     player.seated = false;
     refreshPerson('founder');
@@ -288,8 +374,33 @@ function updatePlayer(dt) {
   const step = 82 * dt;
   const nx = player.x + (dx / len) * step;
   const ny = player.y + (dy / len) * step;
-  if (!blocked(nx, player.y, player.floor)) player.x = nx;
-  if (!blocked(player.x, ny, player.floor)) player.y = ny;
+  const free = (x, y) => !blocked(x, y, player.floor, true);
+  // 모서리 미끄러짐: 한 방향으로만 가다 막히면 옆으로 22 안에 빈 줄이 있는지 보고 그쪽으로 조금씩 비켜 간다 (좁은 틈에 딱 맞춰 서지 않아도 된다)
+  const slide = (axis, dir) => {
+    const open = new Set([1, -1]); // 그쪽으로 한 칸씩 비켜 설 수 있는 동안만 본다 — 벽 너머 빈 줄을 보고 오락가락하지 않게
+    for (let k = 1; k <= 22 && open.size; k += 1) {
+      for (const s of [1, -1]) {
+        if (!open.has(s)) continue;
+        const sx = axis === 'x' ? player.x + s * k : player.x;
+        const sy = axis === 'y' ? player.y + s * k : player.y;
+        if (!free(sx, sy)) { open.delete(s); continue; }
+        if (axis === 'y' ? free(sx + dir * step, sy) : free(sx, sy + dir * step)) {
+          const nudge = Math.min(k, step);
+          if (axis === 'y') player.y += s * nudge;
+          else player.x += s * nudge;
+          return;
+        }
+      }
+    }
+  };
+  if (dx) { // 입력이 없는 축은 건드리지 않는다 — 비켜 간 걸 미리 잰 좌표로 되돌리지 않게
+    if (free(nx, player.y)) player.x = nx;
+    else if (!dy) slide('y', Math.sign(dx));
+  }
+  if (dy) {
+    if (free(player.x, ny)) player.y = ny;
+    else if (!dx) slide('x', Math.sign(dy));
+  }
   player.dir = dx !== 0 && Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
   player.moving = true;
   player.walk += dt;
@@ -391,18 +502,24 @@ const stairsPoint = (floor) => {
   const s = layouts.get(floor).stairs;
   return { x: s.x + s.w / 2, y: s.y + s.h / 2 };
 };
+// floor 에서 other 층으로 이어지는 곳 (로비는 엘리베이터 · 정문 둘)
+const linkPoint = (floor, other) => {
+  const r = layouts.get(floor).links?.[other] ?? layouts.get(floor).stairs;
+  return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+};
 
 function planTrip(from, to) {
   const legs = [];
   let floor = from.floor;
   let cur = from;
   while (floor !== to.floor) {
-    const path = findPath(floor, cur, stairsPoint(floor));
+    const next = floor + (to.floor > floor ? 1 : -1);
+    if (!layouts.has(next)) return null;
+    const path = findPath(floor, cur, linkPoint(floor, next));
     if (!path) return null;
     legs.push({ floor, path });
-    floor += to.floor > floor ? 1 : -1;
-    if (!layouts.has(floor)) return null;
-    cur = stairsPoint(floor);
+    cur = linkPoint(next, floor);
+    floor = next;
   }
   const path = findPath(floor, cur, to);
   if (!path) return null;
@@ -527,7 +644,7 @@ function updateTrips(dt) {
 // ── 대표를 알아보기 ────────────────────────────────
 // 걷거나 쉬는 직원 곁에 가면 멈춰서 대표 쪽을 보고 한마디 한다. 멀어지면 하던 걸 계속한다.
 const HELLO = ['대표님!', '앗, 대표님', '안녕하세요 대표님', '대표님 오셨어요?'];
-const REST_LINE = { 커피: '커피 한 잔 하실래요?', 간식: '이거 맛있어요', 탁구: '한 판 하실래요?', 게임: '잠깐만요, 이 판만…', TV: '이거 재밌어요', 물: '물 드릴까요?', 음료: '하나 뽑아 드릴까요?', 수다: '대표님도 앉으세요', 소파: '잠깐 쉬고 있었어요', 복사: '출력물 찾으러 왔어요' };
+const REST_LINE = { 커피: '커피 한 잔 하실래요?', 간식: '이거 맛있어요', 탁구: '한 판 하실래요?', 게임: '잠깐만요, 이 판만…', TV: '이거 재밌어요', 물: '물 드릴까요?', 음료: '하나 뽑아 드릴까요?', 수다: '대표님도 앉으세요', 소파: '잠깐 쉬고 있었어요', 복사: '출력물 찾으러 왔어요', 화장실: '잠깐만요…!', '손 씻기': '손 좀 씻고 갈게요', 로비: '로비 공기가 좋네요' };
 const ON_WAY = { rest: ['잠깐 쉬러 가요', '금방 올게요'], desk: ['자리로 가는 길이에요'], meeting: ['회의 들어가요'], board: ['이사회 들어가요'], out: ['외근 다녀올게요', '현장 다녀오겠습니다'], errand: ['잠깐 저쪽 좀 다녀올게요'] };
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const faceDir = (dx, dy) => (Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
@@ -558,7 +675,7 @@ function noticePlayer(now) {
   for (const [id, state] of people) {
     if (state.person.human) continue;
     const pos = whereIs(id);
-    const d = pos && pos.floor === player.floor && !player.seated ? Math.hypot(pos.x - player.x, pos.y - player.y) : Infinity;
+    const d = pos && pos.floor === player.floor && !player.seated && !wallBetween(pos.floor, pos.x, pos.y, player.x, player.y) ? Math.hypot(pos.x - player.x, pos.y - player.y) : Infinity;
     if (!state.facing && d < 24) {
       state.facing = true;
       const t = trips.get(id);
@@ -574,9 +691,9 @@ function noticePlayer(now) {
 const REST_ACT = {
   TV: ['TV 보러', 'TV 보는 중'], 커피: ['커피 마시러', '커피 마시는 중'], 물: ['물 마시러', '물 마시는 중'], 게임: ['오락기 하러', '오락기 하는 중'],
   수다: ['소파에서 쉬러', '소파에서 쉬는 중'], 탁구: ['탁구 치러', '탁구 치는 중'], 간식: ['간식 먹으러', '간식 먹는 중'], 음료: ['음료 뽑으러', '음료 마시는 중'], 소파: ['소파에서 쉬러', '소파에서 쉬는 중'],
-  복사: ['출력물 찾으러', '출력물 챙기는 중'],
+  복사: ['출력물 찾으러', '출력물 챙기는 중'], 화장실: ['화장실 가러', '화장실'], '손 씻기': ['손 씻으러', '손 씻는 중'], 로비: ['로비에 쉬러', '로비 소파에서 쉬는 중'],
 };
-const REST_WHERE = { 소파: '손님 소파', 복사: '복합기 앞' };
+const REST_WHERE = { 소파: '손님 소파', 복사: '복합기 앞', 화장실: '화장실', '손 씻기': '화장실', 로비: '대기 소파' };
 
 function doingText(id) {
   const state = people.get(id);
@@ -615,7 +732,7 @@ function sceneFor() {
 // 일이 없는 직원이 가끔 라운지나 소파로 걸어가 쉰다. 일이 오면 서둘러 자리로 돌아온다.
 function canRest(state) {
   const p = state.person;
-  return !p.human && !p.leave && p.id !== 'temp' && p.dept !== 'board' && !state.working && !state.waiting
+  return !p.human && !p.leave && !p.post && p.id !== 'temp' && p.dept !== 'board' && !state.working && !state.waiting
     && !(meetingOn && meetSeats.has(p.id)) && !visits.has(p.id) && !errands.has(p.id) && atPlace(p.id, 'desk') && spots.has(p.id);
 }
 
@@ -630,6 +747,89 @@ function endVisit(id, fast = false) {
   updateHint();
 }
 
+// 누가 쓰고 있는(가고 있는) 쉬는 자리 — '층:번호'. 내가 쓰는 자리도
+function takenRest() {
+  const taken = new Set([...visits.values()].map((v) => `${v.floor}:${v.idx}`));
+  if (player.using) taken.add(`${player.using.floor}:${player.using.i}`);
+  return taken;
+}
+
+// 나도 쉬는 자리를 쓴다: 다가가서 E — 앉거나 서서 쓰고, E 나 방향키로 일어난다
+const USE = {
+  커피: ['커피 마시기', '커피 마시는 중'], 물: ['물 마시기', '물 마시는 중'], 음료: ['음료 뽑기', '음료 마시는 중'], 간식: ['간식 먹기', '간식 먹는 중'],
+  수다: ['소파에 앉기', '소파에서 쉬는 중'], 소파: ['소파에 앉기', '소파에서 쉬는 중'], 상석: ['상석에 앉기', '상석에서 쉬는 중'],
+  화장실: ['응가하기', '응가 중…'], '손 씻기': ['손 씻기', '손 씻는 중'], 복사: ['출력물 찾기', '출력물 챙기는 중'],
+  TV: ['TV 보기', 'TV 보는 중'], 게임: ['오락기 하기', '오락기 하는 중'], 탁구: ['탁구 치기', '탁구 치는 중'], 로비: ['소파에 앉기', '로비 소파에서 쉬는 중'],
+};
+
+function useRest(i, s) {
+  player.using = { floor: player.floor, i, s, from: { x: player.x, y: player.y } }; // 일어나면 앉으러 온 자리로
+  player.x = s.x;
+  player.y = s.y;
+  player.dir = s.dir;
+  player.moving = false;
+  player.drawn = '';
+  updateHint();
+}
+
+// 일어나기. 소파처럼 가구 위에 앉았던 자리면 빈 곳으로 내려선다 — 보던 쪽(앞) → 앞 대각선 → 옆 → 뒤 순서로,
+// 소파와 테이블 사이처럼 좁은 틈(주변이 트이지 않은 곳)은 건너뛴다
+const FACE = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+function roomy(x, y, floor) { // (x, y) 둘레 24 안에서 2칸씩 걸어 닿는 빈 점이 가로 · 세로 둘 다 12 넘게 퍼져 있다 (가늘고 긴 틈은 아니다)
+  const seen = new Set([`${x},${y}`]);
+  const q = [[x, y]];
+  let [x0, x1, y0, y1] = [x, x, y, y];
+  while (q.length && (x1 - x0 < 12 || y1 - y0 < 12)) {
+    const [cx, cy] = q.shift();
+    for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      const k = `${nx},${ny}`;
+      if (seen.has(k) || Math.abs(nx - x) > 24 || Math.abs(ny - y) > 24 || blocked(nx, ny, floor, true)) continue;
+      seen.add(k);
+      q.push([nx, ny]);
+      x0 = Math.min(x0, nx); x1 = Math.max(x1, nx); y0 = Math.min(y0, ny); y1 = Math.max(y1, ny);
+    }
+  }
+  return x1 - x0 >= 12 && y1 - y0 >= 12;
+}
+function standUp() {
+  if (!player.using) return;
+  const { s, from } = player.using;
+  player.using = null;
+  player.drawn = '';
+  if (from && !blocked(from.x, from.y, player.floor, true)) { // 앉으러 온 자리로 그대로 일어난다
+    player.x = from.x;
+    player.y = from.y;
+    updateHint();
+    return;
+  }
+  const [fx, fy] = FACE[s.dir] ?? [0, 1];
+  const [lx, ly] = [-fy, fx]; // 옆
+  // 방향마다 어디까지 찾을지: 앞은 가까이만(앞이 테이블이면 옆으로). 의자는 뒤로 빼고 일어나고,
+  // 소파 · 상석은 등받이 뒤로 넘어가지 않고 끝 옆으로 나온다
+  const sofa = ['소파', '수다', '상석', '로비'].includes(s.label);
+  const ways = sofa
+    ? [[fx, fy, 24], [lx, ly, 48], [-lx, -ly, 48], [fx + lx, fy + ly, 24], [fx - lx, fy - ly, 24]]
+    : [[fx, fy, 24], [-fx, -fy, 28], [lx, ly, 48], [-lx, -ly, 48], [fx + lx, fy + ly, 24], [fx - lx, fy - ly, 24]];
+  const f = player.floor;
+  const clear = (x, y) => [[0, 0], [0, -4], [0, 4], [-4, 0], [4, 0]].every(([dx, dy]) => !blocked(x + dx, y + dy, f, true)); // 발밑 사방이 비었다 (틈이 아니다)
+  const ok = (x, y) => clear(x, y) && roomy(Math.round(x), Math.round(y), f);
+  if (!ok(player.x, player.y)) {
+    found: for (const [ux, uy, max] of ways) {
+      let passed = false; // 빈 곳을 지난 뒤 다시 막히면 벽 너머다 — 그 방향은 그만
+      for (let r = 2; r <= max; r += 2) {
+        const x = player.x + ux * r;
+        const y = player.y + uy * r;
+        if (!blocked(x, y, f, true)) passed = true;
+        else if (passed) break;
+        if (ok(x, y)) { player.x = x; player.y = y; player.dir = Math.abs(ux) >= Math.abs(uy) ? (ux > 0 ? 'right' : 'left') : uy > 0 ? 'down' : 'up'; break found; }
+      }
+    }
+  }
+  updateHint(); // 끝까지 못 찾으면 앉았던 자리에 선다 (변기 칸 안처럼 막히지 않은 자리)
+}
+
 function restTick(force = false) {
   if (!org || !layouts.size) return;
   const now = performance.now();
@@ -640,9 +840,9 @@ function restTick(force = false) {
   const idle = [...people.values()].filter(canRest);
   if (!idle.length) return;
   const state = idle[Math.floor(Math.random() * idle.length)];
-  const taken = new Set([...visits.values()].map((v) => `${v.floor}:${v.idx}`));
+  const taken = takenRest();
   const free = [];
-  for (const [no, L] of layouts) L.rest.forEach((s, i) => { if (!taken.has(`${no}:${i}`)) free.push({ no, i, s }); });
+  for (const [no, L] of layouts) L.rest.forEach((s, i) => { if (!taken.has(`${no}:${i}`) && (!s.owner || s.owner === state.person.id)) free.push({ no, i, s }); });
   if (!free.length) return;
   const home = free.filter((f) => f.no === floorOf(state.person.id));
   const pool = home.length && Math.random() < 0.5 ? home : free;
@@ -663,13 +863,27 @@ function restTick(force = false) {
   updateHint();
 }
 
+function restBox(s) {
+  if (s.pose === 'sit' && (s.dir === 'left' || s.dir === 'right')) return { x: s.x - 11, y: s.y - 10, w: 22, h: 20 };
+  if (s.pose === 'sit') return { x: s.x - 10, y: s.y - 22, w: 20, h: 22 };
+  return { x: s.x - 8, y: s.y - 20, w: 16, h: 22 };
+}
+
 function restSprite(id, s) {
   const key = `${s.pose}:${s.dir}`;
   let entry = restSprites.get(id);
   if (!entry || entry.key !== key) {
-    const canvas = s.pose === 'sit' ? offscreen(20, 22) : offscreen(16, 22);
+    const side = s.pose === 'sit' && (s.dir === 'left' || s.dir === 'right');
+    const canvas = side ? offscreen(22, 20) : s.pose === 'sit' ? offscreen(20, 22) : offscreen(16, 22);
     const { look } = people.get(id);
-    if (s.pose === 'sit') drawSeat(canvas.getContext('2d'), look, 'idle', 0, s.dir, { chair: false });
+    if (side) {
+      const up = offscreen(20, 22);
+      drawSeat(up.getContext('2d'), look, 'idle', 0, 'up', { chair: false });
+      const c = canvas.getContext('2d');
+      c.translate(11, 10);
+      c.rotate(s.dir === 'left' ? -Math.PI / 2 : Math.PI / 2);
+      c.drawImage(up, -10, -11);
+    } else if (s.pose === 'sit') drawSeat(canvas.getContext('2d'), look, 'idle', 0, s.dir, { chair: false });
     else drawWalker(canvas.getContext('2d'), look, s.dir, -1);
     entry = { key, canvas };
     restSprites.set(id, entry);
@@ -884,12 +1098,13 @@ function chatTick() {
   const resting = [];
   for (const [id, v] of visits) {
     const s = restSpot(v);
-    if (s && atPlace(id, 'rest') && now > people.get(id).chatAt) resting.push({ id, v, s });
+    if (s && s.label !== '화장실' && atPlace(id, 'rest') && now > people.get(id).chatAt) resting.push({ id, v, s }); // 변기 위에선 수다 안 떤다
   }
   for (let i = 0; i < resting.length; i += 1) {
     for (let j = i + 1; j < resting.length; j += 1) {
       const [a, b] = Math.random() < 0.5 ? [resting[i], resting[j]] : [resting[j], resting[i]];
       if (a.v.floor !== b.v.floor || Math.hypot(a.s.x - b.s.x, a.s.y - b.s.y) > 64 || Math.random() < 0.3) continue;
+      if (wallBetween(a.v.floor, a.s.x, a.s.y, b.s.x, b.s.y)) continue; // 벽 너머로는 말하지 않는다
       const who = [a.id, b.id].map((id) => people.get(id).person);
       const themes = who.map((p) => deptOf(p)?.theme);
       const keys = new Set([...who.flatMap((p) => [deptOf(p)?.theme, p.dept]), a.s.label, b.s.label, ...chatMoments()]);
@@ -925,7 +1140,7 @@ function chatTick() {
 // 일이 없고 회의 중이 아닌 직원은 다른 자리에 들를 수 있다 (쉬던 중 · 걸어오던 중이어도)
 function canErrand(id) {
   const state = people.get(id);
-  return Boolean(state && !state.person.human && !state.person.leave && !state.working && !state.waiting && spots.has(id)
+  return Boolean(state && !state.person.human && !state.person.leave && !state.person.post && !state.working && !state.waiting && spots.has(id)
     && !errands.has(id) && state.place !== 'meeting' && state.place !== 'board');
 }
 
@@ -941,10 +1156,34 @@ function goTo(id, to, kind, lines) {
   updateHint();
 }
 
+// 청소개미(post 'outside'): 일하는 동안 1층 책상 앞을 하나씩 돌며 치운다. 일이 끝나면 벤치로 나간다
+const CLEAN_LINES = ['잠시 지나갈게요~', '여기 먼지 좀 볼게요', '안 쓰는 건 치울게요', '깨끗해졌죠?', '발 조심하세요~'];
+function cleanRound(id) {
+  const state = people.get(id);
+  if (!state?.working || state.person.post !== 'outside') return;
+  const desks = [...spots.entries()].filter(([who, s]) => who !== id && s.floor === 1 && s.kind === 'cubicle');
+  if (!desks.length) return;
+  const [, spot] = pick(desks);
+  const p = approachPoint(spot);
+  // 이미 다른 책상 앞에 서 있으면 거기서 걸어간다 — 그대로 두면 settle 이 "벌써 errand" 로 보고 새 자리에 바로 그린다(순간이동)
+  const prev = errands.get(id);
+  if (prev && !trips.has(id) && atPlace(id, 'errand')) {
+    state.at = { floor: prev.floor, x: prev.x, y: prev.y };
+    state.place = 'cleaning';
+  }
+  errands.set(id, { floor: 1, x: p.x, y: p.y, dir: spot.flip ? 'down' : 'up', to: null, kind: 'clean', lines: [], until: performance.now() + 60_000, canvas: offscreen(16, 22), drawn: '' });
+  settle(id, true);
+}
+
 function errandTalk(id) {
   const e = errands.get(id);
   if (!e || e.started) return;
   e.started = true;
+  if (e.kind === 'clean') { // 도착하면 한마디 하고 조금 있다 다음 자리로
+    if (Math.random() < 0.6) line(id, pick(CLEAN_LINES));
+    setTimeout(() => { if (errands.get(id) === e) cleanRound(id); }, 6000);
+    return;
+  }
   converse(e.lines, () => errands.get(id) === e && atPlace(id, 'errand'), () => {
     setTimeout(() => { if (errands.get(id) === e) endErrand(id); }, 1500);
   });
@@ -959,7 +1198,7 @@ function endErrand(id, fast = false) {
 // 방금(15초 안) 일을 끝낸 직원이 막 일을 받은 직원 자리로 가서 넘겨준다 (리서치 → 기획 → 개발처럼 이어질 때)
 function handOff(to) {
   const target = people.get(to);
-  if (!target || target.person.human || target.person.work === 'out' || !spots.has(to)) return;
+  if (!target || target.person.human || target.person.work === 'out' || target.person.post || !spots.has(to)) return;
   const now = performance.now();
   const recent = [...finished].filter(([id, at]) => id !== to && now - at < 15_000 && canErrand(id)).sort((a, b) => b[1] - a[1]);
   if (!recent.length) return;
@@ -983,7 +1222,7 @@ function leadTick() {
   const theme = deptOf(lead)?.theme;
   const team = [...people.values()].filter((s) => {
     const p = s.person;
-    if (p.id === lead.id || p.human || p.leave || p.id === 'temp' || !atPlace(p.id, 'desk') || errands.has(p.id)) return false;
+    if (p.id === lead.id || p.human || p.leave || p.post || p.id === 'temp' || !atPlace(p.id, 'desk') || errands.has(p.id)) return false;
     return theme ? deptOf(p)?.theme === theme || p.dept === lead.dept : true;
   });
   const busyOnes = team.filter((s) => s.working && !waitingOnTeam(s));
@@ -1084,7 +1323,7 @@ function paintSpot(spot, state, mode, frame) {
   if (key === spot.drawn) return;
   spot.drawn = key;
   const ctx = spot.canvas.getContext('2d');
-  if (spot.kind === 'seat') drawSeat(ctx, state.look, mode, frame, spot.dir);
+  if (spot.kind === 'seat') drawSeat(ctx, state.look, mode, frame, spot.dir, { chair: !spot.bench });
   else if (spot.kind === 'exec' && spot.dir === 'right') drawExecSide(ctx, state.look, mode, frame, spot.len);
   else if (spot.kind === 'exec') drawExecDesk(ctx, state.look, mode, frame);
   else drawCubicle(ctx, state.look, mode, frame, { partition: spot.partition, color: spot.color, flip: spot.flip });
@@ -1131,7 +1370,7 @@ function personAt(wx, wy) {
   }
   for (const [id, v] of visits) {
     const s = restSpot(v);
-    if (s && v.floor === floorNo && atPlace(id, 'rest')) hit(id, s.pose === 'sit' ? { x: s.x - 10, y: s.y - 22, w: 20, h: 22 } : { x: s.x - 8, y: s.y - 20, w: 16, h: 22 }, s.y);
+    if (s && v.floor === floorNo && atPlace(id, 'rest')) hit(id, restBox(s), s.y);
   }
   for (const [id, e] of errands) if (e.floor === floorNo && atPlace(id, 'errand')) hit(id, { x: e.x - 8, y: e.y - 20, w: 16, h: 22 }, e.y);
   for (const [id, t] of trips) if (t.floor === floorNo) hit(id, { x: t.x - 8, y: t.y - 20, w: 16, h: 22 }, t.y);
@@ -1256,6 +1495,37 @@ function renderProfile(id, card) {
   $('profile').replaceChildren(head, now, body, actions);
 }
 
+// 직원이 문 칸 가까이(10) 걷고 있으면 문이 열린 채로 보인다
+function passing(d) {
+  const near = (x, y) => x > d.x - 10 && x < d.x + d.w + 10 && y > d.y - 10 && y < d.y + d.h + 10;
+  for (const t of trips.values()) if (t.floor === floorNo && near(t.x, t.y)) return true;
+  return false;
+}
+
+// 칸에 누가 앉아 있나 (쉬러 온 직원 또는 나)
+function stallBusy(st) {
+  const at = (s) => s && s.x === st.seat.x && s.y === st.seat.y;
+  if (player.using && player.using.floor === floorNo && at(player.using.s)) return true;
+  for (const [id, v] of visits) if (v.floor === floorNo && atPlace(id, 'rest') && at(restSpot(v))) return true;
+  return false;
+}
+function drawStallDoor(ctx, st, closed) {
+  const p = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  if (closed) { p('#7d8794', st.x, st.y, 2, st.h); p('#a9b2bd', st.x + 1, st.y, 1, st.h); p('#c0392b', st.x - 1, st.y + Math.round(st.h / 2) - 1, 1, 2); return; } // 빨간 걸쇠 = 사용 중
+  p('#7d8794', st.x - 10, st.y, 10, 2); p('#a9b2bd', st.x - 10, st.y, 10, 1); // 바깥으로 젖혀 열린 문
+}
+
+function drawDoor(ctx, d, open) {
+  const p = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  if (!open) {
+    p('#5e4433', d.x, d.y, d.w, d.h); p('#8d6a50', d.x + 1, d.y + 1, d.w - 2, d.h - 2); p('#d4b04a', d.x + d.w - 5, d.y + 2, 2, 2);
+    return;
+  }
+  const len = d.w - 2; // 경첩은 왼쪽, 방 안쪽으로 젖혀진다
+  const y = d.swing === 'up' ? d.y + d.h - len : d.y;
+  p('#5e4433', d.x, y, 3, len); p('#8d6a50', d.x + 1, y + 1, 1, len - 2);
+}
+
 function render(now) {
   if (!org || !layouts.size) return;
   const frame = Math.floor(now / 180);
@@ -1269,6 +1539,8 @@ function render(now) {
     if (f.type === 'tv') drawTvScreen(ctx, f, now);
     else drawLive(ctx, f, now); // 서버 랙 · 복합기 · 팩스 불빛
   }
+  for (const d of L.doors ?? []) drawDoor(ctx, d, doorOpen(floorNo, d) || passing(d));
+  for (const st of L.stalls ?? []) drawStallDoor(ctx, st, stallBusy(st));
   const list = [];
   for (const [id, spot] of spots) {
     if (spot.floor !== floorNo || !people.get(id)) continue;
@@ -1304,8 +1576,7 @@ function render(now) {
     if (s.pair) players += 1;
     list.push({ y: s.y, draw: () => {
       const sprite = restSprite(id, s);
-      const x = s.pose === 'sit' ? s.x - 10 : s.x - 8;
-      const y = s.pose === 'sit' ? s.y - 22 : s.y - 20;
+      const { x, y } = restBox(s);
       if (id === hoverId) outline(ctx, `${id}:rest:${s.pose}:${s.dir}`, sprite.width, sprite.height, (c) => c.drawImage(sprite, 0, 0), x, y);
       else ctx.drawImage(sprite, x, y);
     } });
@@ -1344,6 +1615,12 @@ function render(now) {
   }
   if (!player.seated && player.floor === floorNo) {
     list.push({ y: player.y, draw: () => {
+      if (player.using) {
+        const s = player.using.s;
+        const box = restBox(s);
+        ctx.drawImage(restSprite('founder', s), box.x, box.y);
+        return;
+      }
       const step = player.moving ? Math.floor(player.walk / 0.14) % 2 : -1;
       const key = `${player.dir}:${step}`;
       if (key !== player.drawn) {
@@ -1541,20 +1818,30 @@ function updateHint() {
   const L = layouts.get(player.floor);
   let text = '';
   const area = L?.smokeArea;
-  if (player.smoking) {
+  if (player.using) {
+    text = `${USE[player.using.s.label]?.[1] ?? '쉬는 중'} · E 일어나기`;
+  } else if (t?.kind === 'use') {
+    text = `E ${USE[t.s.label]?.[0] ?? t.s.label}`;
+  } else if (t?.kind === 'phone') {
+    text = 'E 전화 걸기';
+  } else if (player.smoking) {
     text = 'E 끄기 · 부스 밖으로 나가면 꺼져요';
   } else if (t?.kind === 'smoke') {
     text = 'E 담배 피우기';
+  } else if (t?.kind === 'link') {
+    text = t.to === OUT ? 'E 밖으로 나가기 · 흡연 구역' : `E 엘리베이터 · ${floorName(t.to)} 사무실로`;
   } else if (t?.kind === 'stairs' && player.floor === OUT) {
-    text = 'E 사무실로 들어가기';
-  } else if (t?.kind === 'stairs' && L?.single && layouts.has(OUT)) {
-    text = 'E 밖으로 나가기 · 흡연 구역';
+    text = 'E 건물로 들어가기 · 로비';
+  } else if (t?.kind === 'stairs' && L?.single && layouts.has(LOBBY)) {
+    text = 'E 로비로 내려가기 · 밖으로 나가려면';
   } else if (t?.kind === 'stairs') {
     const up = floorNos().includes(player.floor + 1) ? `E ${floorName(player.floor + 1)}` : '';
     const down = floorNos().includes(player.floor - 1) ? `Q ${floorName(player.floor - 1)}` : '';
     text = [up, down].filter(Boolean).join(' · ');
   } else if (area && inside(player.x, player.y, { x: area.x - 30, y: area.y - 30, w: area.w + 60, h: area.h + 60 })) {
     text = '흡연 부스 안에서 E';
+  } else if (t?.kind === 'door') {
+    text = `E 문 ${doorOpen(player.floor, t.door) ? '닫기' : '열기'} · ${t.door.name}`;
   } else if (t?.kind === 'sit') {
     text = 'E 내 자리에 앉기';
   } else if (t?.kind === 'talk') {
@@ -1634,6 +1921,10 @@ function setWorking(id, working, talk = false) {
   state.talking = working && talk;
   if (!working) state.activity = '';
   if (working && !talk) { visits.delete(id); errands.delete(id); }
+  if (state.person.post === 'outside') { // 청소개미: 들어와서 돌다가, 끝나면 나간다
+    if (working) { cleanRound(id); refreshPerson(id); updateHud(); return; }
+    errands.delete(id);
+  }
   if (was && !working) finished.set(id, performance.now());
   if (!was && working && !talk) handOff(id);
   if (!state.talking) settle(id, working);
@@ -1897,6 +2188,19 @@ function addMessage(event) {
     const name = el('div', 'who', whoName(event.who || 'chief'));
     name.style.setProperty('--who', colorOf(event.who ?? 'chief'));
     node.append(name, body);
+  } else if (event.type === 'report') { // 직원 보고: 실장 말처럼 이름을 달고, 긴 보고는 첫 줄만 보이다 누르면 펼친다
+    node = el('div', 'msg chief report');
+    const name = el('div', 'who', `${whoName(event.who)} 보고`);
+    name.style.setProperty('--who', colorOf(event.who));
+    const body = el('div', 'body');
+    if (event.text) {
+      const fold = el('details');
+      const full = el('div', 'full');
+      full.innerHTML = DOMPurify.sanitize(marked.parse(event.text));
+      fold.append(el('summary', '', event.line), full);
+      body.append(fold);
+    } else body.textContent = event.line;
+    node.append(name, body);
   } else {
     node = el('div', 'msg system', event.text);
   }
@@ -1998,6 +2302,7 @@ function handle(event) {
     }
     case 'chat':
     case 'system':
+    case 'report':
       addMessage(event);
       break;
     case 'step':
@@ -2062,12 +2367,14 @@ window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('textarea, input, button, summary')) {
     if (e.key === 'Escape' && !e.isComposing) {
       if (e.target.id === 'input') { e.target.value = ''; lastPrefill = ''; }
+      if (e.target.closest('#phone-menu')) closePhone();
       e.target.blur();
     }
     return;
   }
   if (e.key === 'Escape') {
     closeProfile();
+    closePhone();
   } else if (MOVE[e.code]) {
     keys.add(MOVE[e.code]);
     e.preventDefault();
@@ -2114,10 +2421,55 @@ $('reset').addEventListener('click', async () => {
   if (!res.ok) addMessage({ type: 'system', text: await res.text() });
 });
 const worldAt = (e) => ({ x: e.offsetX / scale, y: e.offsetY / scale });
-$('scene').addEventListener('mousemove', (e) => { const p = worldAt(e); setHover(personAt(p.x, p.y)); });
+$('scene').addEventListener('mousemove', (e) => {
+  const p = worldAt(e);
+  setHover(personAt(p.x, p.y));
+  $('scene').style.cursor = phoneAt(p.x, p.y) ? 'pointer' : '';
+});
 $('scene').addEventListener('mouseleave', () => setHover(null));
+// 대표 책상 전화기 (drawExecSide 의 전화기 자리). 누르거나, 자리에 앉아서 · 곁에 서서 E
+function phoneBox(floor = floorNo) {
+  const spot = spots.get('founder');
+  if (!spot || spot.floor !== floor || spot.kind !== 'exec' || spot.dir !== 'right' || !people.get('founder')?.look.deskPhone) return null;
+  return { x: spot.x + 25, y: spot.y + 3, w: 10, h: 10 };
+}
+function phoneAt(wx, wy) {
+  const box = phoneBox();
+  return box && wx >= box.x && wx <= box.x + box.w && wy >= box.y && wy <= box.y + box.h ? box : null;
+}
+
+const PHONE_CALLS = [
+  { label: '청소개미 부르기', hint: '안 쓰는 파일을 찾아 치워요 (커밋은 안 해요)', text: '청소개미, 안 쓰는 파일 한 번 정리해 줘' },
+];
+function openPhone(box, focus = false) {
+  closePhone();
+  const menu = el('div', 'phone-menu');
+  menu.id = 'phone-menu';
+  menu.append(el('strong', '', '전화'));
+  for (const call of PHONE_CALLS) {
+    const btn = el('button', '', call.label);
+    btn.type = 'button';
+    btn.title = call.hint;
+    btn.addEventListener('click', async () => {
+      closePhone();
+      showTab('desk');
+      const res = await api('/chat', { text: call.text, scene: sceneFor() });
+      if (!res.ok) addMessage({ type: 'system', text: `못 걸었어요 · ${await res.text()}` });
+    });
+    menu.append(btn);
+  }
+  menu.style.left = `${(box.x + box.w + 4) * scale}px`;
+  menu.style.top = `${box.y * scale}px`;
+  $('overlay').append(menu);
+  if (focus) menu.querySelector('button')?.focus(); // E 로 열었으면 Enter 로 바로 건다
+}
+function closePhone() { $('phone-menu')?.remove(); }
+
 $('scene').addEventListener('click', (e) => {
   const p = worldAt(e);
+  const phone = phoneAt(p.x, p.y);
+  if (phone) { openPhone(phone); return; }
+  closePhone();
   const id = personAt(p.x, p.y);
   if (id) openProfile(id);
   else closeProfile();
@@ -2139,3 +2491,14 @@ setInterval(leadTick, 25_000);
 setInterval(tickClock, 1000);
 setInterval(() => { if (!$('stats').hidden) renderStats(); }, 3000);
 tickClock();
+
+// 시험용 손잡이 — 주소에 ?debug 가 있을 때만. 콘솔에서 officeDebug.place(1, 430, 170) 처럼 나를 옮기고 officeDebug.target() 으로 E 대상을 본다
+if (new URLSearchParams(location.search).has('debug')) {
+  window.officeDebug = {
+    player,
+    place(floor, x, y) { player.seated = false; player.using = null; player.floor = floor; player.x = x; player.y = y; showFloor(floor); buildPlayerTags(); updateHint(); },
+    target() { updateHint(); const t = player.target; return t && { kind: t.kind, label: t.s?.label, x: t.s?.x, y: t.s?.y, id: t.id, door: t.door?.name }; },
+    press() { act(false); return { using: player.using?.s?.label ?? null, floor: player.floor, x: Math.round(player.x), y: Math.round(player.y) }; },
+    trip(from, to) { const legs = planTrip(from, to); return legs && legs.map((l) => `${floorName(l.floor)}:${l.path.length}`); },
+  };
+}

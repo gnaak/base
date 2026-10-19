@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { makeLayout, makeOutside } from './public/scene.js';
+import { makeLayout, makeLobby, makeOutside } from './public/scene.js';
 
 const org = JSON.parse(readFileSync(new URL('./staff.json', import.meta.url), 'utf8'));
 const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -62,6 +62,31 @@ for (const aspect of [1.3, 1.58, 2.0, 2.6]) {
       if (hit) { console.log(`${aspect} ${floor.name} 쉬는 자리(${s.label})가 막힌 곳 위`, hit.type ?? 'wall'); bad += 1; }
     }
     console.log(`${aspect} ${floor.name} H=${L.H} wall=${L.wallY} rooms=${L.rooms.map((r) => `${r.name}:${r.w}x${r.h}`).join(' ')} rest=${L.rest.length} stairs=${L.stairs.x},${L.stairs.y}`);
+    // 층이 하나면 1층 로비: 엘리베이터 앞에서 정문 안쪽 · 대기 소파 곁까지 걸어갈 수 있는지, 가구가 겹치지 않는지
+    if (L.single) {
+      const B = makeLobby(org, L, -1);
+      const bx = (x, y) => ({ x: x - 5, y: y - 3, w: 10, h: 4 });
+      const blockedB = (x, y) => { const b = bx(x, y); return b.x < B.left || b.x + b.w > B.right || b.y < B.top || b.y + b.h > B.H - 18 || B.blockers.some((v) => overlaps(b, v)); };
+      const mid = (r) => [Math.round(r.x + r.w / 2), Math.round(r.y + r.h / 2)];
+      const from = mid(B.links[1]);
+      if (blockedB(...from)) { console.log(`${aspect} 로비: 엘리베이터 앞이 막힘`); bad += 1; }
+      const seen = new Set([from.join(',')]);
+      const q = [from];
+      while (q.length) {
+        const [x, y] = q.pop();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const k = `${x + dx},${y + dy}`;
+          if (!seen.has(k) && !blockedB(x + dx, y + dy)) { seen.add(k); q.push([x + dx, y + dy]); }
+        }
+      }
+      const reach = ([x, y], r = 10) => { for (let dx = -r; dx <= r; dx += 1) for (let dy = -r; dy <= r; dy += 1) if (seen.has(`${x + dx},${y + dy}`)) return true; return false; };
+      if (!reach(mid(B.links[-1]), 4)) { console.log(`${aspect} 로비: 정문까지 못 감`); bad += 1; }
+      for (const r of B.rest) if (!reach([r.x, r.y], 14)) { console.log(`${aspect} 로비: 소파(${r.x},${r.y}) 곁에 못 감`); bad += 1; }
+      const solidB = B.furniture.filter((f) => f.block);
+      for (let i = 0; i < solidB.length; i += 1) for (let j = i + 1; j < solidB.length; j += 1) {
+        if (overlaps(solidB[i], solidB[j])) { console.log(`${aspect} 로비 겹침: ${solidB[i].type} · ${solidB[j].type}`); bad += 1; }
+      }
+    }
     // 층이 하나면 입구 밖: 문 앞 발판에서 흡연 부스 재떨이 옆까지 걸어갈 수 있는지
     if (L.single) {
       const O = makeOutside(org, L);

@@ -130,6 +130,11 @@ const agentOf = (s) => s.agent ?? s.id;
 const POOLS = new Map(); // 에이전트 이름 -> 직원 id 들
 for (const s of ORG.staff) if (!s.human) POOLS.set(agentOf(s), [...(POOLS.get(agentOf(s)) ?? []), s.id]);
 const seats = new Map(); // 일 키 -> 직원 id
+// 스킬을 맡은 자리(staff 의 skills) — 메인 세션이 그 스킬을 돌리는 동안 그 직원들이 일하는 모습으로 보인다
+// (배포개미 = deploy, modules 는 공사개미 · 청소개미 둘 다)
+const SKILL_STAFF = new Map(); // 스킬 -> 직원 id 들
+for (const s of ORG.staff) for (const k of s.skills ?? []) SKILL_STAFF.set(k, [...(SKILL_STAFF.get(k) ?? []), s.id]);
+const slashSkill = (text) => String(text ?? '').match(/^\/([\w-]+)/)?.[1] ?? '';
 const unlinked = new Map(); // 에이전트 이름 -> 자리를 잡았지만 훅의 agent_id 와 아직 안 이은 일 키
 
 function seatFor(agentType, key, hints = []) {
@@ -173,8 +178,11 @@ const staffName = (id) => {
   return s.title && !s.name.endsWith(s.title) ? `${s.name} ${s.title}` : s.name;
 };
 
+// Claude Code 가 직원 보고 앞에 붙이는 안내([harness: …])는 보고가 아니다 — 말풍선 · 채팅에서 뗀다
+const unharness = (text) => String(text ?? '').replace(/^\s*(?:\[harness:[^\]]*\]\s*)+/, '');
+
 function oneLine(text) {
-  const flat = String(text)
+  const flat = unharness(text)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/[#*`>|_]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -203,7 +211,9 @@ function speak(id, word, report = true) {
   lastWordAt.set(id, Date.now());
   emit({ type: 'word', id, text: line });
   if (!report) return;
-  emit({ type: 'system', text: `${staffName(id)} 보고 · ${line}` }, true);
+  // 대표 책상엔 그 직원 이름으로 — 첫 줄만 보이고 누르면 전체 보고 (화면의 접기)
+  const full = unharness(word).trim().slice(0, 6000);
+  emit({ type: 'report', who: id, line, text: full !== line ? full : '' }, true);
   step(id, 'report', line);
   reports.set(id, [{ text: line, at: Date.now() }, ...(reports.get(id) ?? [])].slice(0, 5));
   saveState();
@@ -315,6 +325,18 @@ async function profile(id) {
       card.model = meta.model ?? '';
       card.source = path.relative(REPO, file).split(path.sep).join('/');
     } catch { /* 파일을 못 읽으면 역할만 */ }
+  }
+  if (!file && s.skills?.length) {
+    for (const k of s.skills) {
+      const skillFile = [path.join(REPO, '.claude', 'skills', k, 'SKILL.md'), path.join(REPO, '.claude', 'commands', `${k}.md`)].find((f) => existsSync(f));
+      if (!skillFile) continue;
+      try {
+        const { meta } = frontMatter(await readFile(skillFile, 'utf8'));
+        card.about ||= plain(meta.description);
+        card.source ||= path.relative(REPO, skillFile).split(path.sep).join('/');
+      } catch { /* 못 읽으면 역할만 */ }
+    }
+    card.skills = s.skills.map((k) => `스킬 · ${k}`);
   }
   if (id === 'chief') {
     card.about = '메인 세션. 대표의 말을 팀에 나눠 맡기고 보고를 올린다. /plan · /autopilot · /verify 같은 스킬을 돌린다.';
@@ -549,7 +571,7 @@ function onMessage(ctx, msg) {
       else if (block.type === 'text' && block.text.trim()) {
         if (parent) step(id, 'text', block.text);
         else {
-          emit({ type: 'chat', who: ctx.main, text: block.text }, true);
+          emit({ type: 'chat', who: ctx.main, text: unharness(block.text) }, true);
           if (ctx.direct) speak(id, block.text, false);
         }
       } else if (block.type === 'tool_use' && (block.name === 'Agent' || block.name === 'Task')) {
@@ -600,6 +622,8 @@ async function run(lane, text, target, scene) {
   addCall(ctx.main);
   startWork(ctx.main, `run:${ctx.since}`, ctx, ctx.direct);
   if (!target && MEETING_SKILLS.some((s) => text.startsWith(`/${s}`))) setMeeting(true);
+  const typed = target ? '' : slashSkill(text); // "/deploy" 처럼 바로 친 스킬은 Skill 도구를 거치지 않는다
+  for (const id of SKILL_STAFF.get(typed) ?? []) startWork(id, `skill:${typed}:${ctx.since}`, ctx);
   try {
     const options = {
       cwd: REPO,
@@ -617,6 +641,7 @@ async function run(lane, text, target, scene) {
           trim(recentTool, 200);
           const skill = h.tool_name === 'Skill' ? String(h.tool_input?.skill ?? '') : '';
           if (!target && MEETING_SKILLS.includes(skill)) setMeeting(true);
+          for (const id of SKILL_STAFF.get(skill) ?? []) startWork(id, `skill:${skill}:${ctx.since}`, ctx); // 일이 끝나면 같이 쉰다
           const doing = describe(h.tool_name, h.tool_input);
           lastActivity.set(id, doing);
           emit({ type: 'activity', id, text: doing });
@@ -700,9 +725,26 @@ function openEvents(req, res, url) {
 }
 
 // VS Code 같은 다른 Claude Code 세션의 http 훅. 화면 움직임만 바꾼다.
+const vsSkills = new Map(); // 세션 id -> 그 세션이 돌린 스킬 자리 [[직원 id, 일 키]]
 function fromHook(h) {
   const type = typeof h.agent_type === 'string' ? h.agent_type.slice(0, 80) : '';
   const key = `vs:${String(h.agent_id ?? '').slice(0, 80)}`;
+  const session = String(h.session_id ?? '').slice(0, 80);
+  const skill = h.hook_event_name === 'PreToolUse' && h.tool_name === 'Skill' ? String(h.tool_input?.skill ?? '')
+    : h.hook_event_name === 'UserPromptSubmit' ? slashSkill(h.prompt) : '';
+  const work = `vs-skill:${session}:${skill}`;
+  if (SKILL_STAFF.has(skill) && !(vsSkills.get(session) ?? []).some(([, k]) => k === work)) {
+    for (const id of SKILL_STAFF.get(skill)) {
+      vsSkills.set(session, [...(vsSkills.get(session) ?? []), [id, work]]);
+      addCall(id);
+      startWork(id, work);
+    }
+    trim(vsSkills, 100);
+  }
+  if (h.hook_event_name === 'Stop') {
+    for (const [id, work] of vsSkills.get(session) ?? []) stopWork(id, work);
+    vsSkills.delete(session);
+  }
   if (h.hook_event_name === 'SubagentStart') {
     const id = seatFor(type, key);
     addCall(id);

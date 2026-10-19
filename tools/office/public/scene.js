@@ -88,7 +88,7 @@ export function makeLayout(org, floorNo, aspect = 2) {
   let row = 0;
   let px = 30;
   const members = new Set(depts.flatMap((v) => (v.room === 'team' ? v.members ?? [] : [])));
-  const plain = (v) => !v.room && !v.cabins && !members.has(v.id);
+  const plain = (v) => !v.room && !v.cabins && !v.outside && !members.has(v.id); // outside: 건물 밖 사람(경비 · 청소)
   for (const d of depts.filter((v) => plain(v) && !v.near)) {
     const people = crew(d.id);
     const w = seat(people, 0, 0).w + (d.strip ?? 0);
@@ -117,13 +117,20 @@ export function makeLayout(org, floorNo, aspect = 2) {
   // 서버 랙은 개발팀 줄 오른쪽 구석이 넓으면 거기, 아니면 탕비실 구석
   const rowEnd = (ri) => pods.filter((v) => v.row === ri).sort((a, b) => a.x - b.x).at(-1);
   const roomAfter = (pod) => (pod ? right - (pod.x + pod.w + pod.strip) : 0);
-  const devCorner = rows.findIndex((_, ri) => rowEnd(ri)?.theme === 'dev' && roomAfter(rowEnd(ri)) >= 70);
+  // 화장실: 둘째 줄부터 마지막 줄까지 오른쪽 끝이 넓으면 거기 — 위는 남자(문은 위 벽), 아래는 여자(문은 아래 벽).
+  // 그 구석을 쓰니 서버 랙은 탕비실로 간다
+  const WC_W = 72;
+  const wcMin = rows.length > 1 ? Math.max(...rows.slice(1).map((_, i) => { const e = rowEnd(i + 1); return e ? e.x + e.w + e.strip : right; })) + 24 : right;
+  const wcTop = rowY(1) - 14;
+  const wc = !island && !executive && right - wcMin >= WC_W ? { x: right - WC_W, y: wcTop, w: WC_W, h: rowY(lastRow) + 52 - wcTop } : null;
+  if (wc) wc.mid = wc.y + Math.round(wc.h / 2) - 3; // 남녀 사이 벽
+  const devCorner = wc ? -1 : rows.findIndex((_, ri) => rowEnd(ri)?.theme === 'dev' && roomAfter(rowEnd(ri)) >= 70);
   const racks = devCorner < 0 && pods.some((v) => v.theme === 'dev');
   const bottomRooms = cols.map((c) => makeRoom(c.d, c.x, roomY, c.w, roomH, crew, deptOf, racks));
   for (const r of bottomRooms) if (r.pods) pods.push(...r.pods); // 팀 사무실 안 자리
   const rooms = [...cabins, ...bottomRooms];
   const H = roomY + roomH + 18;
-  const L = { W: width, H, top, left, right, wallY, pods, rooms, floorNo, single: org.floors.length === 1, furniture: [], walls: [], windows: [], blockers: [], rest: [], groups: [] };
+  const L = { W: width, H, top, left, right, wallY, pods, rooms, floorNo, single: org.floors.length === 1, furniture: [], walls: [], windows: [], blockers: [], rest: [], groups: [], doors: [], stalls: [] };
 
   // 사외이사실 묶음 이름표 (심사부)
   for (const c of cabins) if (!L.groups.some((g) => g.id === c.dept)) L.groups.push({ id: c.dept, name: c.deptName, color: c.color, x: c.x + 4, y: c.y + 4 });
@@ -132,7 +139,7 @@ export function makeLayout(org, floorNo, aspect = 2) {
   const taken = [...rows[lastRow]].sort((a, b) => a.x - b.x);
   let best = null;
   let cursor = 30;
-  for (const s of [...taken, { x: right - 8, w: 0 }]) {
+  for (const s of [...taken, { x: (wc ? wc.x : right) - 8, w: 0 }]) {
     const g = { x0: cursor, x1: s.x - 16 };
     if (!best || g.x1 - g.x0 > best.x1 - best.x0) best = g;
     cursor = s.x + s.w + 16;
@@ -140,7 +147,8 @@ export function makeLayout(org, floorNo, aspect = 2) {
   const ay = rowY(lastRow);
   const floorRest = [];
   const fl = (...args) => { const it = item(...args); L.furniture.push(it); return it; };
-  const restAt = (ref, dx, dy, label, pose = 'stand', dir = 'up') => floorRest.push({ ref, dx, dy, label, pose, dir });
+  // near: 그 자리를 고를 때 재는 곳 (변기는 칸 입구) — 없으면 자리 그대로
+  const restAt = (ref, dx, dy, label, pose = 'stand', dir = 'up', near = null) => floorRest.push({ ref, dx, dy, label, pose, dir, near });
   if (best && pods.length && !executive && !island) {
     const ax = best.x0 + 4;
     const room = best.x1 - best.x0;
@@ -165,6 +173,26 @@ export function makeLayout(org, floorNo, aspect = 2) {
       fl('filecab', sx + 1, pod.y + 6, 16, 16);
     }
   }
+  if (wc) { // 칸은 오른쪽 벽을 따라 세로로(변기는 왼쪽을 본다), 세면대는 왼쪽 벽. 문 쪽에 세면대가 오지 않게 반대 끝에 둔다
+    const ix = wc.x + 6;
+    for (const [y0, y1, door, sex] of [[wc.y + 6, wc.mid, 'top', 'm'], [wc.mid + 6, wc.y + wc.h, 'bottom', 'w']]) {
+      L.zones.push({ x: ix, y: y0, w: right - ix, h: y1 - y0, theme: sex === 'm' ? 'wcm' : 'wcw' });
+      const SH = 20; // 칸 높이 — 방마다 세 칸
+      const n = Math.max(1, Math.min(3, Math.floor((y1 - y0) / SH)));
+      const top = y0 + Math.floor((y1 - y0 - n * SH) / 2);
+      for (let i = 0; i < n; i += 1) {
+        const sy = top + i * SH;
+        if (i > 0) fl('stallH', right - 30, sy - 1, 30, 2);
+        const t = fl('toilet', right - 16, sy + 4, 14, 12);
+        L.stalls.push({ x: right - 30, y: sy + 1, h: SH - 2, seat: { x: t.x + 7, y: t.y + 6 } }); // 칸 문 — 누가 앉아 있으면 닫힌다 (office.js)
+        restAt(t, 7, 6, '화장실', 'sit', 'left', { x: right - 24, y: sy + SH / 2 }); // 변기 위에 앉아 왼쪽(칸 문)을 본다. 고를 땐 칸 입구로 잰다
+      }
+      const sinkY = door === 'top' ? y1 - 32 : y0 + 4;
+      restAt(fl('sink', ix, sinkY, 10, 26), 16, 16, '손 씻기', 'stand', 'left');
+      fl('wcsign', ix + 28, door === 'top' ? wc.y - 8 : wc.y + wc.h + 7, 12, 7, false, { sex });
+    }
+  }
+
   // 팀 사이 틈: 첫 줄은 화분, 개발팀 사이는 첫 틈에 칸반 보드(나머지 틈은 아래 줄로 가는 길로 비운다).
   // 첫 줄 오른쪽 끝엔 복합기(쉬는 직원이 출력물을 찾으러 온다) · 벽시계
   let boards = 0;
@@ -226,12 +254,22 @@ export function makeLayout(org, floorNo, aspect = 2) {
     wall(x0, wallY, r.door - x0, 6, 'h', r.glass);
     wall(r.door + r.doorW, wallY, x1 - r.door - r.doorW, 6, 'h', r.glass);
     if (i > 0) wall(r.x - gap, wallY, gap, r.h + 6, 'v', r.glass || bottomRooms[i - 1].glass);
+    const named = depts.find((v) => v.id === r.id)?.door;
+    if (named) L.doors.push({ x: r.door, y: wallY, w: r.doorW, h: 6, swing: 'down', name: named }); // 방은 문 아래쪽
     if (r.window) { // 바깥으로 난 통창
       L.windows.push({ x: r.x, y: H - 18, w: r.w, h: 6, dir: 'h' });
       if (r.x + r.w >= right) L.windows.push({ x: right, y: r.y, w: 6, h: r.h, dir: 'v' });
     }
   });
   if (!bottomRooms.length) wall(left, wallY, right - left, 6, 'h');
+  if (wc) { // 문은 위 · 아래 벽의 왼쪽 끝 (24칸)
+    const d0 = wc.x + 6;
+    const d1 = wc.x + 30;
+    for (const y of [wc.y, wc.y + wc.h]) { wall(wc.x, y, d0 - wc.x, 6, 'h'); wall(d1, y, right - d1, 6, 'h'); }
+    wall(wc.x, wc.mid, wc.w, 6, 'h');
+    wall(wc.x, wc.y, 6, wc.h + 6, 'v');
+    L.doors.push({ x: d0, y: wc.y, w: d1 - d0, h: 6, swing: 'down', name: '남자 화장실' }, { x: d0, y: wc.y + wc.h, w: d1 - d0, h: 6, swing: 'up', name: '여자 화장실' });
+  }
 
   // 지나갈 수 없는 곳
   L.blockers.push(...L.walls);
@@ -257,7 +295,7 @@ export function makeLayout(org, floorNo, aspect = 2) {
   L.blockers.push(...L.furniture.filter((f) => f.block));
 
   // 쉬는 자리 (x, y는 발 밑 가운데)
-  const resolve = (s) => ({ x: s.ref.x + s.dx, y: s.ref.y + s.dy, label: s.label, pose: s.pose, dir: s.dir, pair: s.pair ?? '', owner: s.owner ?? '' });
+  const resolve = (s) => ({ x: s.ref.x + s.dx, y: s.ref.y + s.dy, label: s.label, pose: s.pose, dir: s.dir, pair: s.pair ?? '', owner: s.owner ?? '', near: s.near ?? null });
   L.rest = [...floorRest, ...rooms.flatMap((r) => r.rest)].map(resolve);
   return L;
 }
@@ -304,7 +342,7 @@ function makeRoom(d, x, y, w, h, crew, deptOf, racks = false) {
     // 문은 위쪽 벽 오른쪽 끝, 문 앞에서 아래로 퍼팅 매트. 직원은 여기서 쉬지 않는다
     room.door = x + w - 40;
     const door = room.door;
-    const pad = Math.max(26, Math.round(h * 0.17));
+    const pad = Math.max(36, Math.round(h * 0.22)); // 위 책장과 책상 사이로 걸어 나갈 틈
     const cy = y + Math.round(h / 2); // 책상 가운데 · 상석 · 테이블이 한 줄
     room.desks = crew(d.id).slice(0, 1).map((s) => ({ id: s.id, x: x + 24, y: y + pad, exec: true, dir: 'right', len: h - pad * 2 }));
     const tx = x + 100; // 책상 앞에 설 자리, 그 다음 상석
@@ -313,11 +351,17 @@ function makeRoom(d, x, y, w, h, crew, deptOf, racks = false) {
     f('bookcase_v', x + 2, y + 3, 14, h - 6);
     f('bookcase', x + 44, y + 3, door - 104 - x, 14); // 왼쪽 위 모서리는 방 이름표 자리
     f('trophy', door - 54, y + 3, 40, 14); // 문 앞은 비운다
-    f('armchair', x + 76, cy - 11, 20, 22); // 상석
-    f('sofa', tx, cy - 33, tw, 16, true, { tone: 'leather' });
+    const chair = f('armchair', x + 76, cy - 11, 20, 22); // 상석
+    const top = f('sofa', tx, cy - 33, tw, 16, true, { tone: 'leather' });
     f('table', tx, cy - 11, tw, 22);
-    f('sofa', tx, cy + 17, tw, 16, true, { tone: 'leather', face: 'up' });
-    f('globe', x + 26, y + h - 24, 14, 14);
+    const bottom = f('sofa', tx, cy + 17, tw, 16, true, { tone: 'leather', face: 'up' });
+    // 대표만 앉는 자리 (E) — 상석은 테이블 쪽(오른쪽)을, 소파는 테이블을 본다
+    const me = crew(d.id)[0]?.id ?? '';
+    room.rest.push(
+      { ref: chair, dx: 10, dy: 11, label: '상석', pose: 'sit', dir: 'right', owner: me },
+      { ref: top, dx: Math.round(tw / 2), dy: 19, label: '소파', pose: 'sit', dir: 'down', owner: me },
+      { ref: bottom, dx: Math.round(tw / 2), dy: 19, label: '소파', pose: 'sit', dir: 'up', owner: me },
+    );
     f('putting', door + 4, y + 8, 20, h - 26, false); // 문 앞에서 아래로
     f('golfbag', door - 14, y + h - 40, 12, 18);
   } else if (d.room === 'team') {
@@ -850,7 +894,48 @@ const DRAW = {
   pingpong: (p, f) => pingpong(p, f.x, f.y, f.w, f.h),
   sill: (p, f) => sill(p, f.x, f.y, f.w, f.h),
   orchid: (p, f) => orchid(p, f.x, f.y, f.tone),
+  toilet: (p, f) => toilet(p, f.x, f.y),
+  guardpost: (p, f) => guardpost(p, f.x, f.y, f.w, f.h),
+  elevator: (p, f) => elevator(p, f.x, f.y, f.w, f.h),
+  directory: (p, f) => { p('#2b2f36', f.x, f.y, f.w, f.h); for (let i = 0; i < 3; i += 1) p('#d4b04a', f.x + 3, f.y + 2 + i * 3, f.w - 6, 1); },
+  lobbysign: (p, f) => { p('#2f3340', f.x, f.y, f.w, f.h); p('#c9a227', f.x + 1, f.y + 1, f.w - 2, 1); p('#c9a227', f.x + 1, f.y + f.h - 2, f.w - 2, 1); },
+  reception: (p, f) => reception(p, f.x, f.y, f.w, f.h),
+  mailbox: (p, f) => { p('#8f97a3', f.x, f.y, f.w, f.h); for (let y = f.y + 2; y < f.y + f.h - 4; y += 7) { p('#c4cad3', f.x + 2, y, f.w - 4, 5); p('#5c6270', f.x + f.w - 5, y + 2, 2, 1); } },
+  autodoor: (p, f) => { p('#7f93a8', f.x, f.y, f.w, f.h); p('#c4e6f6', f.x + 1, f.y + 1, f.w / 2 - 2, f.h - 2); p('#c4e6f6', f.x + f.w / 2 + 1, f.y + 1, f.w / 2 - 2, f.h - 2); },
+  stallH: (p, f) => { p('#7d8794', f.x, f.y, f.w, 2); p('#a9b2bd', f.x, f.y, f.w, 1); }, // 칸 사이 칸막이
+  sink: (p, f) => sink(p, f.x, f.y, f.h),
+  wcsign: (p, f) => wcsign(p, f.x, f.y, f.sex),
 };
+
+// ── 화장실 ─────────────────────────────────────
+function toilet(p, x, y) { // 위에서 본 변기 — 오른쪽(벽)이 물탱크, 왼쪽을 본다
+  p('#9aa2ae', x + 9, y, 5, 12); p('#eef1f5', x + 10, y + 1, 3, 10); p('#c9ced6', x + 11, y + 2, 1, 2);
+  p('#9aa2ae', x, y + 1, 10, 10); p('#ffffff', x + 1, y + 2, 8, 8); p('#cfe3f1', x + 3, y + 4, 4, 4);
+}
+function sink(p, x, y, h) { // 왼쪽 벽에 붙은 세면대 (세로)
+  p('#9aa2ae', x, y, 10, h); p('#e3e7ec', x, y + 1, 9, h - 2);
+  for (let by = y + 3; by + 8 <= y + h - 2; by += 12) { p('#ffffff', x + 2, by, 6, 8); p('#bcd6e8', x + 4, by + 2, 2, 4); p('#7d8794', x + 1, by + 3, 1, 2); }
+}
+function elevator(p, x, y, w, h) { // 위 벽에 붙은 엘리베이터 — 스테인리스 문 두 짝, 위엔 층 표시, 옆엔 호출 버튼
+  p('#5c6270', x, y, w, h); p('#c9ced6', x + 2, y + 1, w - 4, h - 2); p('#9aa2ae', x + Math.round(w / 2), y + 1, 1, h - 2);
+  p('#2b2f36', x + Math.round(w / 2) - 4, y - 5, 8, 4); p('#f2b84b', x + Math.round(w / 2) - 1, y - 4, 2, 2);
+  p('#8f97a3', x + w + 1, y + 4, 3, 5); p('#f2b84b', x + w + 2, y + 5, 1, 1);
+}
+function reception(p, x, y, w, h) { // 안내 데스크 — 위는 상판, 앞은 나무 패널, 모니터 · 종
+  p('#3e2c22', x, y, w, h); p('#d7d2c8', x + 1, y + 1, w - 2, 6); p('#8d6a50', x + 1, y + 8, w - 2, h - 9);
+  for (let px = x + 8; px < x + w - 4; px += 14) p('#7a5a43', px, y + 9, 1, h - 11);
+  p('#262a31', x + 14, y + 1, 12, 5); p('#f2b84b', x + w - 18, y + 2, 4, 3);
+}
+function guardpost(p, x, y, w, h) { // 위에서 본 초소 — 유리창 두른 작은 방, 안에 책상
+  p('#5a6b7d', x, y, w, h); p('#d7dde4', x + 2, y + 2, w - 4, h - 4);
+  p('#9fd0ee', x + 2, y + h - 4, w - 4, 2); p('#9fd0ee', x + w - 4, y + 4, 2, h - 10);
+  p('#8d6a50', x + 3, y + h - 9, w - 8, 4); p('#2b2f36', x + 6, y + h - 8, 5, 2);
+}
+function wcsign(p, x, y, sex) { // 남(파랑) · 여(빨강)
+  p(sex === 'w' ? '#c0392b' : '#2f6fb3', x, y, 12, 7);
+  p('#ffffff', x + 5, y + 1, 2, 2);
+  if (sex === 'w') { p('#ffffff', x + 4, y + 3, 4, 2); p('#ffffff', x + 3, y + 5, 6, 1); } else p('#ffffff', x + 4, y + 3, 4, 3);
+}
 
 // ── 바닥 · 벽 ─────────────────────────────────────
 function tiles(p, x, y, w, h) {
@@ -914,8 +999,8 @@ function glassRect(p, w, sky = false) {
 export function drawScene(ctx, L) {
   const p = (color, x, y, w = 1, h = 1) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
   p(BG, 0, 0, L.W, L.H);
-  tiles(p, L.left, L.top, L.right - L.left, L.wallY + 6 - L.top);
-  const ZONE = { research: ['#bcd3cf', '#b3cac6', '#9fbab5'], plan: ['#cdc5dc', '#c4bcd3', '#ada4bf'], secretary: ['#c3cbdd', '#bac2d4', '#a3acc2'], dev: ['#c2c7cf', '#b9bfc8', '#a2a9b3'] };
+  (L.marbleFloor ? marble : tiles)(p, L.left, L.top, L.right - L.left, L.wallY + 6 - L.top);
+  const ZONE = { research: ['#bcd3cf', '#b3cac6', '#9fbab5'], plan: ['#cdc5dc', '#c4bcd3', '#ada4bf'], secretary: ['#c3cbdd', '#bac2d4', '#a3acc2'], dev: ['#c2c7cf', '#b9bfc8', '#a2a9b3'], wcm: ['#d3e3ec', '#c6d8e3', '#d3e3ec'], wcw: ['#f0dfe4', '#e7d2d8', '#f0dfe4'] };
   for (const z of L.zones ?? []) { // 팀 구역 바닥 · 테두리
     const [base, dot, line] = ZONE[z.theme] ?? ZONE.secretary;
     carpet(p, z.x, z.y, z.w, z.h, base, dot);
@@ -939,7 +1024,7 @@ export function drawScene(ctx, L) {
     if (r.round) roundTable(p, r.round);
   }
   for (const f of L.furniture.filter((v) => v.type !== 'rug')) DRAW[f.type]?.(p, f);
-  if (!L.single) stairs(p, L.stairs); // 층이 하나면 입구 매트가 그 자리다
+  if (!L.single && !L.lobby) stairs(p, L.stairs); // 층이 하나면 입구 매트가 그 자리다 · 로비는 엘리베이터
   for (const w of L.walls) (w.glass ? glassRect(p, w) : wallRect(p, w));
   for (const w of L.windows) glassRect(p, w, true);
   if (L.floorNo === 1) { // 입구 매트 (층이 하나면 계단 자리)
@@ -952,6 +1037,63 @@ export function drawScene(ctx, L) {
 // 층이 하나면 입구로 나갈 수 있다(office.js 의 층 0). 위는 건물 벽(유리문 · 간판 · 창), 가운데는 보도(흡연 부스 · 벤치 · 자전거 · 가로수),
 // 아래는 차도(차가 지나간다 — drawLive)와 길 건너 가게들. 높이는 사무실과 같고, 보도는 부스와 가로수 줄이 들어갈 만큼만 —
 // 남는 높이는 건물 벽이 가져간다. 문 앞 발판(stairs)에서 다시 들어가고, 흡연 부스 안(smokeArea)에서 E 로 담배를 켜고 끈다
+// ── 1층 로비 ──────────────────────────────────────
+// 층이 하나면 사무실 입구 매트 → 로비(엘리베이터 앞) → 유리 정문 → 밖. 위 벽에 엘리베이터 둘 · 층별 안내판 · 회사 간판,
+// 정문 옆 안내 데스크, 오른쪽 대기 공간(소파 둘 · 낮은 탁자 — 쉬는 자리), 왼쪽 벽 우편함, 모서리 화분. 바닥은 대리석.
+// links: 다른 층으로 이어지는 곳 { 층 번호: 사각형 } — 1 은 엘리베이터 앞, -1(밖)은 정문 안쪽
+export function makeLobby(org, inside, outsideNo = -1) {
+  const { W, H } = inside;
+  const top = 18;
+  const left = 18;
+  const right = W - 18;
+  const bottom = H - 18;
+  const L = {
+    W, H, top, left, right, wallY: bottom - 6, floorNo: 0, single: false, lobby: true, marbleFloor: true,
+    pods: [], rooms: [], zones: [], furniture: [], walls: [], windows: [], blockers: [], rest: [], groups: [], labels: [], doors: [], stalls: [],
+  };
+  const f = (...args) => { const it = item(...args); L.furniture.push(it); return it; };
+  const wall = (x, y, w, h, glass = false) => L.walls.push({ x, y, w, h, dir: w > h ? 'h' : 'v', glass });
+  wall(left - 6, top - 6, right - left + 12, 6);
+  wall(left - 6, top - 6, 6, bottom - top + 12);
+  wall(right, top - 6, 6, bottom - top + 12);
+  // 정문(유리 자동문)은 아래 벽 왼쪽 — 밖의 건물 문과 같은 자리. 나머지 아래 벽은 통유리
+  const door = { x: 60, w: 30 };
+  wall(left - 6, bottom, door.x - left + 6, 6, true);
+  wall(door.x + door.w, bottom, right - door.x - door.w + 6, 6, true);
+  f('autodoor', door.x, bottom, door.w, 6, false);
+  f('rug', door.x - 4, bottom - 22, door.w + 8, 18, false);
+  const cx = Math.round(W / 2);
+  f('elevator', cx - 44, top, 36, 12);
+  f('elevator', cx + 8, top, 36, 12);
+  f('directory', cx - 104, top, 44, 10);
+  f('lobbysign', cx + 62, top, 96, 10);
+  L.labels.push({ name: '층별 안내', x: cx - 104, y: top + 12 }, { name: org.company?.name ?? '', x: cx + 70, y: top + 12 });
+  L.links = {
+    1: { x: cx - 50, y: top + 14, w: 100, h: 22 }, // 엘리베이터 앞
+    [outsideNo]: { x: door.x, y: bottom - 26, w: door.w, h: 22 }, // 정문 안쪽
+  };
+  L.stairs = L.links[1];
+  // 안내 데스크 (정문 오른쪽)
+  f('reception', door.x + door.w + 34, bottom - 64, 96, 22);
+  L.labels.push({ name: '안내', x: door.x + door.w + 72, y: bottom - 40 });
+  // 대기 공간: 마주 보는 소파 둘 · 낮은 탁자 (쉬는 자리)
+  const wx = right - 150;
+  const wy = Math.round((top + bottom) / 2) - 40;
+  f('rug', wx - 8, wy - 6, 136, 92, false);
+  const tw = 100;
+  const sofaTop = f('sofa', wx + 10, wy, tw, 16, true, { tone: 'leather' });
+  f('table', wx + 30, wy + 28, 60, 22);
+  const sofaBottom = f('sofa', wx + 10, wy + 62, tw, 16, true, { tone: 'leather', face: 'up' });
+  const sit = (ref, dx, dy, dir) => L.rest.push({ x: ref.x + dx, y: ref.y + dy, label: '로비', pose: 'sit', dir, pair: '', owner: '', near: null });
+  sit(sofaTop, 28, 19, 'down'); sit(sofaTop, 72, 19, 'down');
+  sit(sofaBottom, 28, 19, 'up'); sit(sofaBottom, 72, 19, 'up');
+  // 우편함 · 화분
+  f('mailbox', left, top + 70, 14, 64);
+  for (const [px, py] of [[left + 4, top + 4], [right - 20, top + 4], [right - 20, bottom - 27]]) f('plant', px, py, 16, 21);
+  L.blockers.push(...L.walls, ...L.furniture.filter((v) => v.block));
+  return L;
+}
+
 export function makeOutside(org, inside) {
   const { W, H } = inside;
   const left = 18;
@@ -992,6 +1134,14 @@ export function makeOutside(org, inside) {
   for (const tx of [96, 236, 300]) f('tree', tx, roadY - 22, 18, 16);
   f('bench', 140, roadY - 22, 40, 10);
   f('scooter', 270, roadY - 20, 22, 12);
+  // 경비실: 문 오른쪽 작은 초소(경비개미가 앉는다). 청소개미는 부르기 전까지 가로수 옆 벤치에 앉아 있다
+  const post = f('guardpost', L.door.x + L.door.w + 8, wallBottom + 4, 30, 28);
+  L.seats = [];
+  for (const s of org.staff) {
+    if (s.post === 'guard') L.seats.push({ id: s.id, x: post.x + 5, y: post.y + 3, dir: 'down' });
+    if (s.post === 'outside') L.seats.push({ id: s.id, x: 150, y: roadY - 34, dir: 'down', bench: true });
+  }
+  L.labels.push({ name: '경비실', x: post.x - 2, y: post.y + post.h + 2 });
   L.blockers.push(...L.walls, ...L.furniture.filter((v) => v.block));
   return L;
 }

@@ -18,7 +18,7 @@ npm start
 ## 조직
 
 회사 이름 · 층 · 팀 · 직원은 `staff.json` 하나로 정한다. 메인 세션이 **실장**이다 — 대표의 말을 팀에 나눠 맡기고 보고를 올린다.
-작은 사무실 한 층이다 (너비 500) — 윗줄 리서치 · 기획, 가운데 줄 개발(백엔드 · 프론트 · QA), 팀마다 색 바닥 구역.
+작은 사무실 한 층이다 (너비 500) — 윗줄 리서치 · 기획, 둘째 줄 백엔드 · 프론트, 셋째 줄 QA · 운영팀, 팀마다 색 바닥 구역.
 아래 줄은 작은 방 셋: 대표실 · 실장실 · 탕비실. 라운지 · 엘리베이터는 없고, 입구는 첫 줄 아래 통로의 왼쪽 벽(매트)이다.
 
 팀 사이 틈엔 화분 · 칸반 보드, 첫 줄 오른쪽 끝엔 복합기 · 벽시계. 책상도 팀 티가 난다 — 리서치는 전화기, 개발은 듀얼 모니터 · 에너지 음료, 기획은 서류 더미.
@@ -30,11 +30,19 @@ npm start
 | 대표실 | 대표(사람) | |
 | 실장실 | 실장(메인 세션) | 임시 직원(명부에 없는 에이전트) |
 | 리서치팀 | | 정찰개미(경쟁) · 더듬이개미(UX) · 눈썰미개미(디자인) · 다리개미(연동) · 법도개미(규제) — 다섯 다 `plan-researcher` |
-| 기획팀 | 깐깐개미 과장 `prd-reviewer` | 밑그림개미 `prd-writer` · 지도개미 `page-mapper` · 물감개미 `design-writer` · 시안개미 `screen-writer` |
+| 기획팀 | 깐깐개미 과장 `prd-reviewer` | 밑그림개미 `prd-writer` · 지도개미 `page-mapper` · 물감개미 `design-writer` · 시안개미 `screen-writer` (+ `screen-spec` 스킬) |
 | 개발팀 · 백엔드 | | 땅굴개미 `be-researcher` · 주춧돌개미 `be-db-modeler` · 일개미 `be-api-builder` · 마중개미 `be-external-api` |
 | 개발팀 · 프론트 | | 길눈개미 `fe-researcher` · 꾸밈개미 `fe-ui-builder` · 잇기개미 `fe-api-connector` |
-| 개발팀 · QA | 잣대개미 과장 `spec-checker` (개발팀장) | 시험개미 `be-test-writer` · 문지기개미 `sec-reviewer` |
+| 개발팀 · QA | 잣대개미 과장 `spec-checker` (개발팀장) | 시험개미 `be-test-writer` (+ `/test`) · 문지기개미 `sec-reviewer` · 검사개미 `/verify` |
+| 운영팀 | | 배포개미 `deploy` · 로그개미 `log-reader` · 공사개미 `modules` · 검색개미 `seo` · `seo_check` |
+| 시설 (건물 밖) | | 경비개미 (입구 옆 경비실) · 청소개미 `cleaner` (+ `modules`) |
 
+- **스킬을 맡은 자리**(`skills`) — 에이전트가 아니라 메인 세션(실장)이 도는 스킬은, 그 스킬이 도는 동안 맡은 직원이 일하는 모습으로 보인다
+  (Skill 도구 · `/deploy` 처럼 바로 친 것 둘 다). 일이 끝나면(VS Code 는 그 세션이 멈추면) 같이 쉰다. 직원 카드는 스킬 파일의 설명
+- **건물 밖 사람**(`post`) — 시설 팀(`outside`)은 자리가 없다. 경비개미(`guard`)는 입구 옆 경비실, 청소개미(`outside`)는 벤치에 있다가
+  일을 맡으면 들어와 1층 책상 앞을 돌며 치우고, 끝나면 나간다. 둘 다 쉬러 · 들르러 다니지 않는다 (층이 하나일 때만 — 밖은 층 0)
+- **전화기** — 대표 책상 위 전화기를 누르면 부르기 메뉴. "청소개미 부르기" 는 대표 책상에 그 말을 쓴 것과 같다 (`office.js` 의 `PHONE_CALLS`)
+- **화장실** — 둘째 줄부터 오른쪽 끝이 넓으면 남(위, 문은 위) · 여(아래, 문은 아래). 칸은 오른쪽 벽을 따라 세로로, 쉬는 자리다
 - 팀장은 지금 흐름에서 마지막에 보는 직원이다 — 기획은 PRD · 페이지 맵 · 디자인을 검토하는 사람, 개발은 완료 기준을 대조하는 사람
 - 대표실은 임원실이다 (`staff.json` 의 `lux` · `marble` · `window` · `w`) — 대리석 바닥, 등 뒤 왼쪽 벽과 위쪽 벽을 채운 책장 · 트로피 장식장,
   왼쪽 끝에 세로로 긴 듀얼 모니터 책상(위아래 여백이 같다)에서 오른쪽을 보고, 그 앞으로 상석 1인 의자 · 페르시안 러그 위 긴 테이블과 마주 보는 가죽 소파 두 개.
@@ -82,7 +90,10 @@ npm start
 ```json
 "hooks": {
   "SubagentStart": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8888/hook", "timeout": 3 }] }],
-  "SubagentStop": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8888/hook", "timeout": 3 }] }]
+  "SubagentStop": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8888/hook", "timeout": 3 }] }],
+  "PreToolUse": [{ "matcher": "Skill", "hooks": [{ "type": "http", "url": "http://127.0.0.1:8888/hook", "timeout": 3 }] }],
+  "UserPromptSubmit": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8888/hook", "timeout": 3 }] }],
+  "Stop": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8888/hook", "timeout": 3 }] }]
 }
 ```
 

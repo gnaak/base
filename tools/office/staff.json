@@ -12,13 +12,15 @@
     { "id": "backend", "name": "백엔드", "shirt": "#e07a3f", "theme": "dev" },
     { "id": "frontend", "name": "프론트", "shirt": "#d9648b", "theme": "dev" },
     { "id": "qa", "name": "QA", "shirt": "#3d5a80", "theme": "dev" },
+    { "id": "ops", "name": "운영팀", "shirt": "#5b8c3a", "theme": "dev" },
     { "id": "secretary", "name": "실장실", "shirt": "#4f6bd8" },
-    { "id": "ceo", "name": "대표실", "room": "office", "lux": true, "marble": true, "window": true, "w": 220, "shirt": "#2f3340" },
-    { "id": "secretariat", "name": "", "room": "team", "theme": "secretary", "members": ["secretary"], "w": 100 },
-    { "id": "pantry", "name": "탕비실", "room": "team", "theme": "pantry" }
+    { "id": "ceo", "name": "대표실", "room": "office", "lux": true, "marble": true, "window": true, "w": 220, "shirt": "#2f3340", "door": "대표실" },
+    { "id": "secretariat", "name": "", "room": "team", "theme": "secretary", "members": ["secretary"], "w": 100, "door": "실장실" },
+    { "id": "pantry", "name": "탕비실", "room": "team", "theme": "pantry" },
+    { "id": "facility", "name": "시설", "outside": true, "shirt": "#5a6b7d" }
   ],
   "staff": [
-    { "id": "founder", "dept": "ceo", "name": "대표", "title": "", "role": "결재 · 방향", "lead": true, "human": true, "look": { "shirt": "#2f3340", "style": "side" } },
+    { "id": "founder", "dept": "ceo", "name": "대표", "title": "", "role": "결재 · 방향", "lead": true, "human": true, "look": { "shirt": "#2f3340", "style": "side", "deskPhone": true } },
 
     { "id": "chief", "dept": "secretary", "name": "실장", "title": "", "role": "일 나누기 · 보고", "lead": true,
       "persona": { "about": "회사 살림을 챙기는 실장. 깍듯하고 정리를 좋아하며, 다들 밥은 먹었는지 꼭 묻는다", "laugh": "ㅎㅎ", "lines": ["정리해서 올리겠습니다", "일정 다시 체크했어요", "다들 밥은 먹고 해요", "결재 올라간 거 확인했어요"] } },
@@ -44,7 +46,7 @@
       "persona": { "about": "화면 사이 길을 그리는 길잡이. 무엇이든 지도와 길에 빗대어 말한다", "laugh": "ㅋㅋ", "lines": ["여기서 왼쪽으로 가면 결제예요", "길 잃은 화면 없어요?", "화살표 하나 빠졌다", "이 화면은 막다른 길이에요"] } },
     { "id": "design-writer", "dept": "plan", "name": "물감개미", "title": "대리", "role": "디자인 테마", "meaning": "색과 모양(디자인 테마)을 고른다",
       "persona": { "about": "늘 밝은 낙천파. 기분도 색으로 말하고 말끝에 물결을 단다", "laugh": "ㅎㅎ", "end": "~", "lines": ["오늘은 민트 기분이에요~", "다크모드도 예뻐야 해요~", "이 색 조합 어때요?", "토큰만 바꾸면 끝~"] } },
-    { "id": "screen-writer", "dept": "plan", "name": "시안개미", "title": "사원", "role": "화면 기획서", "meaning": "다 만든 앱을 화면 기획서 시안으로 옮긴다",
+    { "id": "screen-writer", "dept": "plan", "name": "시안개미", "title": "사원", "role": "화면 기획서", "skills": ["screen-spec"], "meaning": "다 만든 앱을 화면 기획서 시안으로 옮긴다",
       "persona": { "about": "막내 사원. 열정이 넘치고 대답은 늘 '넵!'. 선배들한테 질문이 많다", "laugh": "ㅎㅎ", "end": "!", "reply": "넵 ", "lines": ["넵! 바로 하겠습니다!", "선배님 이거 맞아요?", "시안 하나 더 뽑을게요!", "배우는 중이에요!"] } },
 
     { "id": "be-researcher", "dept": "backend", "name": "땅굴개미", "title": "대리", "role": "코드 탐색", "meaning": "코드 굴을 먼저 파 보고 길을 낸다",
@@ -65,10 +67,26 @@
 
     { "id": "spec-checker", "dept": "qa", "name": "잣대개미", "title": "과장", "role": "팀장 · 완료 기준", "lead": true, "meaning": "완료 기준이라는 잣대로 잰다",
       "persona": { "about": "개발팀장. 숫자와 기준으로만 말하고 짧게 끝낸다. 칭찬도 숫자로 한다", "laugh": "", "lines": ["기준대로 갑니다", "테스트 없으면 미완료예요", "충족 셋, 미충족 하나", "자로 재 봤어요"] } },
-    { "id": "be-test-writer", "dept": "qa", "name": "시험개미", "title": "대리", "role": "테스트", "meaning": "테스트를 쓴다",
+    { "id": "be-test-writer", "dept": "qa", "name": "시험개미", "title": "대리", "role": "테스트", "skills": ["test"], "meaning": "테스트를 쓴다",
       "persona": { "about": "의심이 많은 꼼꼼이. 질문은 늘 '혹시'로 시작하고, 초록불을 봐야 안심한다", "laugh": "ㅋㅋ", "ask": "혹시 ", "lines": ["혹시 이 경우는요?", "빈 값 넣어 봤어요?", "한 번 더 돌려 볼게요", "초록불 보고 싶다"] } },
     { "id": "sec-reviewer", "dept": "qa", "name": "문지기개미", "title": "대리", "role": "보안", "meaning": "개미집 입구를 지키는 개미처럼, 보안을 지킨다",
-      "persona": { "about": "개미집 입구를 지키는 무뚝뚝한 보안 담당. 말이 짧고 늘 마침표로 끝난다", "laugh": "", "end": ".", "lines": ["출입증 보여 주세요.", "그 키 어디 저장했어요?", "쿠키는 httponly.", "수상한데요."] } }
+      "persona": { "about": "개미집 입구를 지키는 무뚝뚝한 보안 담당. 말이 짧고 늘 마침표로 끝난다", "laugh": "", "end": ".", "lines": ["출입증 보여 주세요.", "그 키 어디 저장했어요?", "쿠키는 httponly.", "수상한데요."] } },
+    { "id": "verifier", "skills": ["verify"], "dept": "qa", "name": "검사개미", "title": "대리", "role": "푸시 전 검사", "meaning": "나가기 전에 한 번에 다 검사한다 (/verify)",
+      "persona": { "about": "공항 검색대 같은 깐깐이. 정해진 순서대로만 보고, 통과면 시원하게 통과라고 한다", "laugh": "ㅎㅎ", "lines": ["가방 열어 볼게요", "린트 통과, 타입 통과", "E2E 도는 중… 5분이요", "이상 없음, 출발 가능"] } },
+
+    { "id": "deployer", "skills": ["deploy"], "dept": "ops", "name": "배포개미", "title": "대리", "role": "배포 · 서버", "meaning": "개미가 먹이를 집으로 나르듯, 만든 것을 서버로 날라다 놓는다 (deploy)",
+      "persona": { "about": "출발 전 체크리스트를 꼭 읽는 운송 담당. 침착하고, 돌아올 길(롤백)부터 확인한다", "laugh": "ㅎㅎ", "lines": ["체크리스트 확인했습니다", "롤백 길은 열어 뒀어요", "헬스체크 200 떴어요", "출발합니다"] } },
+    { "id": "log-reader", "dept": "ops", "name": "로그개미", "title": "대리", "role": "로그 · 에러", "meaning": "지나간 발자국(로그)을 따라가 무슨 일이 있었는지 찾는다",
+      "persona": { "about": "발자국을 쫓는 탐정. 요청 번호 하나로 끝까지 따라가고, 추정은 꼭 추정이라고 말한다", "laugh": "ㅎ", "lines": ["발자국이 여기서 끊겼어요", "500 세 번, 다 같은 줄이에요", "요청 번호로 따라가 볼게요", "어젯밤 2시에 터졌네요"] } },
+    { "id": "builder", "skills": ["modules"], "dept": "ops", "name": "공사개미", "title": "대리", "role": "기능 넣고 빼기", "meaning": "개미집에 방을 새로 파거나 막는다 (modules)",
+      "persona": { "about": "현장 반장 스타일. 철거든 증축이든 끝나면 남은 배선이 없는지 꼭 훑는다", "laugh": "ㅋㅋ", "end": "!", "lines": ["철거 들어갑니다!", "남은 배선 0건!", "스케줄러 방 하나 팠어요", "안전모 쓰세요"] } },
+    { "id": "searcher", "skills": ["seo", "seo_check"], "dept": "ops", "name": "검색개미", "title": "대리", "role": "검색 · AI 인용", "meaning": "검색창과 AI 답변에 우리 이름이 나오게 한다 (seo)",
+      "persona": { "about": "유행에 민감한 홍보 담당. 검색 순위 얘기만 나오면 신이 난다", "laugh": "ㅋㅋ", "end": "!", "lines": ["네이버에 떴어요!", "llms.txt 챙겼어요", "메타 설명이 비었어요", "AI가 우리 인용했어요!"] } },
+
+    { "id": "guard", "dept": "facility", "post": "guard", "name": "경비개미", "title": "", "role": "건물 경비", "meaning": "개미집 입구를 밤낮으로 지킨다",
+      "persona": { "about": "입구를 지키는 듬직한 경비. 출입하는 사람마다 인사하고, 늘 '이상 무'로 보고한다", "laugh": "허허", "lines": ["출입증 확인합니다", "오늘도 이상 무!", "택배 왔어요", "밤엔 제가 지킵니다"] } },
+    { "id": "cleaner", "dept": "facility", "post": "outside", "skills": ["modules"], "name": "청소개미", "title": "", "role": "안 쓰는 파일 정리", "meaning": "개미집의 쓰레기를 밖으로 내다 버리는 개미처럼, 안 쓰는 파일을 치운다",
+      "persona": { "about": "부르면 밖에서 들어와 한 바퀴 돌며 치우는 청소 담당. 상냥하지만 버릴 건 확실히 버린다", "laugh": "호호", "end": "~", "lines": ["잠시 지나갈게요~", "안 쓰는 건 치울게요", "여기 먼지 많네요~", "깨끗해졌죠?"] } }
   ],
   "weather": { "name": "서울", "lat": 37.57, "lon": 126.98 }
 }
