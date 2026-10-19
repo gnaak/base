@@ -1869,6 +1869,29 @@ function drawNight(ctx, L) {
   }
 }
 
+// 다크 테마면 실내(사무실 · 로비) 바닥 · 벽 · 가구를 한 톤 어둡게 — 층마다 한 번 만들어 둔다.
+// 사람 · 책상 · 불빛은 그대로라 또렷하다 (불은 켜진 채). 밖은 진짜 하늘(낮밤)을 따른다
+const darkBgs = new Map(); // 층 -> { from, canvas }
+const darkTheme = () => document.documentElement.dataset.theme !== 'light';
+function sceneBg(no) {
+  const bg = backgrounds.get(no);
+  if (!bg || no === OUT || !darkTheme()) return bg;
+  let d = darkBgs.get(no);
+  if (d?.from !== bg) {
+    const canvas = offscreen(bg.width, bg.height);
+    const c = canvas.getContext('2d');
+    c.filter = 'brightness(0.62) saturate(0.85)';
+    c.drawImage(bg, 0, 0);
+    c.filter = 'none';
+    c.globalCompositeOperation = 'source-atop'; // 그림 있는 곳에만 푸른 밤빛
+    c.fillStyle = 'rgba(30, 40, 90, 0.18)';
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    d = { from: bg, canvas };
+    darkBgs.set(no, d);
+  }
+  return d.canvas;
+}
+
 function render(now) {
   if (!org || !layouts.size) return;
   const frame = Math.floor(now / 180);
@@ -1877,7 +1900,8 @@ function render(now) {
   const L = layouts.get(floorNo);
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(backgrounds.get(floorNo), 0, 0);
+  ctx.clearRect(0, 0, L.W, L.H); // 그림 둘레는 투명 — 무대 색이 비친다
+  ctx.drawImage(sceneBg(floorNo), 0, 0);
   for (const f of L.furniture) {
     if (f.type === 'tv') drawTvScreen(ctx, f, now);
     else drawLive(ctx, f, now); // 서버 랙 · 복합기 · 팩스 불빛
@@ -2822,7 +2846,7 @@ function handle(event) {
       const first = !org;
       org = event.org;
       if (org.company?.name) { // 회사 이름은 staff.json 에서
-        document.title = `${org.company.name} 사무실`;
+        document.title = org.company.name;
         $('brand-name').textContent = org.company.name;
       }
       if (org.floors.length === 1) document.querySelector('.keys').textContent = '방향키 · WASD 걷기 · E 말 걸기 · 앉기 · 쓰기(커피 · 소파 · 화장실 …) · 문 · 전화 · M 바로 이동 · 직원 누르면 직원 카드 · Enter 채팅 · Esc 걷기로';
@@ -2999,9 +3023,11 @@ $('move-btn').addEventListener('click', (e) => { e.currentTarget.blur(); toggleM
 const THEME_KEY = 'office-theme';
 let theme = 'dark';
 try { theme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { /* 저장소를 못 쓰면 다크 */ }
-function applyTheme() {
+function applyTheme() { // 아이콘은 CSS 가 바꾼다 (다크면 해 · 라이트면 달)
   document.documentElement.dataset.theme = theme;
-  $('theme-btn').textContent = theme === 'light' ? '☾ 다크' : '☀ 라이트';
+  const tip = theme === 'light' ? '다크 모드로' : '라이트 모드로';
+  $('theme-btn').title = tip;
+  $('theme-btn').setAttribute('aria-label', tip);
 }
 applyTheme();
 $('theme-btn').addEventListener('click', (e) => {

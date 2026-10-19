@@ -255,13 +255,17 @@ const staffName = (id) => {
 // Claude Code 가 직원 보고 앞에 붙이는 안내([harness: …])는 보고가 아니다 — 말풍선 · 채팅에서 뗀다
 const unharness = (text) => String(text ?? '').replace(/^\s*(?:\[harness:[^\]]*\]\s*)+/, '');
 
-function oneLine(text) {
+// 말풍선 한 줄: 160자까지 통째로, 넘치면 그 안의 마지막 문장 끝에서 자른다 (문장 끝이 너무 앞이면 …)
+function oneLine(text, max = 160) {
   const flat = unharness(text)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/[#*`>|_]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return flat.length > 90 ? `${flat.slice(0, 89)}…` : flat;
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  const end = Math.max(...['. ', '! ', '? ', '~ ', '요 ', '다 '].map((s) => cut.lastIndexOf(s)));
+  return end > max / 2 ? cut.slice(0, end + 1) : `${cut.slice(0, max - 1)}…`;
 }
 
 // talk: 대표와 직접 대화 중. 화면에서 그 자리에 멈춰 답한다
@@ -800,10 +804,12 @@ async function readJson(req) {
   return raw ? JSON.parse(raw) : {};
 }
 
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 async function serveStatic(res, pathname) {
   const [file, type] = STATIC[pathname];
   let body = await readFile(path.join(HERE, file), pathname === '/' ? 'utf8' : undefined);
-  if (pathname === '/') body = body.replace('__OFFICE_TOKEN__', TOKEN);
+  if (pathname === '/') body = body.replace('__OFFICE_TOKEN__', () => TOKEN).replace('__COMPANY__', () => escapeHtml(COMPANY || '사무실')); // 탭 제목은 회사 이름만 (함수로 넘겨 $ 치환 패턴을 막는다)
   res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
   res.end(body);
 }
@@ -912,6 +918,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && STATIC[url.pathname]) return await serveStatic(res, url.pathname);
     if (req.method === 'POST' && url.pathname === '/hook') {
+      // VS Code 의 http 훅은 Origin 을 보내지 않는다 — Origin 이 붙었으면 브라우저(다른 웹사이트)가 보낸 가짜 보고다
+      if (req.headers.origin) return reply(res, 403, '브라우저에서 온 훅');
       fromHook(await readJson(req));
       return reply(res, 200, '{}', 'application/json');
     }

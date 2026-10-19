@@ -214,7 +214,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .icon.away { background: rgba(20, 22, 32, 0.78); color: #c9cfe0; font-weight: 500; font-size: 10px; }
 
 .bubble {
-  transform: translate(-50%, -100%); margin-top: -14px; max-width: 200px; white-space: normal; width: max-content;
+  transform: translate(-50%, -100%); margin-top: -14px; max-width: 240px; white-space: normal; width: max-content; word-break: keep-all; overflow-wrap: anywhere;
   padding: 6px 8px; border-radius: 6px; background: #fff; color: #1c1f2b; font-size: 11px; line-height: 1.4;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); opacity: 0; transition: opacity 0.3s; z-index: 2;
 }
@@ -360,7 +360,14 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .news-empty { margin: 0; color: var(--sub); }
 
 /* 바로 이동 (M) — 전화 메뉴와 같은 모양, 무대 왼쪽 위 */
-.move-btn, .theme-btn { height: 32px; white-space: nowrap; }
+.move-btn { height: 32px; white-space: nowrap; }
+/* 라이트 · 다크 — 대표 책상 탭 줄 오른쪽 아이콘 (다크면 해, 라이트면 달) */
+.theme-btn {
+  margin-left: auto; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--sub); cursor: pointer;
+}
+.theme-btn:hover { background: var(--panel-2); color: var(--text); }
+:root[data-theme="light"] .theme-btn .i-sun, :root:not([data-theme="light"]) .theme-btn .i-moon { display: none; }
 /* 지나가는 사람들의 잡담 말풍선 — 조금 작게 */
 .bubble.chatter { font-size: 10px; padding: 4px 7px; max-width: 150px; }
 .move-menu { left: 12px; top: 12px; z-index: 15; min-width: 170px; }

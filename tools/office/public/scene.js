@@ -12,7 +12,6 @@ const ROOM_MIN = { lounge: 164, team: 132 }; // 라운지는 탁구대와 식탁
 
 const TILE = ['#c9ccd2', '#c3c6cc', '#babdc4'];
 const WALL = ['#f4f6f8', '#d9dde3', '#9aa2ae'];
-const BG = '#1c1f2b';
 
 const item = (type, x, y, w, h, block = true, extra = {}) => ({ type, x, y, w, h, block, ...extra });
 const overlaps = (a, b, m = 0) => a.x < b.x + b.w + m && a.x + a.w + m > b.x && a.y < b.y + b.h + m && a.y + a.h + m > b.y;
@@ -1017,7 +1016,7 @@ function glassRect(p, w, sky = false) {
 
 export function drawScene(ctx, L) {
   const p = (color, x, y, w = 1, h = 1) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
-  p(BG, 0, 0, L.W, L.H);
+  // 건물 둘레는 칠하지 않는다(투명) — 화면 테마의 무대 색(--stage-bg)이 비친다
   (L.marbleFloor ? marble : tiles)(p, L.left, L.top, L.right - L.left, L.wallY + 6 - L.top);
   const ZONE = { research: ['#bcd3cf', '#b3cac6', '#9fbab5'], plan: ['#cdc5dc', '#c4bcd3', '#ada4bf'], secretary: ['#c3cbdd', '#bac2d4', '#a3acc2'], dev: ['#c2c7cf', '#b9bfc8', '#a2a9b3'], wcm: ['#d3e3ec', '#c6d8e3', '#d3e3ec'], wcw: ['#f0dfe4', '#e7d2d8', '#f0dfe4'] };
   for (const z of L.zones ?? []) { // 팀 구역 바닥 · 테두리
@@ -1194,9 +1193,7 @@ export function makeOutside(org, inside) {
   f('ashtray', bx + 10, by + 30, 8, 12);
   f('purifier', bx + bw - 22, by + bh - 26, 14, 18);
   L.labels.push({ name: '흡연 구역', x: bx + 2, y: by - 13 });
-  // 건물 벽 간판, 보도 소품
-  f('sign', L.door.x + 74, wallBottom - 46, 100, 20, false); // 미는 문 옆 유리 위 간판
-  L.labels.push({ name: org.company?.name ?? '', x: L.door.x + 82, y: wallBottom - 41 });
+  // 보도 소품 (회사 이름 간판은 로비 안에만)
   f('bikes', 170, wallBottom + 8, 46, 16);
   for (const lx of [30, 288]) f('lamp', lx, roadY - 16, 6, 6); // 오른쪽 가로등은 버스 정류장 바로 왼쪽
   for (const tx of [108, 194]) f('tree', tx, roadY - 22, 18, 16); // 벤치 양옆 (14칸 띄워)
