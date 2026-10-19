@@ -303,7 +303,7 @@ export function drawSeat(ctx, look, mode = 'idle', frame = 0, dir = 'up', opts =
 }
 
 // 걷는 사람 16×22 (대표 캐릭터, 쉬는 직원). dir: down · up · left · right, step: -1(서 있음) · 0 · 1
-export function drawWalker(ctx, look, dir = 'down', step = -1) {
+export function drawWalker(ctx, look, dir = 'down', step = -1, carry = false) { // carry: 보고서(서류 묶음)를 들고 간다
   const p = pen(ctx);
   ctx.save();
   ctx.clearRect(0, 0, 16, 22);
@@ -332,6 +332,9 @@ export function drawWalker(ctx, look, dir = 'down', step = -1) {
       if (look.tie) { p('#b8322a', 7, 10, 2, 4); p('#8e241e', 7, 10, 2, 1); }
     }
   }
+  if (carry && dir === 'down') { p(OUT, 3, 11, 10, 6); p('#f4f4f5', 4, 12, 8, 4); p('#c9ced6', 5, 13, 6, 1); p('#c9ced6', 5, 14, 4, 1); p(skin, 3, 13, 1, 2); p(skin, 12, 13, 1, 2); } // 가슴 앞에 든 서류 · 양손
+  else if (carry && side) { p(OUT, 0, 11, 6, 5); p('#f4f4f5', 1, 12, 4, 3); p('#c9ced6', 1, 13, 3, 1); } // 앞으로 내민 서류
+  else if (carry) { p('#f4f4f5', 1, 13, 2, 3); p(OUT, 1, 12, 2, 1); } // 뒷모습: 옆으로 삐죽 보이는 서류
   // 머리
   p(OUT, 3, 0, 10, 10); p(OUT, 2, 1, 12, 8);
   const long = look.style === 'long';

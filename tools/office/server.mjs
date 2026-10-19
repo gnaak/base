@@ -39,6 +39,7 @@ const OFFICE_NOTE = [
   '결재 카드가 뜨는 일은 대표가 화면에서 승인해야 진행된다. 반려되면 그 일은 건너뛰고 왜 못 했는지 보고한다.',
   '대표에게 하는 답은 짧게 쓴다. 팀장 보고는 결론 위주로 옮긴다.',
   '단계를 마치고 다음으로 넘어갈 때(리서치 끝 → 기획서 쓰기 등)는 대표에게 한두 줄로 알린다 — 생각(thinking)에만 두지 말고 답 글로. 대표 책상 채팅에는 답 글만 보인다.',
+  '대표에게 하는 답 글은 중간에 하는 한마디까지 늘 한국어로 쓴다 (영어로 쓰지 않는다).',
   STAFF.get('chief')?.persona && `실장 말투: ${STAFF.get('chief').persona.about}. 웃음 '${STAFF.get('chief').persona.laugh ?? ''}'. 대표에게 하는 말에 살짝 입힌다 — 내용은 정확하게.`,
 ].filter(Boolean).join('\n');
 
@@ -271,11 +272,17 @@ const staffName = (id) => {
 // Claude Code 가 직원 보고 앞에 붙이는 안내([harness: …])는 보고가 아니다 — 말풍선 · 채팅에서 뗀다
 const unharness = (text) => String(text ?? '').replace(/^\s*(?:\[harness:[^\]]*\]\s*)+/, '');
 
-// 말풍선 한 줄: 160자까지 통째로, 넘치면 그 안의 마지막 문장 끝에서 자른다 (문장 끝이 너무 앞이면 …)
-function oneLine(text, max = 160) {
-  const flat = unharness(text)
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#*`>|_]/g, ' ')
+// 말풍선 한 줄: 보고의 앞부분만 — 첫 제목 · 굵은 줄 · 목록 · 표가 나오기 전까지를 마크다운 기호를 떼고 한 줄로.
+// 그래도 200자를 넘으면 그 안의 마지막 문장 끝에서 자른다 (문장 끝이 너무 앞이면 …). 파일 이름의 _ 는 그대로 둔다
+function oneLine(text, max = 200) {
+  const lead = [];
+  for (const l of unharness(text).replace(/```[\s\S]*?```/g, ' ').split('\n')) {
+    if (lead.some((x) => x.trim()) && /^\s*(#{1,6}\s|\*\*|__|[-*+]\s|\d+[.)]\s|\|)/.test(l)) break;
+    lead.push(l);
+  }
+  const flat = lead.join(' ')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/(^|\s)(#{1,6}|>)\s/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
   if (flat.length <= max) return flat;
@@ -378,7 +385,7 @@ function personaNote(id) {
   if (!p) return '';
   return [
     `(사무실 연출) 너는 ${COMPANY} 사무실의 ${staffName(id)}다 — ${p.about}.`,
-    `마지막 보고는 이 말투로 쓴다: 웃음은 ${p.laugh || '없음'}, 말끝은 ${p.end || '자연스럽게'}. 예: ${(p.lines ?? []).slice(0, 3).map((l) => `"${l}"`).join(' ')}`,
+    `일하면서 하는 중간 말과 마지막 보고 모두 한국어로, 이 말투로 쓴다: 웃음은 ${p.laugh || '없음'}, 말끝은 ${p.end || '자연스럽게'}. 예: ${(p.lines ?? []).slice(0, 3).map((l) => `"${l}"`).join(' ')}`,
     '말투만 입힌다 — 파일 경로 · 숫자 · 출처 · 판단 · 미확인 항목 같은 내용은 그대로 빠짐없이 정확하게. 첫 줄은 한 문장 요약.',
   ].join('\n');
 }
@@ -496,8 +503,11 @@ try {
 } catch { /* 처음 켰을 때는 파일이 없다 */ }
 
 const sumUsage = (u = {}) => (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+const cacheRead = (u = {}) => u.cache_read_input_tokens ?? 0; // 그중 캐시로 다시 읽은 것 (이미 본 문맥 — 요금이 싸다)
 const msgTokens = new Map(); // message.id -> 지금까지 센 토큰
+const msgCached = new Map(); // message.id -> 그중 캐시로 다시 읽은 것
 const seenTool = new Set(); // 메시지 사용량이 들어온 직원 호출(tool_use id)
+const memos = new Map(); // 직원 호출(tool_use id) -> 아직 채팅에 안 올린 중간 말 { id, text }
 let usageTimer = null;
 let saveTimer = null;
 
@@ -511,8 +521,8 @@ function bump(id, field, n) {
   if (!n || n < 0) return;
   rollDay();
   for (const bucket of [usage.today, usage.total]) {
-    const row = (bucket[id] ??= { tokens: 0, calls: 0 });
-    row[field] += n;
+    const row = (bucket[id] ??= { tokens: 0, calls: 0, cached: 0 });
+    row[field] = (row[field] ?? 0) + n; // 예전 기록엔 cached 가 없다
     row.at = Date.now();
   }
   if (!usageTimer) usageTimer = setTimeout(() => { usageTimer = null; emit({ type: 'usage', usage }); }, 400);
@@ -520,6 +530,7 @@ function bump(id, field, n) {
 }
 const addTokens = (id, n) => bump(id, 'tokens', n);
 const addCall = (id) => bump(id, 'calls', 1);
+const addCached = (id, n) => bump(id, 'cached', n);
 
 function countMessage(ctx, id, message, parent) {
   if (!message?.id || !message.usage) return;
@@ -529,8 +540,14 @@ function countMessage(ctx, id, message, parent) {
   msgTokens.set(message.id, n);
   trim(msgTokens, 3000);
   addTokens(id, n - prev);
+  const c = cacheRead(message.usage);
+  const cPrev = msgCached.get(message.id) ?? 0;
+  if (c > cPrev) { msgCached.set(message.id, c); trim(msgCached, 3000); addCached(id, c - cPrev); }
   if (parent) seenTool.add(parent);
-  else ctx.live += n - prev;
+  else {
+    ctx.live += n - prev;
+    ctx.liveCached += Math.max(0, c - cPrev); // 메인 몫의 캐시 (result 와 겹쳐 세지 않게)
+  }
 }
 
 // ── 날씨 (Open-Meteo, 키 없음) ──────────────────────
@@ -627,7 +644,7 @@ function canUseTool(ctx) {
 // ── 질문 (AskUserQuestion) ─────────────────────────────
 // 직원이 선택지로 물으면 결재가 아니라 대표 책상에 질문 카드 — VS Code 처럼 선택지 단추 + 직접 입력.
 // 고른 답을 answers(질문 글 → 답)로 돌려준다. 묻고 답한 것은 채팅에 남긴다 — 비밀번호를 묻는 질문의 답만 가린다
-const secretQuestion = (q) => /비밀번호|비번|암호|패스워드|password|passphrase|토큰|token|secret|시크릿|api ?key|키 ?값|웹후크|webhook/i.test(`${q.header} ${q.question}`);
+const secretQuestion = (q) => /비밀번호|비번|암호|패스워드|password|passphrase|토큰|token|secret|시크릿|(^|\s|api)키(?!보드)|\bkeys?\b|credential|접속 ?정보|웹후크|webhook/i.test(`${q.header} ${q.question}`);
 function askQuestions(ctx, input, signal) {
   const id = randomUUID();
   const by = recentTool.get(toolKey('AskUserQuestion', input)) ?? ctx.main;
@@ -699,6 +716,7 @@ function onMessage(ctx, msg) {
     addCall(id);
     startWork(id, `task:${msg.task_id}`, ctx);
     step(ctx.main, 'call', `${staffName(id)}에게 맡김${msg.description ? ` · ${msg.description}` : ''}`);
+    emit({ type: 'system', kind: 'call', text: `${staffName(ctx.main)} → ${staffName(id)}에게 맡김${msg.description ? ` · ${msg.description}` : ''}` }, true); // 채팅에도 회색 한 줄
     ctx.tasks.add(msg.task_id);
     lastActivity.set(ctx.main, '보고 기다리는 중'); // 맡긴 사람은 손을 놓고 기다린다
     emit({ type: 'activity', id: ctx.main, text: '보고 기다리는 중' });
@@ -713,6 +731,7 @@ function onMessage(ctx, msg) {
     const id = taskOwner.get(msg.task_id);
     if (!id) return;
     const tool = taskTool.get(msg.task_id);
+    if (tool) memos.delete(tool); // 마지막 말은 보고로 뜬다
     if (!tool || !seenTool.has(tool)) addTokens(id, msg.usage?.total_tokens ?? 0); // 메시지 사용량이 안 들어왔을 때만
     taskOwner.delete(msg.task_id);
     taskTool.delete(msg.task_id);
@@ -729,10 +748,16 @@ function onMessage(ctx, msg) {
   if (msg.type === 'assistant') {
     const parent = msg.parent_tool_use_id;
     const id = parent ? toolOwner.get(parent) ?? 'temp' : ctx.main;
+    const held = parent && memos.get(parent); // 그 직원이 또 말했다 = 앞의 말은 중간 말 → 이제 채팅에
+    if (held) { memos.delete(parent); emit({ type: 'chat', who: held.id, text: held.text }, true); }
     for (const block of msg.message?.content ?? []) {
       if (block.type === 'thinking' && block.thinking?.trim()) step(id, 'think', block.thinking);
       else if (block.type === 'text' && block.text.trim()) {
-        if (parent) step(id, 'text', block.text);
+        if (parent) {
+          step(id, 'text', block.text);
+          if (/[가-힣]/.test(block.text)) { memos.set(parent, { id, text: unharness(block.text) }); trim(memos, 100); } // 마지막 말이면 보고로 따로 뜬다 — 다음 말이 와야 올린다
+        }
+        else if (!/[가-힣]/.test(block.text) && block.text.length < 300) step(id, 'text', block.text); // 한글 없는 짧은 중간 말(영어 혼잣말)은 진행 상황에만
         else {
           emit({ type: 'chat', who: ctx.main, text: unharness(block.text) }, true);
           if (ctx.direct) speak(id, block.text, false);
@@ -754,6 +779,9 @@ function onMessage(ctx, msg) {
     const final = sumUsage(msg.usage); // 세션 주인(메인 루프) 몫만 들어 있다
     if (final > ctx.live) addTokens(ctx.main, final - ctx.live);
     ctx.live = final;
+    const finalCached = cacheRead(msg.usage);
+    if (finalCached > ctx.liveCached) addCached(ctx.main, finalCached - ctx.liveCached);
+    ctx.liveCached = finalCached;
     step(ctx.main, 'done', `${msg.subtype === 'success' ? '끝' : '멈춤'} · ${Math.round((msg.duration_ms ?? 0) / 1000)}초`);
     emit({ type: 'done', ok: msg.subtype === 'success', ms: msg.duration_ms });
   }
@@ -775,9 +803,12 @@ function submit(text, scene) {
 }
 
 async function run(lane, text, target, scene) {
-  const ctx = { lane, main: target ?? 'chief', direct: Boolean(target), abort: new AbortController(), since: Date.now(), live: 0, started: [], tasks: new Set() };
+  const ctx = { lane, main: target ?? 'chief', direct: Boolean(target), abort: new AbortController(), since: Date.now(), live: 0, liveCached: 0, started: [], tasks: new Set() };
   // 일을 시작하기 전의 모습으로 메모를 쓴다. 실장을 부른 말에도 실장 모습을 붙인다
-  const prompt = target ? `${text}\n\n${officeNote(target, scene)}` : /^실장/.test(text) ? `${text}\n\n${officeNote('chief', scene)}` : text;
+  const note = target ? officeNote(target, scene) : /^실장/.test(text) ? officeNote('chief', scene) : '';
+  const now = new Date();
+  const clock = `(사무실 시각 ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')})`; // 밤에 "좋은 아침" 하지 않게
+  const prompt = [text, note, clock].filter(Boolean).join('\n\n');
   lanes.get(lane).ctx = ctx;
   runs.add(ctx);
   emitBusy();
@@ -790,6 +821,7 @@ async function run(lane, text, target, scene) {
   try {
     const options = {
       cwd: REPO,
+      env: { ...process.env, BASE_OFFICE: '1' }, // 훅이 "사무실에서 온 세션" 으로 안다 — VS Code 용 첫 인사 문구 · 사무실 열기를 건너뛴다
       resume: sessions.get(lane),
       abortController: ctx.abort,
       settingSources: ['user', 'project', 'local'],

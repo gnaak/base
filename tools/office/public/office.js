@@ -37,6 +37,9 @@ let overlayItems = [];
 
 // 대표 캐릭터
 const player = { floor: 1, x: 0, y: 0, dir: 'up', seated: true, moving: false, walk: 0, placed: false, target: null, canvas: null, drawn: '' };
+// 대표실 퍼팅 (미니게임) — 아래 "미니게임: 퍼팅"
+const putt = { on: false, phase: '', t: 0, aim: 0, power: 0, ball: null, mat: null, brk: 0, streak: 0, best: 0, msg: '' };
+try { putt.best = Number(localStorage.getItem('office-putt-best')) || 0; } catch { /* 기억 못 하면 0 부터 */ }
 const keys = new Set();
 
 const api = (path, body) =>
@@ -259,6 +262,8 @@ function findTarget() {
   for (const d of L.doors ?? []) { // 문 칸 앞뒤 14 안
     if (inside(player.x, player.y, { x: d.x - 4, y: d.y - 14, w: d.w + 8, h: d.h + 28 })) return { kind: 'door', door: d };
   }
+  const tee = puttZone(player.floor);
+  if (tee && inside(player.x, player.y, tee)) return { kind: 'putt' }; // 대표실 퍼팅 매트 위쪽(공 있는 곳)
   let best = null;
   let bestD = 22;
   const consider = (id, spot, pt = approachPoint(spot)) => {
@@ -312,8 +317,10 @@ function talkText(id) {
 }
 
 function act(down = false) {
+  if (putt.on) { puttPress(); return; } // 퍼팅 중엔 E 가 방향 · 힘 · 한 번 더
   const target = player.seated ? findTarget() : player.target; // 앉아 있을 땐 힌트가 없어 대상을 새로 본다 (전화)
   if (!target) return;
+  if (target.kind === 'putt') { puttStart(); return; }
   if (target.kind === 'tenant') { // 다른 회사 문: 새 소식
     if ($('news-panel')) closeNews();
     else openNews(target.tenant);
@@ -382,6 +389,7 @@ function updatePlayer(dt) {
   if (!org) return;
   const dx = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
   const dy = (keys.has('down') ? 1 : 0) - (keys.has('up') ? 1 : 0);
+  if (putt.on && (dx || dy)) puttStop(); // 걸어 나가면 퍼팅 그만
   if (!dx && !dy) {
     if (player.moving) { player.moving = false; updateHint(); }
     return;
@@ -1216,14 +1224,16 @@ function canErrand(id) {
     && !errands.has(id) && state.place !== 'meeting' && state.place !== 'board');
 }
 
-// id 가 to 의 책상 앞에 가서 lines 를 주고받고 자리로 돌아온다
-function goTo(id, to, kind, lines) {
+// id 가 to 의 책상 앞에 가서 lines 를 주고받고 자리로 돌아온다. slot: 여럿이 같은 책상에 오면 옆으로 비켜 선다
+function goTo(id, to, kind, lines, slot = 0) {
   const spot = spots.get(to);
   if (!spot || spot.kind === 'seat' || to === id) return;
   const p = approachPoint(spot);
-  const dir = spot.kind === 'exec' && spot.dir === 'right' ? 'left' : spot.flip ? 'down' : 'up';
+  const side = spot.kind === 'exec' && spot.dir === 'right';
+  const dir = side ? 'left' : spot.flip ? 'down' : 'up';
+  const shift = [0, -14, 14, -28, 28][slot % 5];
   visits.delete(id);
-  errands.set(id, { floor: spot.floor, x: p.x, y: p.y, dir, to, kind, lines, until: performance.now() + 45_000, canvas: offscreen(16, 22), drawn: '' });
+  errands.set(id, { floor: spot.floor, x: p.x + (side ? 0 : shift), y: p.y + (side ? shift : 0), dir, to, kind, lines, until: performance.now() + 45_000, canvas: offscreen(16, 22), drawn: '' });
   settle(id);
   updateHint();
 }
@@ -1283,6 +1293,115 @@ function handOff(to) {
     [to, lead ? pick(['넵, 바로 고칠게요!', '확인했습니다!']) : pick(['네, 받을게요!', '오 빠르다 ㅎㅎ', '감사해요, 바로 볼게요'])],
     [from, own(people.get(from).person, pick(['잘 부탁해요', '막히면 불러요', '화이팅!']))],
   ]);
+}
+
+// ── 미니게임: 퍼팅 ─────────────────────────────────
+// 대표실 세로 매트 위쪽(공 있는 곳)에서 E → 좌우로 흔들리는 방향을 E 로 멈추고 → 오르내리는 힘을 E 로 멈추면 공이 굴러간다.
+// 홀에 들어가면 연속 기록 +1 (최고 기록은 이 브라우저에 기억). 잔디는 판마다 조금 흐른다. 걸어 나가거나 Esc 면 그만
+const PUTT_DECEL = 60; // 굴러가는 공이 1초에 잃는 속도(px/s)
+const puttMat = (floor) => (layouts.get(floor)?.furniture ?? []).find((f) => f.type === 'putting');
+function puttZone(floor) {
+  const m = puttMat(floor);
+  return m && { x: m.x - 8, y: m.y + 14, w: m.w + 16, h: 24 }; // 문 칸(위)과 겹치지 않게 조금 아래부터
+}
+const puttHole = (m) => ({ x: m.x + Math.floor(m.w / 2), y: m.y + m.h - 13 });
+function puttStart() {
+  const mat = puttMat(player.floor);
+  if (!mat) return;
+  const ball = { x: mat.x + mat.w / 2, y: mat.y + 24, vx: 0, vy: 0 };
+  Object.assign(putt, { on: true, phase: 'aim', t: Math.random() * 3, mat, ball, brk: Math.round((Math.random() - 0.5) * 8), msg: '' });
+  if (!blocked(mat.x - 6, ball.y + 2, player.floor, true)) Object.assign(player, { x: mat.x - 6, y: ball.y + 2, dir: 'right' }); // 공 옆에 선다
+  keys.clear();
+  updateHint();
+}
+function puttPress() {
+  if (putt.phase === 'aim') putt.phase = 'power';
+  else if (putt.phase === 'power') {
+    // 힘 0.7 쯤이 딱 홀까지 — 매트 길이가 달라도 같게
+    const need = Math.sqrt(2 * PUTT_DECEL * (puttHole(putt.mat).y - putt.ball.y));
+    const speed = need * (0.45 + putt.power * 0.8);
+    Object.assign(putt.ball, { vy: speed, vx: putt.aim * 14 + putt.brk });
+    putt.phase = 'roll';
+  } else if (putt.phase === 'done') puttStart(); // 한 번 더
+  putt.t = 0;
+  updateHint();
+}
+function puttStop() {
+  putt.on = false;
+  putt.phase = '';
+  updateHint();
+}
+function puttEnd(ok, why = '') {
+  putt.phase = 'done';
+  if (ok) {
+    putt.ball = null; // 홀 안으로
+    putt.streak += 1;
+    if (putt.streak > putt.best) {
+      putt.best = putt.streak;
+      try { localStorage.setItem('office-putt-best', String(putt.best)); } catch { /* 이번 창에서만 */ }
+    }
+    putt.msg = putt.streak > 1 ? `들어갔다! ${putt.streak}연속` : '들어갔다!';
+  } else {
+    putt.msg = why;
+    putt.streak = 0;
+  }
+  updateHint();
+}
+function updatePutt(dt) {
+  if (!putt.on) return;
+  putt.t += dt;
+  if (putt.phase === 'aim') putt.aim = Math.sin(putt.t * 2.6);
+  else if (putt.phase === 'power') putt.power = (1 - Math.cos(putt.t * 2.2)) / 2; // 0 → 1 → 0
+  else if (putt.phase === 'roll') {
+    const b = putt.ball;
+    const m = putt.mat;
+    const sp = Math.hypot(b.vx, b.vy);
+    const ns = Math.max(0, sp - PUTT_DECEL * dt);
+    if (sp > 0) { b.vx *= ns / sp; b.vy *= ns / sp; }
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    if (b.x < m.x + 2 || b.x > m.x + m.w - 2) { b.vx = -b.vx * 0.5; b.x = Math.min(m.x + m.w - 2, Math.max(m.x + 2, b.x)); } // 매트 가장자리에서 튕긴다
+    const hole = puttHole(m);
+    if (Math.hypot(b.x - hole.x, b.y - hole.y) < 3.5 && ns < 70) puttEnd(true);
+    else if (b.y > m.y + m.h - 3) puttEnd(false, '너무 셌어요');
+    else if (!ns) puttEnd(false, b.y < hole.y - 3 ? '짧아요' : '살짝 비껴갔어요');
+  }
+}
+function puttHint() {
+  if (putt.phase === 'aim') return `E 방향 · 잔디가 ${putt.brk > 0 ? '오른쪽' : putt.brk < 0 ? '왼쪽' : '곧게'}${putt.brk ? '으로 조금 흘러요' : ' 흘러요'}`;
+  if (putt.phase === 'power') return 'E 힘';
+  if (putt.phase === 'roll') return '…';
+  return `${putt.msg} · 최고 ${putt.best}연속 · E 한 번 더`;
+}
+function drawPutt(ctx) {
+  if (!putt.on || player.floor !== floorNo) return;
+  const p = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  const m = putt.mat;
+  const b = putt.ball;
+  if (b) { p('rgba(0,0,0,0.3)', Math.round(b.x) - 1, Math.round(b.y), 3, 1); p('#ffffff', Math.round(b.x) - 1, Math.round(b.y) - 2, 2, 2); }
+  if (putt.phase === 'aim' && b) for (let k = 1; k <= 6; k += 1) p('#fff7c2', Math.round(b.x + putt.aim * k * 2.4), Math.round(b.y + k * 6), 1, 2); // 겨누는 점선
+  if (putt.phase === 'power') { // 매트 오른쪽 힘 게이지 (초록 → 노랑 → 빨강)
+    const gx = m.x + m.w + 3;
+    const gy = m.y + 10;
+    const gh = 44;
+    const fill = Math.round((gh - 2) * putt.power);
+    p('#1a1d27', gx, gy, 6, gh);
+    p(putt.power < 0.6 ? '#4ccb7a' : putt.power < 0.88 ? '#f2b84b' : '#ff6b6b', gx + 1, gy + gh - 1 - fill, 4, fill);
+  }
+}
+
+// 직원이 보고를 올리면 서류를 들고 실장 자리로 가서 건네고 돌아온다 (실장 자신 · 사람 · 자리 없는 직원은 빼고)
+function deliverReport(id) {
+  const to = 'chief';
+  const state = people.get(id);
+  const boss = people.get(to);
+  if (!state || !boss || id === to || state.person.human || !spots.has(to) || !canErrand(id)) return;
+  const slot = [...errands.values()].filter((e) => e.to === to && e.kind === 'report').length;
+  const name = boss.person.name;
+  goTo(id, to, 'report', [
+    [id, pick([`${name}님, 보고서 가져왔어요`, `${name}님, 다 했어요! 여기요`, `${name}님, 결과 정리해 왔어요`])], // 말투(웃음 · 말끝)는 line() 이 입힌다
+    [to, pick(['수고했어요 ㅎㅎ', '고마워요, 바로 볼게요', '오 빠르네요, 잘했어요'])],
+  ], slot);
 }
 
 // 팀장이 가끔 팀원 자리에 들러 챙긴다. 일하는 팀원 먼저. 팀(theme)이 없는 팀장(실장)은 아무 자리나 둘러본다
@@ -1548,7 +1667,7 @@ function renderProfile(id, card) {
       const ul = el('ul', 'pf-reports');
       for (const r of card.reports) {
         const li = el('li');
-        li.append(el('time', '', mdhm(r.at)), el('span', '', r.text));
+        li.append(el('span', '', r.text), el('time', '', mdhm(r.at))); // 글은 폭 전체로, 시간은 그 아래 오른쪽에 작게
         ul.append(li);
       }
       career.push(ul);
@@ -1954,9 +2073,10 @@ function render(now) {
   for (const [id, e] of errands) { // 다른 직원 책상 앞에 서 있는 사람
     if (e.floor !== floorNo || !atPlace(id, 'errand')) continue;
     list.push({ y: e.y, draw: () => {
-      if (e.drawn !== e.dir) {
-        e.drawn = e.dir;
-        drawWalker(e.canvas.getContext('2d'), people.get(id).look, e.dir, -1);
+      const carry = e.kind === 'report'; // 보고하러 와서 서류를 들고 서 있다
+      if (e.drawn !== `${e.dir}:${carry}`) {
+        e.drawn = `${e.dir}:${carry}`;
+        drawWalker(e.canvas.getContext('2d'), people.get(id).look, e.dir, -1, carry);
       }
       const x = Math.round(e.x - 8);
       const y = Math.round(e.y - 20);
@@ -1969,10 +2089,11 @@ function render(now) {
     list.push({ y: t.y, draw: () => {
       const st = people.get(id);
       const step = st.facing || st.talking ? -1 : Math.floor(t.walk / 0.16) % 2;
-      const key = `${t.dir}:${step}`;
+      const carry = t.dest === 'errand' && errands.get(id)?.kind === 'report'; // 보고서를 들고 가는 길
+      const key = `${t.dir}:${step}:${carry}`;
       if (key !== t.drawn) {
         t.drawn = key;
-        drawWalker(t.canvas.getContext('2d'), people.get(id).look, t.dir, step);
+        drawWalker(t.canvas.getContext('2d'), people.get(id).look, t.dir, step, carry);
       }
       if (id === hoverId) outline(ctx, `${id}:walk:${key}`, 16, 22, (c) => c.drawImage(t.canvas, 0, 0), Math.round(t.x - 8), Math.round(t.y - 20));
       else ctx.drawImage(t.canvas, Math.round(t.x - 8), Math.round(t.y - 20));
@@ -2018,6 +2139,7 @@ function render(now) {
   for (const entry of list) entry.draw();
   if (players >= 2) for (const f of L.furniture) if (f.type === 'pingpong') drawBall(ctx, f, now);
   if (L.outside) drawBus(ctx, L);
+  drawPutt(ctx);
   drawNight(ctx, L);
   if (L.outside) drawWeatherFx(ctx, L, now);
   syncFloatTags(now);
@@ -2241,6 +2363,7 @@ function frame(now) {
   updateNpcs(dt);
   updateOutside(now, dt);
   updateSmallTalk(now);
+  updatePutt(dt);
   render(now);
 }
 function loop(now) {
@@ -2404,6 +2527,10 @@ function updateHint() {
     text = [up, down].filter(Boolean).join(' · ');
   } else if (area && inside(player.x, player.y, { x: area.x - 30, y: area.y - 30, w: area.w + 60, h: area.h + 60 })) {
     text = '흡연 부스 안에서 E';
+  } else if (putt.on) {
+    text = puttHint();
+  } else if (t?.kind === 'putt') {
+    text = `E 퍼팅하기${putt.best ? ` · 최고 ${putt.best}연속` : ''}`;
   } else if (t?.kind === 'door') {
     text = `E 문 ${doorOpen(player.floor, t.door) ? '닫기' : '열기'} · ${t.door.name}`;
   } else if (t?.kind === 'sit') {
@@ -2690,14 +2817,16 @@ function renderStats() {
   rows.sort((a, b) => b.row.tokens - a.row.tokens || b.row.calls - a.row.calls || a.order - b.order);
   const max = Math.max(1, ...rows.map((r) => r.row.tokens));
   const total = rows.reduce((n, r) => n + r.row.tokens, 0);
+  const cached = rows.reduce((n, r) => n + (r.row.cached ?? 0), 0); // 그중 캐시로 다시 읽은 것
   const calls = rows.reduce((n, r) => n + r.row.calls, 0);
   const now = [...people.values()].filter((s) => s.working && !s.person.human).length;
   const resting = [...visits.keys()].filter((id) => atPlace(id, 'rest')).length;
 
   const sum = el('div', 'stats-sum');
-  for (const [k, v] of [[usageRange === 'today' ? '오늘 토큰' : '누적 토큰', fmt(total)], ['일한 횟수', `${calls}회`], ['지금 일하는', `${now}명`], ['쉬는 중', `${resting}명`]]) {
+  for (const [k, v, more] of [[usageRange === 'today' ? '오늘 토큰' : '누적 토큰', fmt(total), total ? `캐시 ${fmt(cached)} · 새로 ${fmt(total - cached)}` : ''], ['일한 횟수', `${calls}회`], ['지금 일하는', `${now}명`], ['쉬는 중', `${resting}명`]]) {
     const cell = el('div', 'stat');
     cell.append(el('span', '', k), el('strong', '', v));
+    if (more) cell.append(el('small', '', more));
     sum.append(cell);
   }
   const range = el('div', 'stats-range');
@@ -2707,7 +2836,7 @@ function renderStats() {
     b.onclick = () => { usageRange = key; renderStats(); };
     range.append(b);
   }
-  range.append(el('span', 'stats-note', '토큰 = 입력 + 출력 + 캐시. 실장 몫에는 스킬(/plan 등)을 돌린 것이 들어 있습니다'));
+  range.append(el('span', 'stats-note', '토큰 = 새로 쓴 것(입력 · 출력 · 캐시 만들기) + 캐시로 다시 읽은 것. 한 걸음마다 지금까지의 문맥을 다시 읽어서 캐시가 대부분이에요. API 요금으로는 입력의 10% 안팎. 실장 몫에는 스킬(/plan 등)을 돌린 것이 들어 있습니다'));
 
   const table = el('div', 'stats-table');
   const head = el('div', 'stats-row head');
@@ -2725,7 +2854,12 @@ function renderStats() {
     const tok = el('span', 'num tok');
     const bar = el('i', 'bar');
     bar.style.width = `${Math.round((row.tokens / max) * 100)}%`;
-    tok.append(el('span', '', row.tokens ? fmt(row.tokens) : '-'), bar);
+    tok.append(el('span', '', row.tokens ? fmt(row.tokens) : '-'));
+    if (row.tokens && row.cached) { // 그 밑에 캐시 비율 · 올리면 둘로 나눈 값
+      tok.append(el('small', '', `캐시 ${Math.round((row.cached / row.tokens) * 100)}%`));
+      tok.title = `캐시 ${fmt(row.cached)} · 새로 ${fmt(row.tokens - row.cached)}`;
+    }
+    tok.append(bar);
     line.append(name, el('span', `stats-state ${kind}`, status), el('span', 'num', row.calls ? `${row.calls}` : '-'), tok);
     line.onclick = () => openProfile(s.id);
     table.append(line);
@@ -2772,31 +2906,27 @@ function addMessage(event) {
     const name = el('div', 'who', whoName(event.who || 'chief'));
     name.style.setProperty('--who', colorOf(event.who ?? 'chief'));
     node.append(name, body);
-  } else if (event.type === 'report') { // 직원 보고: 실장 말처럼 이름을 달고, 긴 보고는 첫 줄만 보이다 누르면 펼친다
+  } else if (event.type === 'report') { // 직원 보고: 실장 말처럼 이름을 달고, 펼친 채로 전부 (개미 말투라 읽는 맛이 있다)
     node = el('div', 'msg chief report');
     const name = el('div', 'who', `${whoName(event.who)} 보고`);
     name.style.setProperty('--who', colorOf(event.who));
     const body = el('div', 'body');
     if (event.text) {
-      const fold = el('details');
-      const full = el('div', 'full');
-      full.innerHTML = DOMPurify.sanitize(marked.parse(event.text), PURIFY);
-      addCopyButtons(full);
-      fold.append(el('summary', '', event.line), full);
-      body.append(fold);
+      body.innerHTML = DOMPurify.sanitize(marked.parse(event.text), PURIFY);
+      addCopyButtons(body);
     } else body.textContent = event.line;
     node.append(name, body);
-  } else if (event.type === 'qa') { // 직원이 묻고 대표가 답한 것 (질문 카드) — VS Code 처럼 채팅에 남긴다
-    node = el('div', 'msg chief qa');
-    const name = el('div', 'who', `${whoName(event.who)} 질문`);
-    name.style.setProperty('--who', colorOf(event.who));
-    const body = el('div', 'body');
+  } else if (event.type === 'qa') { // 직원이 묻고 대표가 답한 것 (질문 카드) — 채팅처럼: 직원 말풍선(질문) + 내 말풍선(답)
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     for (const it of event.items ?? []) {
-      const line = el('div', 'qa-item');
-      line.append(el('div', 'qa-q', it.question), el('div', `qa-a${event.skipped ? ' skipped' : ''}`, event.skipped ? '답하지 않고 닫음' : `→ ${it.answer}`));
-      body.append(line);
+      const q = el('div', 'msg chief');
+      const name = el('div', 'who', whoName(event.who));
+      name.style.setProperty('--who', colorOf(event.who));
+      q.append(name, el('div', 'body plain', it.question));
+      log.append(q, el('div', `msg ceo${event.skipped ? ' skipped' : ''}`, event.skipped ? '답하지 않고 닫았어요' : it.answer));
     }
-    node.append(name, body);
+    if (atBottom || !event.skipped) log.scrollTop = log.scrollHeight;
+    return;
   } else {
     node = el('div', 'msg system', event.text);
   }
@@ -3013,6 +3143,9 @@ function handle(event) {
     case 'chat':
     case 'system':
     case 'report':
+      addMessage(event);
+      setTimeout(() => deliverReport(event.who), 900); // 일이 끝났다는 소식(work)이 먼저 오게 조금 기다렸다가 서류를 들고 간다
+      break;
     case 'qa':
       addMessage(event);
       break;
@@ -3100,6 +3233,7 @@ window.addEventListener('keydown', (e) => {
     closePhone();
     closeNews();
     closeMove();
+    if (putt.on) puttStop();
   } else if (MOVE[e.code]) {
     keys.add(MOVE[e.code]);
     e.preventDefault();
@@ -3323,5 +3457,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     target() { updateHint(); const t = player.target; return t && { kind: t.kind, label: t.s?.label, x: t.s?.x, y: t.s?.y, id: t.id, door: t.door?.name }; },
     press() { act(false); return { using: player.using?.s?.label ?? null, floor: player.floor, x: Math.round(player.x), y: Math.round(player.y) }; },
     trip(from, to) { const legs = planTrip(from, to); return legs && legs.map((l) => `${floorName(l.floor)}:${l.path.length}`); },
+    report(id) { deliverReport(id); return errands.get(id)?.kind ?? null; }, // 보고하러 가는 모습 보기
+    tee(floor = 1) { return puttZone(floor); }, // 퍼팅을 시작하는 자리
   };
 }
