@@ -73,6 +73,10 @@ test("받은 PC 는 잠겨 있고, 비밀번호 묻기와 여는 명령만 통�
     "여는 명령 뒤에 다른 명령을 붙이면 막는다",
   );
   assert.equal(preTool({ tool_name: "Bash", tool_input: { command: "node scripts/office.mjs --open" } }, ctx), null, "사무실은 잠겨 있어도 띄운다");
+  assert.match(preTool({ tool_name: "Read", tool_input: {} }, ctx), /office\.mjs --open/, "잠긴 안내는 사무실부터 열라고 한다");
+  const fromOffice = preTool({ tool_name: "Read", tool_input: {} }, { ...ctx, env: { ...env, BASE_OFFICE: "1" } });
+  assert.match(fromOffice, /잠긴 폴더/, "사무실이 띄운 세션도 똑같이 막힌다 — 바뀌는 건 안내 문구뿐");
+  assert.ok(!/office\.mjs/.test(fromOffice), "사무실이 띄운 세션에는 사무실 열기를 말하지 않는다 (이미 열려 있다)");
   assert.equal(preTool({ tool_name: "PowerShell", tool_input: { command: "node scripts/office.mjs" } }, ctx), null);
   for (const tail of ["; ls", " && ls", " | sh", " $(ls)", " `ls`", "\nls"]) {
     assert.match(preTool({ tool_name: "Bash", tool_input: { command: `node scripts/office.mjs --open${tail}` } }, ctx), /잠긴 폴더/, `붙인 명령: ${JSON.stringify(tail)}`);
