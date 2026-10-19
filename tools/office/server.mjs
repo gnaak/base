@@ -76,11 +76,16 @@ async function checkGate(password) {
   if (!lock.verify(password, conf, new Date())) {
     if (lock.isLocked()) { // 받은 PC — Claude 잠금과 같은 횟수로 센다. 합쳐 3번이면 이 폴더 .claude 삭제 (lock.mjs)
       const r = lock.tryUnlock(password);
+      if (/지웠/.test(r.message)) { // 3번째 — 지웠다. 서버도 다시 켜서 에이전트 · 잠금이 없는 상태를 새로 읽는다
+        setTimeout(restartSelf, 800);
+        return { status: 401, ok: false, wiped: true, message: r.message };
+      }
       gateStrict = lock.isLocked();
-      return { status: 401, ok: false, message: r.message };
+      const left = Math.max(0, lock.MAX_FAILS - (lock.readState().fails ?? 0));
+      return { status: 401, ok: false, message: `비밀번호가 틀렸어요 - 남은 기회 ${left}번` }; // 지워진다는 말은 창에 이미 있다
     }
     gateFails.push(now); // 주인 PC (또는 오늘 이미 연 폴더) — 지우지 않고 10분에 5번까지만
-    return { status: 401, ok: false, message: `비밀번호가 틀렸어요 (남은 기회 ${5 - gateFails.length}번)` };
+    return { status: 401, ok: false, message: `비밀번호가 틀렸어요 - 남은 기회 ${5 - gateFails.length}번` };
   }
   if (lock.isLocked()) lock.tryUnlock(password); // 받은 PC 면 VS Code 쪽 잠금도 같이 연다
   gateStrict = false;
@@ -295,15 +300,16 @@ function oneLine(text, max = 200) {
     if (lead.some((x) => x.trim()) && /^\s*(#{1,6}\s|\*\*|__|[-*+]\s|\d+[.)]\s|\|)/.test(l)) break;
     lead.push(l);
   }
-  const flat = lead.join(' ')
+  const flat = lead.join('\n')
     .replace(/\*\*|__|`/g, '')
     .replace(/(^|\s)(#{1,6}|>)\s/g, '$1')
-    .replace(/\s+/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n[\s]*/g, '\n') // 문단이 바뀌는 자리는 줄 하나로 남긴다 (말풍선이 줄을 바꿔 보여 준다)
     .trim();
   if (flat.length <= max) return flat;
   const cut = flat.slice(0, max);
-  const end = Math.max(...['. ', '! ', '? ', '~ ', '요 ', '다 '].map((s) => cut.lastIndexOf(s)));
-  return end > max / 2 ? cut.slice(0, end + 1) : `${cut.slice(0, max - 1)}…`;
+  const end = Math.max(...['. ', '! ', '? ', '~ ', '요 ', '다 ', '\n'].map((s) => cut.lastIndexOf(s)));
+  return end > max / 2 ? cut.slice(0, end + 1).trim() : `${cut.slice(0, max - 1)}…`;
 }
 
 // talk: 대표와 직접 대화 중. 화면에서 그 자리에 멈춰 답한다
@@ -1117,7 +1123,7 @@ async function handlePost(pathname, body, res) {
     }
     case '/gate': {
       const r = await checkGate(String(body.password ?? '').slice(0, 40));
-      return reply(res, r.status, JSON.stringify({ ok: r.ok, message: r.message }), 'application/json; charset=utf-8');
+      return reply(res, r.status, JSON.stringify({ ok: r.ok, message: r.message, wiped: Boolean(r.wiped) }), 'application/json; charset=utf-8');
     }
     case '/approve': {
       const item = pending.get(String(body.id ?? ''));
@@ -1214,11 +1220,13 @@ function restartSelf() {
   server.closeAllConnections?.();
   server.close(() => {
     try {
+      // .claude 가 지워졌으면(받은 폴더 잠금에서 3번 틀림) 기록 · 상태 파일을 쓰지 않는다 — 쓰면 .claude 가 기록만 든 채 되살아난다
+      const kept = existsSync(path.join(REPO, '.claude'));
       const dir = path.join(REPO, '.claude', 'autopilot');
-      mkdirSync(dir, { recursive: true });
+      if (kept) mkdirSync(dir, { recursive: true });
       // 처음 띄운 창(cmd 의 >>)이 office.log 를 잠그고 있을 수 있다 — 그러면 다른 파일에, 그것도 안 되면 기록 없이
       let out = 'ignore';
-      for (const name of ['office.log', 'office-restart.log']) {
+      for (const name of kept ? ['office.log', 'office-restart.log'] : []) {
         try { out = openSync(path.join(dir, name), 'a'); break; } catch { /* 다음 파일 */ }
       }
       const child = spawn(process.execPath, [path.join(HERE, 'server.mjs')], {
@@ -1240,7 +1248,7 @@ function restartSelf() {
       (async () => {
         while (!gaveUp) {
           if (await portOpen(PORT, '127.0.0.1')) {
-            try { writeFileSync(path.join(dir, 'office.json'), `${JSON.stringify({ port: PORT, pid: child.pid, startedAt: new Date().toISOString() }, null, 2)}\n`); } catch { /* 상태 파일 없이도 돈다 */ }
+            if (kept) try { writeFileSync(path.join(dir, 'office.json'), `${JSON.stringify({ port: PORT, pid: child.pid, startedAt: new Date().toISOString() }, null, 2)}\n`); } catch { /* 상태 파일 없이도 돈다 */ }
             process.exit(0);
           }
           if (Date.now() - t0 > 8000) return giveUp('8초 안에 안 뜸');

@@ -14,7 +14,7 @@
 // (훅) session-start · pre-tool
 
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -144,11 +144,23 @@ export const preTool = (input, { root = ROOT, env = process.env, now = new Date(
   return lockedReason(readState(root).fails ?? 0, env);
 };
 
-/** 이 폴더의 .claude 를 지운다 — 이 파일이 <root>/.claude/hooks/ 에 있을 때만 */
+/** 이 폴더의 .claude 를 지운다 — 이 파일이 <root>/.claude/hooks/ 에 있을 때만.
+ *  하나씩 지운다: 통째로 지우면 켜져 있는 프로그램이 잡은 파일(사무실 기록 등)에서 멈춰 에이전트만 지워지고 훅 · 스킬이 남는다 */
 const wipe = (root) => {
   const dir = join(root, ".claude");
   if (basename(dir) !== ".claude" || !existsSync(join(dir, "hooks", "lock.mjs"))) return false;
-  rmSync(dir, { recursive: true, force: true });
+  for (const name of readdirSync(dir)) {
+    try {
+      rmSync(join(dir, name), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    } catch {
+      /* 잡혀 있는 파일 — 그것만 남는다 */
+    }
+  }
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* 잡혀 있는 파일이 남아 폴더가 남았다 */
+  }
   return true;
 };
 

@@ -1814,6 +1814,10 @@ function openGatePrompt() {
       greetAtGate(r.message);
       close();
       updateHint();
+    } else if (r.wiped) { // 받은 PC 에서 3번 — .claude 를 지웠고 서버가 다시 켜진다
+      msg.textContent = r.message;
+      input.disabled = true;
+      setTimeout(() => { close(); waitForRestart(); }, 1500);
     } else {
       msg.textContent = r.message;
       greetAtGate('비밀번호가 달라요~');
@@ -3197,7 +3201,7 @@ function addMessage(event) {
   log.querySelector('.empty')?.remove();
   let node;
   if (event.type === 'chat' && event.who === 'ceo') {
-    node = el('div', 'msg ceo', event.text);
+    node = el('div', 'msg me', event.text); // 내 말풍선 — 'ceo' 는 사이드바(aside.ceo) class 와 겹친다
     const to = event.to && people.get(event.to); // 직원을 불러서 한 말: [안내개미] 헤이~
     if (to) node.replaceChildren(el('span', 'to-tag', `[${to.person.name}]`), document.createTextNode(event.body ? ` ${event.body}` : ''));
   } else if (event.type === 'chat') {
@@ -3220,7 +3224,7 @@ function addMessage(event) {
     for (const it of event.items ?? []) {
       const q = el('div', 'msg chief');
       q.append(whoTag(event.who), el('div', 'body plain', it.question));
-      log.append(q, el('div', `msg ceo${event.skipped ? ' skipped' : ''}`, event.skipped ? '답하지 않고 닫았어요' : it.answer));
+      log.append(q, el('div', `msg me${event.skipped ? ' skipped' : ''}`, event.skipped ? '답하지 않고 닫았어요' : it.answer));
     }
     if (atBottom || !event.skipped) log.scrollTop = log.scrollHeight;
     return;
@@ -3627,7 +3631,12 @@ $('restart-btn').addEventListener('click', async (e) => {
   if (busy && !(await confirmModal({ title: '사무실 서버를 다시 켤까요?', text: '지금 일하는 중이에요. 다시 켜면 하던 일이 멈춰요.\n다시 켠 뒤 대표 책상에서 "이어서 해줘" 하면 같은 대화로 이어 가요.', ok: '다시 켜기', danger: true }))) return;
   const res = await api('/restart', { force: busy });
   if (!res.ok) { addMessage({ type: 'system', text: `다시 켜지 못했어요 · ${await res.text()}` }); return; }
-  const cover = el('div', 'restarting'); // 화면 전체를 옅은 회색으로 덮고 가운데 스피너
+  waitForRestart();
+});
+
+// 서버가 다시 켜지는 동안 (↻ · 받은 폴더 .claude 를 지운 뒤): 화면을 옅은 회색으로 덮고 사무실 가운데 스피너, 새 서버가 뜨면 새로 연다
+async function waitForRestart() {
+  const cover = el('div', 'restarting');
   cover.title = '사무실 서버를 다시 켜는 중…';
   cover.setAttribute('role', 'status');
   cover.setAttribute('aria-label', '사무실 서버를 다시 켜는 중');
@@ -3644,7 +3653,7 @@ $('restart-btn').addEventListener('click', async (e) => {
     await new Promise((r) => setTimeout(r, 500));
   }
   cover.replaceChildren(el('div', 'restarting-card failed', '다시 켜지 못했어요. 터미널에서 node scripts/office.mjs --open 으로 켜 주세요'));
-});
+}
 
 $('theme-btn').addEventListener('click', (e) => {
   e.currentTarget.blur();
