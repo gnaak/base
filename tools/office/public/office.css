@@ -376,7 +376,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .msg.system { align-self: flex-start; font-size: 12px; color: var(--sub); text-align: left; max-width: 100%; }
 /* 직원 보고 — 펼친 채로 전부 */
 .msg.report .body { font-size: 13px; }
-.empty { margin: auto; text-align: center; color: var(--sub); font-size: 13px; line-height: 1.7; }
+.empty { margin: auto; text-align: center; color: var(--sub); font-size: 13px; line-height: 1.7; white-space: pre-line; }
 
 .composer { padding: 12px 16px; border-top: 1px solid var(--line); }
 .composer textarea {

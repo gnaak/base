@@ -2452,7 +2452,7 @@ function buildOverlay() {
     overlay.append(tag);
     overlayItems.push({ node: tag, x, y, anchor: 'left' });
   };
-  for (const pod of L.pods) deptTag(pod.name, pod.color, pod.x, pod.y - 13);
+  for (const pod of L.pods) if (pod.desks.length || pod.lead) deptTag(pod.name, pod.color, pod.x, pod.y - 13); // 빈 팀 구역엔 이름표도 없다 (직원 없는 사무실)
   for (const g of L.groups) deptTag(g.name, g.color, g.x, g.y);
   for (const t of L.labels ?? []) { // 밖: 흡연 구역 · 간판
     const tag = el('div', 'room-tag', t.name);
@@ -3239,7 +3239,7 @@ function addMessage(event) {
 function showEmpty() {
   const log = $('log');
   if (log.children.length) return;
-  log.append(el('div', 'empty', '대표님, 무엇을 맡길까요?'));
+  log.append(el('div', 'empty', org?.noStaff ? '직원이 없는 사무실이에요.\n이 폴더의 .claude 가 지워져서 일을 맡길 수 없어요.' : '대표님, 무엇을 맡길까요?'));
 }
 
 function addApproval(event) {
@@ -3398,6 +3398,8 @@ function handle(event) {
     case 'hello': {
       const first = !org;
       org = event.org;
+      for (const id of ['input', 'send', 'reset', 'stop']) $(id).disabled = Boolean(org.noStaff); // 직원이 없는 사무실 (.claude 가 지워진 폴더) — 맡길 데가 없다
+      $('input').placeholder = org.noStaff ? '직원이 없는 사무실이에요' : '';
       if (org.company?.name) { // 회사 이름은 staff.json 에서
         document.title = org.company.name;
         $('brand-name').textContent = org.company.name;

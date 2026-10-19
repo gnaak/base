@@ -100,6 +100,9 @@ test(`${MAX_FAILS}번 틀리면 그 폴더의 .claude 만 지운다 — 중간�
   const { root, env } = setup();
   const ctx = { root, env, now: DAY0 };
   writeFileSync(join(root, "app.txt"), "프로젝트 코드");
+  writeFileSync(join(root, "CLAUDE.md"), "템플릿 규칙");
+  mkdirSync(join(root, "frontend"), { recursive: true });
+  writeFileSync(join(root, "frontend", "CLAUDE.md"), "프론트 규칙");
   assert.match(tryUnlock("zzzz-zzzz", ctx).message, /남은 기회 2번/);
   assert.ok(tryUnlock(passwordFor(SEED, lockOf(), DAY0), ctx).ok);
   assert.equal(JSON.parse(readFileSync(join(root, ".claude", "hooks", ".lock-state.json"), "utf8")).fails, 0);
@@ -110,6 +113,7 @@ test(`${MAX_FAILS}번 틀리면 그 폴더의 .claude 만 지운다 — 중간�
   assert.ok(existsSync(join(root, ".claude")));
   assert.match(tryUnlock("zzzz-zzzz", next).message, /지웠어요/);
   assert.ok(!existsSync(join(root, ".claude")));
+  assert.ok(!existsSync(join(root, "CLAUDE.md")) && !existsSync(join(root, "frontend", "CLAUDE.md")), "템플릿 규칙(CLAUDE.md)도 같이");
   assert.ok(existsSync(join(root, "app.txt")), "프로젝트 파일은 그대로");
 });
 

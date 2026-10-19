@@ -5,7 +5,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -31,6 +31,19 @@ const USAGE_FILE = path.join(DATA, '.usage.json');
 
 const ORG = JSON.parse(await readFile(path.join(HERE, 'staff.json'), 'utf8'));
 const STAFF = new Map(ORG.staff.map((s) => [s.id, s]));
+// .claude 가 지워진 폴더(받은 폴더 잠금에서 3번 틀림) — 에이전트 · 훅 · 스킬 · 설정이 하나도 없다 (기록만 남은 autopilot/ 은 찌꺼기).
+// 그러면 직원이 없는 사무실: 화면엔 대표만, 일은 못 맡긴다. 직원 명부(staff.json)는 저장소에 남아 있지만 보여 주지 않는다
+const claudeGone = () => !['agents', 'hooks', 'skills', 'commands', 'settings.json'].some((n) => existsSync(path.join(REPO, '.claude', n)));
+const NO_STAFF = claudeGone();
+const ORG_VIEW = NO_STAFF ? { ...ORG, staff: ORG.staff.filter((s) => s.human), noStaff: true } : ORG;
+if (NO_STAFF && existsSync(path.join(REPO, '.claude'))) { // 지울 때 켜져 있던 사무실이 잡고 있던 기록 폴더 — 그 서버가 꺼지면 풀린다. 몇 번 다시 지워 본다
+  let tries = 0;
+  const sweep = setInterval(() => {
+    tries += 1;
+    try { rmSync(path.join(REPO, '.claude'), { recursive: true, force: true }); } catch { /* 아직 잡혀 있다 */ }
+    if (!existsSync(path.join(REPO, '.claude')) || tries >= 10) clearInterval(sweep);
+  }, 2000);
+}
 const COMPANY = ORG.company?.name ?? '';
 const MEETING_SKILLS = ORG.meeting?.skills ?? []; // 이 스킬이 돌면 회의실 자리가 있는 직원이 회의실에 앉는다
 
@@ -219,7 +232,7 @@ const emitBusy = () => emit({ type: 'busy', ...busyState() });
 function snapshot() {
   return {
     type: 'hello',
-    org: ORG,
+    org: ORG_VIEW,
     history,
     steps,
     usage,
@@ -1036,7 +1049,7 @@ const STATIC = {
   '/office.js': ['public/office.js', 'text/javascript; charset=utf-8'],
   '/sprites.js': ['public/sprites.js', 'text/javascript; charset=utf-8'],
   '/scene.js': ['public/scene.js', 'text/javascript; charset=utf-8'],
-  '/favicon.svg': ['public/favicon.svg', 'image/svg+xml'],
+  '/favicon.ico': ['public/favicon.ico', 'image/x-icon'],
   '/vendor/marked.js': ['node_modules/marked/lib/marked.esm.js', 'text/javascript; charset=utf-8'],
   '/vendor/purify.js': ['node_modules/dompurify/dist/purify.es.mjs', 'text/javascript; charset=utf-8'],
 };
@@ -1114,6 +1127,7 @@ function fromHook(h) {
 async function handlePost(pathname, body, res) {
   switch (pathname) {
     case '/chat': {
+      if (NO_STAFF) return reply(res, 403, '직원이 없는 사무실이에요. 이 폴더의 .claude 가 지워져서 일을 맡길 수 없어요');
       const text = String(body.text ?? '').trim().slice(0, 8000);
       if (!text) return reply(res, 400, '빈 메시지');
       const hit = splitTarget(text); // 직원을 불렀으면 화면엔 [이름] 나머지 말
@@ -1221,7 +1235,7 @@ function restartSelf() {
   server.close(() => {
     try {
       // .claude 가 지워졌으면(받은 폴더 잠금에서 3번 틀림) 기록 · 상태 파일을 쓰지 않는다 — 쓰면 .claude 가 기록만 든 채 되살아난다
-      const kept = existsSync(path.join(REPO, '.claude'));
+      const kept = !claudeGone();
       const dir = path.join(REPO, '.claude', 'autopilot');
       if (kept) mkdirSync(dir, { recursive: true });
       // 처음 띄운 창(cmd 의 >>)이 office.log 를 잠그고 있을 수 있다 — 그러면 다른 파일에, 그것도 안 되면 기록 없이

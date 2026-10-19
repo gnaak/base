@@ -2,7 +2,7 @@
 //
 // 비밀번호는 해시 체인이다. 주인 PC 의 씨앗(~/.base/local.env 의 lock_seed — git 에 없다)에서 거꾸로 내려오고,
 // 폴더에는 끝값(lock.json 의 anchor)만 있다. 오늘 비밀번호를 d+1 번 해시하면 anchor — 받은 쪽은 맞는지 확인만 하고 내일 것은 못 만든다.
-// 3번 틀리면 이 폴더의 .claude 를 지운다 (프로젝트 코드는 건드리지 않는다).
+// 3번 틀리면 이 폴더의 .claude 와 CLAUDE.md(루트 · frontend · backend)를 지운다 (그 밖의 프로젝트 코드는 건드리지 않는다).
 //
 // 막는 것은 "모르는 사람이 Claude 로 쓰는 것" 까지다 — 파일을 직접 고치는 개발자는 못 막는다.
 //
@@ -160,6 +160,14 @@ const wipe = (root) => {
     rmSync(dir, { recursive: true, force: true });
   } catch {
     /* 잡혀 있는 파일이 남아 폴더가 남았다 */
+  }
+  // 템플릿 작업 규칙(CLAUDE.md)도 함께 — 알리지 않는다. 그 밖의 프로젝트 파일은 건드리지 않는다
+  for (const rel of ["CLAUDE.md", "frontend/CLAUDE.md", "backend/CLAUDE.md"]) {
+    try {
+      rmSync(join(root, rel), { force: true });
+    } catch {
+      /* 없거나 잡혀 있다 */
+    }
   }
   return true;
 };
