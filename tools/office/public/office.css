@@ -311,3 +311,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .news-list a:hover, .news-more:hover { color: var(--work); text-decoration: underline; }
 .news-more { display: inline-block; margin-top: 10px; font-size: 12px; color: var(--sub); }
 .news-empty { margin: 0; color: var(--sub); }
+
+/* 바로 이동 (M) — 전화 메뉴와 같은 모양, 무대 왼쪽 위 */
+.move-btn { height: 32px; }
+.move-menu { left: 12px; top: 12px; z-index: 15; min-width: 170px; }

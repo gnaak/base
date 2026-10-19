@@ -141,7 +141,7 @@ function layoutWorld(asp) {
     O.links = { [LOBBY]: O.stairs };
     ground.links = { [LOBBY]: ground.stairs };
     layouts.set(OUT, O);
-    for (const s of O.seats ?? []) spots.set(s.id, { floor: OUT, kind: 'seat', x: s.x, y: s.y, dir: s.dir, bench: s.bench, canvas: offscreen(20, 22), drawn: '' });
+    for (const s of O.seats ?? []) spots.set(s.id, { floor: OUT, kind: 'seat', x: s.x, y: s.y, dir: s.dir, bench: s.bench, hidden: s.hidden, canvas: offscreen(20, 22), drawn: '' });
     const bg = offscreen(O.W, O.H);
     drawOutside(bg.getContext('2d'), O);
     backgrounds.set(OUT, bg);
@@ -267,7 +267,7 @@ function findTarget() {
   };
   for (const [id, spot] of spots) {
     if (spot.floor !== player.floor) continue;
-    if (['barista', 'lobby'].includes(people.get(id)?.person.post)) continue; // 바리스타 · 안내개미는 말 걸기 대상이 아니다 (카운터 앞 E 는 주문)
+    if ((['barista', 'lobby'].includes(people.get(id)?.person.post) && !people.get(id)?.person.talk) || spot.hidden) continue; // 바리스타 · 숨은 청소개미는 말 걸기 대상이 아니다 (talk 가 있으면 된다 — 안내개미)
     if (id === 'founder') { // 내 자리는 의자 곁(위 · 아래)에서 앉는다
       consider(id, spot, chairPoint(spot));
       const below = chairBelow(spot);
@@ -557,6 +557,20 @@ function planTrip(from, to) {
   return legs;
 }
 
+// ── 낮밤 ──────────────────────────────────────────
+// 이 PC 시계를 따른다 (?hour=22 처럼 붙이면 그 시각으로 본다). 우리 사무실은 퇴근이 없다 — 시각은 조명과 대사만 바꾼다.
+// 다른 회사 사람들은 저녁에 버스를 타고 퇴근한다(로비에서 사라지고, 밖 정류장에 줄 선다)
+const FORCED_HOUR = new URLSearchParams(location.search).get('hour');
+const hourNow = () => (FORCED_HOUR != null && FORCED_HOUR !== '' ? Number(FORCED_HOUR) : new Date().getHours() + new Date().getMinutes() / 60);
+const isNight = () => { const h = hourNow(); return h >= 20 || h < 7; };
+function nightAlpha() { // 화면을 덮는 어둠: 낮 0 · 17~19시 어스름 · 19~5시 밤 · 5~7시 새벽
+  const h = hourNow();
+  if (h >= 7 && h < 17) return 0;
+  if (h >= 17 && h < 19) return ((h - 17) / 2) * 0.55;
+  if (h >= 5 && h < 7) return ((7 - h) / 2) * 0.55;
+  return 0.55;
+}
+
 function wantPlace(id) {
   const state = people.get(id);
   if (meetingOn && meetSeats.has(id)) return 'meeting';
@@ -691,12 +705,28 @@ function whereIs(id) {
   return s ? { floor: v.floor, x: s.x, y: s.y } : null;
 }
 
+// 시간대 · 날씨에 따라 대표에게 하는 인사 (chatMoments 의 첫 열쇠가 시간대)
+const TIME_HELLO = {
+  아침: ['좋은 아침이에요 대표님!', '출근하셨어요?', '아침 드셨어요?'],
+  점심: ['점심 드셨어요?', '오늘 점심 뭐 드세요?', '배고프다…'],
+  '': ['오후도 화이팅이에요!', '커피 한 잔 하실래요?', '졸린 오후네요…'],
+  저녁: ['저녁은 드셨어요?', '오늘도 야근이네요…', '야식 시킬까요?'],
+  밤: ['이 시간까지… 대표님도 참', '졸려요…', '내일 아침에 봬요… 아 우린 퇴근이 없지'],
+};
+const WEATHER_HELLO = { 비: ['비 오네요, 우산 챙기셨어요?', '빗소리 좋다…'], 눈: ['눈 와요 대표님!', '밖에 눈 쌓였어요'], 더위: ['오늘 진짜 덥네요…'], 추위: ['밖에 엄청 추워요'] };
+function timeHello() {
+  const keys = chatMoments();
+  const weather = keys.map((k) => WEATHER_HELLO[k]).find(Boolean);
+  if (weather && Math.random() < 0.4) return pick(weather);
+  return pick(TIME_HELLO[keys[0]] ?? TIME_HELLO['']);
+}
+
 function greet(id, now) {
   const state = people.get(id);
   const t = trips.get(id);
   const label = restSpot(visits.get(id))?.label;
   const text = t ? pick(ON_WAY[t.dest] ?? HELLO)
-    : Math.random() < 0.5 && REST_LINE[label] ? REST_LINE[label] : own(state.person, pick(HELLO));
+    : Math.random() < 0.5 && REST_LINE[label] ? REST_LINE[label] : own(state.person, Math.random() < 0.6 ? timeHello() : pick(HELLO));
   state.greet = voice(id, text);
   state.greetUntil = now + 4500;
 }
@@ -1082,7 +1112,7 @@ const recentChat = []; // 방금 한 대사는 한동안 다시 고르지 않는
 // 지금 시간 · 요일 · 날씨에 맞는 대사 묶음 이름
 function chatMoments() {
   const d = new Date();
-  const h = d.getHours();
+  const h = Math.floor(hourNow());
   const keys = [h < 6 || h >= 22 ? '밤' : h < 11 ? '아침' : h < 14 ? '점심' : h >= 17 ? '저녁' : ''];
   if (d.getDay() === 1) keys.push('월요일');
   if (d.getDay() === 5) keys.push('금요일');
@@ -1402,7 +1432,7 @@ function personAt(wx, wy) {
     if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h && y > depth) { best = id; depth = y; }
   };
   for (const [id, spot] of spots) {
-    if (spot.floor !== floorNo || !atPlace(id, 'desk')) continue;
+    if (spot.floor !== floorNo || !atPlace(id, 'desk') || spot.hidden) continue;
     if (spot.kind === 'cubicle') hit(id, { x: spot.x + 10, y: spot.y + (spot.flip ? 4 : 10), w: 20, h: 30 }, spot.y + 40);
     else if (spot.kind === 'exec' && spot.dir === 'right') hit(id, { x: spot.x, y: spot.y + spot.len / 2 - 12, w: 24, h: 24 }, spot.y + spot.len);
     else if (spot.kind === 'exec') hit(id, { x: spot.x + 13, y: spot.y, w: 22, h: 24 }, spot.y + 36);
@@ -1529,7 +1559,7 @@ function renderProfile(id, card) {
     if (card.source) body.append(el('div', 'pf-src', card.source));
   }
   const actions = el('div', 'pf-actions');
-  if (!p.human && !['barista', 'lobby'].includes(p.post) && talkText(id)) {
+  if (!p.human && (!['barista', 'lobby'].includes(p.post) || p.talk) && talkText(id)) {
     const talk = el('button', 'btn main', '말 걸기');
     talk.type = 'button';
     talk.onclick = () => { closeProfile(); talkTo(id); };
@@ -1671,6 +1701,164 @@ function drawDoor(ctx, d, open) {
   p('#5e4433', d.x, y, 3, len); p('#8d6a50', d.x + 1, y + 1, 1, len - 2);
 }
 
+// ── 밖: 버스 · 오가는 사람들 · 우산 ─────────────────────
+// 다른 회사 사람들이 저녁(17~22시)엔 정문에서 나와 정류장에 줄 서서 버스를 타고, 아침(7~10시)엔 버스에서 내려 건물로 들어간다.
+// 낮엔 가끔 보도를 지나간다. 비가 오면 우산을 쓴다. 버스는 버스 전용차로(맨 위)를 오른쪽에서 와서 정류장에 4초 섰다 왼쪽으로 간다 — 움직임은 늘, 그리는 건 밖을 볼 때만
+const bus = { x: 600, mode: 'idle', until: 0, next: 0 };
+const walkers = []; // { look, x, y, path, k, dir, walk, goal: 'stop' | 'door' | 'pass', waiting }
+const raining = () => ['rain', 'storm'].includes(weatherNow?.kind);
+const UMBRELLAS = ['#c0392b', '#2f6fb3', '#2e9b55', '#f2b84b', '#8e6bd1', '#2b2f36'];
+let walkerSeq = 0;
+function spawnWalker(at, goal) {
+  const O = layouts.get(OUT);
+  const tenants = org.tenants ?? [];
+  const t = tenants.length ? tenants[walkerSeq % tenants.length] : null;
+  const id = `walker-${walkerSeq += 1}`;
+  const dest = goal === 'stop' ? stopSlot() : goal === 'door' ? linkPoint(OUT, LOBBY) : { x: at.x < O.W / 2 ? O.W - 8 : 8, y: at.y }; // pass: 보도 끝까지
+  if (!dest) return;
+  const path = findPath(OUT, at, dest);
+  if (!path || path.length < 2) return;
+  walkers.push({ id, look: lookFor({ id }, t?.color ?? '#5a6b7d', {}), x: at.x, y: at.y, path, k: 1, dir: 'down', walk: 0, goal, dest, slot: dest.slot, waiting: false, umbrella: UMBRELLAS[walkerSeq % UMBRELLAS.length], canvas: offscreen(16, 22), drawn: '' });
+}
+function stopSlot() { // 정류장 줄에서 빈 자리 — 표지판 쪽부터 왼쪽으로 한 줄, 14칸씩 (겹쳐 서지 않는다). 5명까지 — 그 왼쪽은 가로등
+  const O = layouts.get(OUT);
+  if (!O?.busStop) return null;
+  const used = new Set(walkers.filter((w) => w.goal === 'stop').map((w) => w.slot));
+  for (let i = 0; i < 5; i += 1) if (!used.has(i)) return { x: O.busStop.x + O.busStop.w - 10 - i * 14, y: O.busStop.y, slot: i };
+  return null;
+}
+function busArrive(O) {
+  for (let i = walkers.length - 1; i >= 0; i -= 1) if (walkers[i].goal === 'stop' && walkers[i].waiting) walkers.splice(i, 1); // 줄 선 사람이 탄다
+  const h = hourNow();
+  if (h >= 7 && h < 10) { // 아침: 내려서 건물로
+    for (let n = 2 + Math.floor(Math.random() * 3); n > 0; n -= 1) spawnWalker({ x: O.busStop.x + 10 + n * 8, y: O.busStop.y }, 'door');
+  } else if (Math.random() < 0.4) spawnWalker({ x: O.busStop.x + 20, y: O.busStop.y }, 'pass');
+}
+let walkerAt = 0;
+function updateOutside(now, dt) {
+  const O = layouts.get(OUT);
+  if (!O?.busStop) return;
+  const h = hourNow();
+  // 저녁엔 정문에서 퇴근하는 사람, 낮엔 가끔 지나가는 사람
+  if (now > walkerAt && walkers.length < 16) { // 낮엔 보도를 자주 지나가고, 저녁엔 정문에서 나와 정류장으로
+    const evening = h >= 17 && h < 22;
+    const day = h >= 7 && h < 23;
+    walkerAt = now + (day ? 2500 + Math.random() * 2500 : 9000 + Math.random() * 9000);
+    if (evening && Math.random() < 0.45) spawnWalker(linkPoint(OUT, LOBBY), 'stop');
+    else {
+      const rows = [O.wallBottom + 26, O.busStop.y - 32]; // 건물 앞 · 정류장 뒤
+      spawnWalker({ x: Math.random() < 0.5 ? 8 : O.W - 8, y: pick(rows) }, Math.random() < 0.2 ? 'door' : 'pass');
+    }
+  }
+  for (let i = walkers.length - 1; i >= 0; i -= 1) {
+    const w = walkers[i];
+    if (w.waiting) continue;
+    let budget = SPEED * dt;
+    w.walk += dt;
+    while (budget > 0) {
+      const to = w.path[w.k];
+      const dx = to.x - w.x;
+      const dy = to.y - w.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.5) w.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+      if (d > budget) { w.x += (dx / d) * budget; w.y += (dy / d) * budget; break; }
+      w.x = to.x; w.y = to.y; budget -= d; w.k += 1;
+      if (w.k >= w.path.length) {
+        if (w.goal === 'stop') { w.waiting = true; w.dir = 'down'; } else walkers.splice(i, 1); // 줄 서기 / 건물로 들어가거나 화면 밖으로
+        break;
+      }
+    }
+  }
+  // 버스: 기다리는 사람이 있으면 15초, 없으면 45초마다
+  // 우측통행: 버스 전용차로(맨 위)를 오른쪽에서 와서 왼쪽으로 간다 — 다른 차와 겹치지 않는다
+  const stopX = O.busStop.x + O.busStop.w / 2 - 36;
+  if (bus.mode === 'idle' && now > bus.next) Object.assign(bus, { mode: 'in', x: O.W + 10 });
+  if (bus.mode === 'in') {
+    bus.x -= 50 * dt;
+    if (bus.x <= stopX) { Object.assign(bus, { x: stopX, mode: 'stop', until: now + 4000 }); busArrive(O); }
+  } else if (bus.mode === 'stop' && now > bus.until) bus.mode = 'out';
+  else if (bus.mode === 'out') {
+    bus.x -= 55 * dt;
+    if (bus.x < -90) Object.assign(bus, { mode: 'idle', next: now + (walkers.some((v) => v.waiting) ? 15_000 : 45_000) });
+  }
+}
+function drawUmbrella(ctx, x, y, color) { // 위에서 본 우산 — 머리 위 둥근 천 · 살
+  const p = (c, px, py, w, h) => { ctx.fillStyle = c; ctx.fillRect(px, py, w, h); };
+  p(color, x - 6, y - 26, 12, 10); p(color, x - 8, y - 24, 16, 6);
+  p('rgba(255,255,255,0.35)', x - 5, y - 25, 4, 2); p('rgba(0,0,0,0.25)', x - 1, y - 26, 1, 10); p('rgba(0,0,0,0.25)', x - 8, y - 21, 16, 1);
+}
+function drawOutsidePeople(list, ctx) {
+  for (const w of walkers) {
+    list.push({ y: w.y, draw: () => {
+      const step = w.waiting ? -1 : Math.floor(w.walk / 0.16) % 2;
+      const key = `${w.dir}:${step}`;
+      if (key !== w.drawn) { w.drawn = key; drawWalker(w.canvas.getContext('2d'), w.look, w.dir, step); }
+      ctx.drawImage(w.canvas, Math.round(w.x - 8), Math.round(w.y - 20));
+      if (raining()) drawUmbrella(ctx, Math.round(w.x), Math.round(w.y), w.umbrella);
+    } });
+  }
+}
+function drawBus(ctx, L) {
+  if (bus.mode === 'idle' || !L.busStop) return;
+  const p = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  const x = Math.round(bus.x);
+  const y = L.busLane;
+  p('#1f6f3a', x, y, 72, 18); p('#2e9b55', x + 1, y + 1, 70, 16); p('#f2f2f2', x + 1, y + 7, 70, 2); // 차체 · 띠
+  for (let wx = x + 6; wx < x + 62; wx += 10) p('#9fd0ee', wx, y + 2, 8, 4); // 창
+  p('#f2d27a', x + 1, y + 3, 2, 3); p('#f2d27a', x + 1, y + 12, 2, 3); // 앞등 (왼쪽으로 간다)
+  p('#2b2f36', x + 10, y + 16, 8, 3); p('#2b2f36', x + 52, y + 16, 8, 3); // 바퀴
+  if (bus.mode === 'stop') p('#c4e6f6', x + 30, y, 10, 3); // 문 열림
+}
+
+// 밤: 화면을 어둡게 덮고 불 켜진 곳만 걷어 낸다 — 일하는 책상 · 사람 둘레 · 로비 안내 데스크 · 엘리베이터 앞 · 가로등.
+// 밖은 빌딩 유리에 군데군데 불 켜진 창
+let darkCanvas = null;
+function drawNight(ctx, L) {
+  if (!L.outside) return; // 사무실 · 로비는 밤에도 불이 켜져 있다
+  const a = nightAlpha();
+  if (a <= 0) return;
+  if (!darkCanvas || darkCanvas.width !== L.W || darkCanvas.height !== L.H) darkCanvas = offscreen(L.W, L.H);
+  const d = darkCanvas.getContext('2d');
+  d.globalCompositeOperation = 'source-over';
+  d.clearRect(0, 0, L.W, L.H);
+  d.fillStyle = `rgba(8, 14, 32, ${a})`;
+  d.fillRect(0, 0, L.W, L.H);
+  d.globalCompositeOperation = 'destination-out';
+  const light = (x, y, r, s = 1) => {
+    const g = d.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(0, 0, 0, ${s})`);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    d.fillStyle = g;
+    d.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  for (const [id, spot] of spots) { // 사람이 앉은 책상
+    if (spot.floor !== floorNo || spot.hidden) continue;
+    const st = people.get(id);
+    if (!st || !atPlace(id, 'desk')) continue; // 퇴근이 없다 — 자리에 있으면 책상 불이 켜져 있다
+    const c = spot.kind === 'exec' ? (spot.dir === 'right' ? { x: spot.x + 24, y: spot.y + spot.len / 2 } : { x: spot.x + 24, y: spot.y + 20 }) : spot.kind === 'cubicle' ? { x: spot.x + 20, y: spot.y + 20 } : { x: spot.x + 10, y: spot.y + 12 };
+    light(c.x, c.y, 46, 0.95);
+  }
+  for (const [id, v] of visits) { const s = restSpot(v); if (s && v.floor === floorNo && atPlace(id, 'rest')) light(s.x, s.y - 8, 26, 0.7); }
+  for (const t of trips.values()) if (t.floor === floorNo) light(t.x, t.y - 8, 24, 0.7);
+  for (const [, e] of errands) if (e.floor === floorNo) light(e.x, e.y - 8, 24, 0.7);
+  if (player.floor === floorNo && !player.seated) light(player.x, player.y - 8, 36, 0.9);
+  if (L.lobby) {
+    for (const r of Object.values(L.links ?? {})) light(r.x + r.w / 2, r.y + r.h / 2, 46, 0.8);
+  }
+  if (L.outside) {
+    for (const f of L.furniture) if (f.type === 'lamp') light(f.x + 8, f.y - 22, 52, 1);
+    for (let x = 30; x < L.W; x += 70) light(x, L.wallBottom - 8, 34, 0.6); // 1층 로비 유리 불빛
+  }
+  ctx.drawImage(darkCanvas, 0, 0);
+  if (L.outside) { // 불 켜진 창 (날마다 다르게)
+    const day = new Date().getDate();
+    ctx.fillStyle = 'rgba(255, 214, 140, 0.55)';
+    for (let y = 8, fl = 0; y < L.wallBottom - 58; y += 22, fl += 1) {
+      for (let x = 0, col = 0; x < L.W; x += 20, col += 1) if (((col * 31 + fl * 17 + day * 7) % 11) < 3) ctx.fillRect(x + 2, y + 1, 16, 16);
+    }
+  }
+}
+
 function render(now) {
   if (!org || !layouts.size) return;
   const frame = Math.floor(now / 180);
@@ -1689,7 +1877,7 @@ function render(now) {
   for (const g of L.gates ?? []) drawGate(ctx, g, (player.floor === floorNo && gateOpen(g) && Math.abs(player.x - (g.x + g.w / 2)) < 20 && Math.abs(player.y - g.y) < 24) || passing(g));
   const list = [];
   for (const [id, spot] of spots) {
-    if (spot.floor !== floorNo || !people.get(id)) continue;
+    if (spot.floor !== floorNo || !people.get(id) || spot.hidden) continue; // 숨은 자리(부르기 전 청소개미)
     list.push({ y: spot.y + (spot.kind === 'seat' || spot.kind === 'stand' ? 20 : spot.kind === 'exec' ? (spot.dir === 'right' ? spot.len - 2 : 36) : 40), draw: () => {
       const state = people.get(id);
       const mode = modeOf(state, now);
@@ -1759,6 +1947,7 @@ function render(now) {
     player.smoking = false;
     updateHint();
   }
+  if (floorNo === OUT) drawOutsidePeople(list, ctx);
   if (floorNo === LOBBY) {
     for (const n of npcs) {
       if (n.hidden) continue;
@@ -1785,12 +1974,15 @@ function render(now) {
         drawWalker(player.canvas.getContext('2d'), people.get('founder').look, player.dir, step);
       }
       ctx.drawImage(player.canvas, Math.round(player.x - 8), Math.round(player.y - 20));
+      if (player.floor === OUT && raining() && !(L.smokeArea && inside(player.x, player.y, L.smokeArea))) drawUmbrella(ctx, Math.round(player.x), Math.round(player.y), '#2b2f36'); // 비 오는 밖에선 우산
       if (player.smoking) drawSmoking(ctx, now);
     } });
   }
   list.sort((a, b) => a.y - b.y);
   for (const entry of list) entry.draw();
   if (players >= 2) for (const f of L.furniture) if (f.type === 'pingpong') drawBall(ctx, f, now);
+  if (L.outside) drawBus(ctx, L);
+  drawNight(ctx, L);
   if (L.outside) drawWeatherFx(ctx, L, now);
   syncFloatTags(now);
   placePlayerTags();
@@ -1905,6 +2097,7 @@ function frame(now) {
   noticePlayer(now);
   updateTrips(dt);
   updateNpcs(dt);
+  updateOutside(now, dt);
   render(now);
 }
 function loop(now) {
@@ -1994,7 +2187,7 @@ function buildOverlay() {
     const side = exec && spot.dir === 'right'; // 이름표는 책상 아래, 아이콘은 머리 위
     const flip = spot.kind === 'cubicle' && spot.flip; // 마주 앉는 윗줄: 이름표는 자리 위쪽
     if (stand) { // 카운터 뒤 바리스타: 이름표는 캐릭터 오른쪽 위
-      overlayItems.push({ id, place, node: name, icon, bubble, anchor: 'left', x: spot.x + 15, y: spot.y - 2, iconY: spot.y - 6 });
+      overlayItems.push({ id, place, node: name, icon, bubble, anchor: 'left', x: spot.x + 14, y: spot.y - 9, iconY: spot.y - 6 });
       return;
     }
     overlayItems.push({
@@ -2004,7 +2197,7 @@ function buildOverlay() {
       iconY: seat ? (spot.dir === 'down' ? spot.y - 22 : spot.y - 8) : side ? spot.y + spot.len / 2 - 20 : exec ? spot.y + 1 : flip ? spot.y + 14 : spot.y + 10,
     });
   };
-  for (const [id, spot] of spots) if (spot.floor === floorNo) addPerson(id, spot, 'desk');
+  for (const [id, spot] of spots) if (spot.floor === floorNo && !spot.hidden) addPerson(id, spot, 'desk');
   for (const [id, seat] of meetSeats) if (seat.floor === floorNo) addPerson(id, seat, 'meeting');
   for (const [id, seat] of boardSeats) if (seat.floor === floorNo) addPerson(id, seat, 'board');
   buildPlayerTags();
@@ -2309,6 +2502,8 @@ function drawWeatherIcon(kind) {
 function showWeather(w) {
   const box = $('weather');
   weatherNow = w ? { kind: weatherKind(w.code, w.day), temp: w.temp } : null;
+  const forced = new URLSearchParams(location.search).get('weather'); // 시험용: ?weather=rain · snow · clear
+  if (forced) weatherNow = { kind: forced, temp: weatherNow?.temp ?? 15 };
   if (!w) { box.hidden = true; return; }
   box.hidden = false;
   drawWeatherIcon(weatherKind(w.code, w.day));
@@ -2510,7 +2705,7 @@ function handle(event) {
         document.title = `${org.company.name} 사무실`;
         $('brand-name').textContent = org.company.name;
       }
-      if (org.floors.length === 1) document.querySelector('.keys').textContent = '방향키 · WASD 걷기 · E 말 걸기 · 앉기 · 쓰기(커피 · 소파 · 화장실 …) · 문 · 전화 · 입구 매트에서 로비로 · 직원 누르면 직원 카드 · Enter 채팅 · Esc 걷기로';
+      if (org.floors.length === 1) document.querySelector('.keys').textContent = '방향키 · WASD 걷기 · E 말 걸기 · 앉기 · 쓰기(커피 · 소파 · 화장실 …) · 문 · 전화 · M 바로 이동 · 직원 누르면 직원 카드 · Enter 채팅 · Esc 걷기로';
       meetingOn = event.meeting;
       gatePass = Boolean(event.gate?.passed);
       connected = true;
@@ -2625,10 +2820,16 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if ($('move-menu') && /^Digit[1-9]$/.test(e.code)) { // 이동 메뉴: 숫자 키
+    const d = moveSpots()[Number(e.code.slice(5)) - 1];
+    if (d) { moveTo2(d); e.preventDefault(); return; }
+  }
+  if (e.code === 'KeyM') { toggleMove(); e.preventDefault(); return; }
   if (e.key === 'Escape') {
     closeProfile();
     closePhone();
     closeNews();
+    closeMove();
   } else if (MOVE[e.code]) {
     keys.add(MOVE[e.code]);
     e.preventDefault();
@@ -2670,6 +2871,7 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 $('stop').addEventListener('click', () => api('/stop'));
+$('move-btn').addEventListener('click', (e) => { e.currentTarget.blur(); toggleMove(); });
 $('reset').addEventListener('click', async () => {
   const res = await api('/reset');
   if (!res.ok) addMessage({ type: 'system', text: await res.text() });
@@ -2681,6 +2883,83 @@ $('scene').addEventListener('mousemove', (e) => {
   $('scene').style.cursor = phoneAt(p.x, p.y) ? 'pointer' : '';
 });
 $('scene').addEventListener('mouseleave', () => setHover(null));
+// ── 바로 이동 (M) ─────────────────────────────────────
+// 오늘 아직 출입 게이트를 지나지 않았으면 게이트 안쪽(사무실 · 엘리베이터 앞)으로 바로 가지 않고, 게이트 앞에서 비밀번호를 묻는다
+function moveSpots() {
+  const out = [];
+  const f1 = layouts.get(1);
+  const lobby = layouts.get(LOBBY);
+  const outside = layouts.get(OUT);
+  const rest = (L, label) => L?.rest.find((r) => r.label === label);
+  const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  if (spots.has('founder')) out.push({ label: '내 자리', inside: true, go: () => { player.using = null; seatPlayer(); showFloor(spots.get('founder').floor); } });
+  if (f1) out.push({ label: '사무실 입구', inside: true, floor: 1, ...mid(f1.stairs) });
+  const coffee = rest(f1, '커피');
+  if (coffee) out.push({ label: '탕비실', inside: true, floor: 1, x: coffee.x, y: coffee.y + 10 });
+  const wash = rest(f1, '손 씻기');
+  if (wash) out.push({ label: '화장실', inside: true, floor: 1, x: wash.x + 8, y: wash.y });
+  if (lobby) {
+    out.push({ label: '로비 · 엘리베이터 앞', inside: true, floor: LOBBY, ...mid(lobby.links[1]) });
+    const order = rest(lobby, '주문');
+    if (order) out.push({ label: '로비 카페', floor: LOBBY, x: order.x, y: order.y + 8 });
+    const t = lobby.tenants?.[0];
+    if (t) out.push({ label: '다른 회사들', floor: LOBBY, x: t.zone.x + t.zone.w / 2 + 14, y: t.zone.y + t.zone.h / 2 });
+  }
+  if (outside) {
+    out.push({ label: '건물 밖', floor: OUT, ...mid(outside.stairs), dy: 14 });
+    if (outside.smokeArea) out.push({ label: '흡연 구역', floor: OUT, ...mid(outside.smokeArea) });
+  }
+  return out;
+}
+
+// (x, y) 에서 가장 가까운 설 수 있는 곳
+function freeNear(floor, x, y) {
+  if (!blocked(x, y, floor, true)) return { x, y };
+  for (let r = 2; r <= 40; r += 2) {
+    for (const [dx, dy] of [[0, r], [0, -r], [r, 0], [-r, 0], [r, r], [-r, r], [r, -r], [-r, -r]]) {
+      if (!blocked(x + dx, y + dy, floor, true)) return { x: x + dx, y: y + dy };
+    }
+  }
+  return { x, y };
+}
+
+function moveTo2(d) {
+  closeMove();
+  closePhone();
+  closeNews();
+  if (d.inside && !gatePass && layouts.has(LOBBY)) { // 게이트 앞에서 비밀번호부터
+    const g = layouts.get(LOBBY).gates?.[1];
+    if (g) { d = { floor: LOBBY, x: g.x + g.w / 2, y: g.y + 16 }; setTimeout(openGatePrompt, 200); }
+  }
+  if (d.go) { d.go(); buildPlayerTags(); updateHint(); return; }
+  player.using = null;
+  player.seated = false;
+  const p = freeNear(d.floor, d.x, d.y + (d.dy ?? 0));
+  player.floor = d.floor;
+  player.x = p.x;
+  player.y = p.y;
+  showFloor(d.floor);
+  refreshPerson('founder');
+  buildPlayerTags();
+  updateHint();
+}
+
+function openMove() {
+  closeMove();
+  const menu = el('div', 'phone-menu move-menu');
+  menu.id = 'move-menu';
+  menu.append(el('strong', '', '바로 이동 · 숫자 키'));
+  moveSpots().forEach((d, i) => {
+    const btn = el('button', '', `${i + 1}  ${d.label}`);
+    btn.type = 'button';
+    btn.onclick = () => moveTo2(d);
+    menu.append(btn);
+  });
+  $('stage-wrap').append(menu);
+}
+function closeMove() { $('move-menu')?.remove(); }
+function toggleMove() { if ($('move-menu')) closeMove(); else openMove(); }
+
 // 대표 책상 전화기 (drawExecSide 의 전화기 자리). 누르거나, 자리에 앉아서 · 곁에 서서 E
 function phoneBox(floor = floorNo) {
   const spot = spots.get('founder');

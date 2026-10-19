@@ -706,12 +706,12 @@ function bins(p, x, y) {
 // 움직이는 소품 — 서버 랙 · 복합기 · 팩스 불빛 (office.js 가 매 프레임 부른다)
 export function drawLive(ctx, f, t) {
   const p = (color, x, y, w = 1, h = 1) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
-  if (f.type === 'road') { // 위 차선은 오른쪽으로, 아래 차선은 왼쪽으로 차가 지나간다 (차선마다 같은 속도라 겹치지 않는다)
+  if (f.type === 'road') { // 우측통행: 위 차선은 왼쪽으로, 아래 차선은 오른쪽으로 (차선마다 같은 속도라 겹치지 않는다). 맨 위는 버스 전용차로 (office.js)
     const span = f.w + 60;
-    for (const [speed, offset, color, lane, dir] of [[0.05, 0, '#c0392b', 0, 'right'], [0.05, 290, '#f2f2f2', 0, 'right'], [0.04, 120, '#3d5a80', 1, 'left'], [0.04, 400, '#e0a63f', 1, 'left']]) {
+    for (const [speed, offset, color, lane, dir] of [[0.05, 0, '#c0392b', 0, 'left'], [0.05, 290, '#f2f2f2', 0, 'left'], [0.04, 120, '#3d5a80', 1, 'right'], [0.04, 400, '#e0a63f', 1, 'right']]) {
       const k = (t * speed + offset) % span;
       const x = dir === 'right' ? k - 30 : f.w - k;
-      car(p, Math.round(x), f.y + (lane ? Math.round(f.h / 2) + 6 : 8), color, dir);
+      car(p, Math.round(x), f.y + (lane ? 46 : 25), color, dir);
     }
     return;
   }
@@ -905,6 +905,12 @@ const DRAW = {
     const c = f.x + Math.round(f.w / 2);
     p('#b8860b', c - 9, f.y + 2, 6, 6); p('#d4a92a', c - 3, f.y + 1, 6, 7); p('#b8860b', c + 3, f.y + 2, 7, 6);
     p('#8a6a10', c - 11, f.y + 7, 1, 3); p('#8a6a10', c - 1, f.y + 8, 1, 3); p('#8a6a10', c + 8, f.y + 7, 1, 3); p('#8a6a10', c - 10, f.y, 2, 1);
+  },
+  busstop: (p, f) => { // 위에서 본 정류장 — 뒤쪽 광고판 · 유리 지붕 · 벤치 · 표지판 기둥
+    p('#2b3440', f.x, f.y, f.w, 4); p('#f2d27a', f.x + 4, f.y + 1, 18, 2); p('#8fc3e6', f.x + 26, f.y + 1, 18, 2);
+    p('#9fd0ee', f.x, f.y + 4, f.w, 6); p('#c4e6f6', f.x + 1, f.y + 5, f.w - 2, 1);
+    p('#8d6a50', f.x + 6, f.y + 10, f.w - 12, 4); p('#7a5a43', f.x + 6, f.y + 13, f.w - 12, 1);
+    p('#3a3f48', f.x + f.w - 3, f.y - 10, 2, f.h + 10); p('#2f6fb3', f.x + f.w - 6, f.y - 14, 8, 6); p('#ffffff', f.x + f.w - 4, f.y - 12, 4, 2);
   },
   tenantdoor: (p, f) => { p(f.color ?? '#5a5f6b', f.x, f.y, f.w, f.h); p('#c4e6f6', f.x + 1, f.y + 3, f.w - 2, f.h - 6); p('#f2d27a', f.x + 1, f.y + Math.round(f.h / 2), f.w - 2, 2); },
   gatepost: (p, f) => { p('#5c6270', f.x, f.y, f.w, f.h); p('#c9ced6', f.x + 1, f.y + 1, f.w - 2, f.h - 2); p('#2b2f36', f.x + 2, f.y + 2, f.w - 4, 3); },
@@ -1102,7 +1108,7 @@ export function makeLobby(org, inside, outsideNo = -1) {
   const ry = gy + 44;
   f('reception', rx, ry, 96, 22);
   f('stool', rx + 38, ry - 22, 20, 20); // 안내개미 자리 (그림은 사람이 그린다)
-  for (const s of org.staff) if (s.post === 'lobby') L.seats.push({ id: s.id, x: rx + 38, y: ry - 22, dir: 'down' });
+  for (const s of org.staff) if (s.post === 'lobby') L.seats.push({ id: s.id, x: rx + 40, y: ry - 21, dir: 'down', stand: true }); // 서서 정면 — 얼굴 · 머리 모양이 보이게
   L.labels.push({ name: '안내', x: rx + 38, y: ry + 24 });
   // 카페: 게이트 오른쪽 아래 카운터(주문 자리), 그 아래 원형 테이블 둘(마주 앉는 자리)
   const kx = right - 132;
@@ -1157,7 +1163,7 @@ export function makeOutside(org, inside) {
   const { W, H } = inside;
   const left = 18;
   const right = W - 18;
-  const bh = 70; // 흡연 부스 높이
+  const bh = 56; // 흡연 부스 높이
   const acrossY = H - 52; // 길 건너 가게
   const roadY = acrossY - 64;
   const wallBottom = roadY - (14 + bh + 36);
@@ -1172,30 +1178,36 @@ export function makeOutside(org, inside) {
   f('road', 0, roadY, W, acrossY - roadY);
   f('shops', 0, acrossY, W, H - acrossY);
   for (const [name, x] of [['편의점', 40], ['카페', 160], ['김밥집', 290], ['약국', 410]]) L.labels.push({ name, x, y: acrossY + 16 });
-  // 흡연 부스: 유리벽, 왼쪽이 열려 있다. 안에 벤치 · 스탠드 재떨이 · 공기청정기
-  const bw = 132;
-  const bx = right - bw - 10;
-  const by = wallBottom + 14;
+  // 흡연 부스: 건물 벽에 딱 붙인 유리벽, 입구는 아래(보도 쪽) 가운데. 안에 벤치 · 스탠드 재떨이 · 공기청정기.
+  // 부스 아래와 정류장 지붕 사이로 사람이 지나간다 (정류장 줄을 뚫고 돌아가지 않게)
+  const bw = 84;
+  const bx = right - bw - 36;
+  const by = wallBottom;
   const glass = (x, y, w, h) => L.walls.push({ x, y, w, h, dir: w > h ? 'h' : 'v', glass: true });
-  glass(bx, by, bw, 4); glass(bx + bw - 4, by, 4, bh); glass(bx, by + bh - 4, bw, 4);
-  glass(bx, by, 4, 24); glass(bx, by + bh - 24, 4, 24);
+  glass(bx, by, bw, 4); glass(bx, by, 4, bh); glass(bx + bw - 4, by, 4, bh);
+  glass(bx, by + bh - 4, 28, 4); glass(bx + bw - 28, by + bh - 4, 28, 4);
   f('booth', bx, by, bw, bh, false);
   L.smokeArea = { x: bx + 4, y: by + 4, w: bw - 8, h: bh - 8 };
-  f('bench', bx + 30, by + 8, 56, 10);
-  f('ashtray', bx + 74, by + 38, 8, 12);
-  f('purifier', bx + bw - 22, by + bh - 24, 14, 18);
+  f('bench', bx + 18, by + 8, 48, 10);
+  f('ashtray', bx + 10, by + 30, 8, 12);
+  f('purifier', bx + bw - 22, by + bh - 26, 14, 18);
   L.labels.push({ name: '흡연 구역', x: bx + 2, y: by - 13 });
   // 건물 벽 간판, 보도 소품
-  f('sign', L.door.x + 44, wallBottom - 46, 100, 20, false);
-  L.labels.push({ name: org.company?.name ?? '', x: L.door.x + 52, y: wallBottom - 41 });
+  f('sign', L.door.x + 74, wallBottom - 46, 100, 20, false); // 미는 문 옆 유리 위 간판
+  L.labels.push({ name: org.company?.name ?? '', x: L.door.x + 82, y: wallBottom - 41 });
   f('bikes', 170, wallBottom + 8, 46, 16);
-  for (const lx of [30, Math.round(W / 2) + 10]) f('lamp', lx, roadY - 16, 6, 6);
-  for (const tx of [96, 236, 300]) f('tree', tx, roadY - 22, 18, 16);
+  for (const lx of [30, 288]) f('lamp', lx, roadY - 16, 6, 6); // 오른쪽 가로등은 버스 정류장 바로 왼쪽
+  for (const tx of [108, 194]) f('tree', tx, roadY - 22, 18, 16); // 벤치 양옆 (14칸 띄워)
+  // 버스 정류장: 유리 지붕 · 벤치 · 표지판. 저녁엔 다른 회사 사람들이 줄 서서 버스(office.js)를 타고, 아침엔 내려서 건물로 들어간다
+  f('busstop', 300, roadY - 30, 64, 16);
+  L.busStop = { x: 300, y: roadY - 8, w: 64 };
+  L.busLane = roadY + 2; // 버스 전용차로 (도로 맨 위)
+  L.labels.push({ name: '버스 정류장', x: 302, y: roadY - 44 });
   f('bench', 140, roadY - 22, 40, 10);
-  f('scooter', 270, roadY - 20, 22, 12);
-  // 청소개미는 부르기 전까지 가로수 옆 벤치에 앉아 있다
+  f('scooter', bx + bw - 30, roadY - 17, 22, 12); // 흡연 부스 앞 도로가
+  // 청소개미(post 'outside')는 평소엔 보이지 않는다 — 부르면 정문에서 나타나 달려오고, 끝나면 정문으로 나가 사라진다
   L.seats = [];
-  for (const s of org.staff) if (s.post === 'outside') L.seats.push({ id: s.id, x: 150, y: roadY - 34, dir: 'down', bench: true });
+  for (const s of org.staff) if (s.post === 'outside') L.seats.push({ id: s.id, x: L.door.x + 5, y: wallBottom + 2, dir: 'down', hidden: true });
   L.blockers.push(...L.walls, ...L.furniture.filter((v) => v.block));
   return L;
 }
@@ -1209,34 +1221,51 @@ export function drawOutside(ctx, L) {
     for (let x = r % 2 ? 6 : 0; x < L.W; x += 12) p('#b8b1a5', x, y, 1, 8);
   }
   p('#8f8a80', 0, L.roadY - 3, L.W, 3); p('#a9a397', 0, L.roadY - 3, L.W, 1); // 연석
-  // 건물 벽: 벽돌, 위 처마, 창, 유리문
-  p('#7a4b38', 0, 0, L.W, L.wallBottom);
-  for (let y = 4, r = 0; y < L.wallBottom; y += 6, r += 1) {
-    p('#6a3f2f', 0, y, L.W, 1);
-    for (let x = r % 2 ? 7 : 0; x < L.W; x += 14) p('#6a3f2f', x, y, 1, 6);
-  }
-  p('#3a3f48', 0, 0, L.W, 4); p('#555b66', 0, 4, L.W, 1);
-  const door = L.door;
-  const win = (x, y) => { p('#2f3340', x, y, 30, 30); p('#9fd0ee', x + 2, y + 2, 26, 26); p('#eef9ff', x + 2, y + 2, 26, 2); p('#2f3340', x + 14, y + 2, 2, 26); };
-  for (let wy = L.wallBottom - 48; wy >= 10; wy -= 44) { // 1층 창 줄, 위층 창 줄들
-    for (let x = 12; x < L.W - 30; x += 52) {
-      if (wy === L.wallBottom - 48 && x + 30 > door.x - 4 && x < door.x + door.w + 110) continue; // 1층 문 · 간판 자리
-      win(x, wy);
+  // 건물: 유리 커튼월 고층 빌딩 — 위층은 푸른 유리 패널 격자(층마다 띠 · 반사), 1층은 높은 유리 로비(안이 밝다),
+  // 정문은 가운데가 갈라지는 자동문(위에 센서), 옆에 밀어서 여는 유리문, 문 위엔 조명 달린 차양
+  const wb = L.wallBottom;
+  const lobbyTop = wb - 52;
+  const GLASS = ['#5d8db3', '#6a9bc0', '#5a88ad', '#76a7cb', '#628fb6'];
+  p('#22303d', 0, 0, L.W, wb);
+  for (let y = 8, fl = 0; y < lobbyTop - 6; y += 22, fl += 1) {
+    for (let x = 0, col = 0; x < L.W; x += 20, col += 1) {
+      p(GLASS[(col + fl * 2) % GLASS.length], x + 1, y, 18, 18);
+      p('#9cc6e4', x + 1, y, 18, 1);
+      if ((col + fl) % 7 === 0) p('rgba(255,255,255,0.22)', x + 5, y + 3, 2, 12); // 반사 줄
     }
-    p('#5e3a2b', 0, wy + 36, L.W, 2); // 층 사이 띠
+    p('#1a2530', 0, y + 18, L.W, 4); // 층 사이 띠
   }
-  p('#2f3340', door.x - 2, L.wallBottom - 38, door.w + 4, 38);
-  p('#9fd0ee', door.x, L.wallBottom - 36, door.w, 36); p('#c4e6f6', door.x + 1, L.wallBottom - 35, door.w / 2 - 2, 34);
-  p('#2f3340', door.x + door.w / 2 - 1, L.wallBottom - 36, 2, 36); p('#c9a227', door.x + door.w / 2 - 4, L.wallBottom - 20, 2, 6); p('#c9a227', door.x + door.w / 2 + 2, L.wallBottom - 20, 2, 6);
+  p('#3a4552', 0, 0, L.W, 7); p('#56626f', 0, 6, L.W, 1); // 옥상 난간
+  p('#1a2530', 0, lobbyTop - 3, L.W, 3);
+  for (let x = 0; x < L.W; x += 16) {
+    p('#a8d0ea', x + 1, lobbyTop, 15, wb - lobbyTop); p('#d6ecf7', x + 1, lobbyTop, 15, 2); p('#f3e6c4', x + 1, lobbyTop + 30, 15, 2); // 1층 유리 · 안쪽 조명
+    p('#2a3846', x, lobbyTop, 1, wb - lobbyTop);
+  }
+  const door = L.door;
+  const push = { x: door.x + door.w + 8, w: 18 };
+  p('#2b3440', door.x - 14, lobbyTop - 8, push.x + push.w + 14 - (door.x - 14), 6); // 차양
+  for (let x = door.x - 10; x < push.x + push.w + 10; x += 10) p('#f2d27a', x, lobbyTop - 2, 2, 1);
+  // 자동문 — 두 짝, 가운데 틈, 위에 센서(초록불)
+  p('#3a4552', door.x - 2, wb - 40, door.w + 4, 40);
+  p('#b9e0f5', door.x, wb - 38, door.w / 2 - 1, 38); p('#b9e0f5', door.x + door.w / 2 + 1, wb - 38, door.w / 2 - 1, 38);
+  p('#e8f6fd', door.x + 2, wb - 35, 2, 28); p('#e8f6fd', door.x + door.w / 2 + 3, wb - 35, 2, 28);
+  p('#1a2530', door.x + door.w / 2 - 1, wb - 38, 2, 38);
+  p('#1a2530', door.x + door.w / 2 - 5, wb - 45, 10, 4); p('#4ccb7a', door.x + door.w / 2 - 1, wb - 44, 2, 2);
+  // 밀어서 여는 문 — 한 짝, 세로 손잡이
+  p('#3a4552', push.x - 1, wb - 40, push.w + 2, 40);
+  p('#b9e0f5', push.x + 1, wb - 38, push.w - 2, 38); p('#e8f6fd', push.x + 3, wb - 35, 2, 28);
+  p('#c9ced6', push.x + push.w - 6, wb - 27, 2, 14); p('#8f97a3', push.x + push.w - 6, wb - 27, 2, 1);
   p('#5b5148', L.stairs.x, L.stairs.y, L.stairs.w, L.stairs.h); p('#6e6357', L.stairs.x + 2, L.stairs.y + 2, L.stairs.w - 4, L.stairs.h - 4); // 발판
   for (const f of L.furniture) DRAW[f.type]?.(p, f);
   for (const w of L.walls) glassRect(p, w);
 }
 
 // 차도: 아스팔트, 가운데 점선, 문 앞 횡단보도 (차는 drawLive)
+// 우측통행 — 위(건물 쪽)부터 버스 전용차로(파란 선) · 왼쪽으로 가는 차로 · 노란 중앙선 · 오른쪽으로 가는 차로
 function road(p, x, y, w, h) {
   p('#3b3f46', x, y, w, h); p('#2f3339', x, y, w, 2);
-  const mid = y + Math.round(h / 2) - 1;
+  p('#2f6fb3', x, y + 21, w, 2); // 버스 전용차로
+  const mid = y + 41;
   for (let lx = x + 4; lx < x + w; lx += 24) p('#e8d36a', lx, mid, 12, 2);
   for (let cy = y + 6; cy < y + h - 4; cy += 6) p('#e6e2d9', 52, cy, 46, 3);
 }

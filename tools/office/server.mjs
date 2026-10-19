@@ -312,6 +312,7 @@ function trim(map, max) {
 // "깐깐개미 과장, …" "기획팀 깐깐개미 과장, …"처럼 직원 이름으로 시작하면 그 직원에게 바로 간다.
 // 팀 이름만 부르거나("기획팀, …") 실장을 부르면 실장이 나눠 맡긴다.
 // 직원 파일은 .claude/agents 아래 어디에 있어도 된다 (폴더는 사람이 보기 위한 정리)
+// 직원 파일이 없어도 staff 에 talk 가 있으면 부를 수 있다 — 명부의 성격 · 말버릇으로 대답만 한다 (안내개미)
 function agentFiles(dir) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -320,7 +321,7 @@ function agentFiles(dir) {
 const AGENT_FILES = new Map(agentFiles(path.join(REPO, '.claude', 'agents'))); // 에이전트 이름 -> 파일
 const AGENTS = new Set(AGENT_FILES.keys());
 const DIRECT = [...STAFF.values()]
-  .filter((s) => !s.human && AGENTS.has(agentOf(s)))
+  .filter((s) => !s.human && (AGENTS.has(agentOf(s)) || s.talk))
   .sort((a, b) => b.name.length - a.name.length);
 const PREFIXES = [...new Set(ORG.depts.map((d) => d.name))].sort((a, b) => b.length - a.length);
 
@@ -348,6 +349,22 @@ function officeNote(id, scene) {
   if (seen?.near) parts.push('대표가 바로 옆에 와 있음');
   if (word) parts.push(`마지막 보고: ${word}`);
   return `(사무실 화면 메모 · ${parts.join(' · ')}. 화면 속 움직임은 사무실 연출이다)`;
+}
+
+// 말만 하는 직원(talk)의 시스템 프롬프트. 도구가 없고 프로젝트 설정 · CLAUDE.md 를 싣지 않는다
+function talkPrompt(s) {
+  const p = s.persona ?? {};
+  const dept = (id) => ORG.depts.find((d) => d.id === id)?.name ?? '';
+  const roster = ORG.staff.filter((v) => !v.human && v.id !== s.id && v.id !== 'temp').map((v) => `${dept(v.dept)} ${staffName(v.id)}(${v.role})`).join(' · ');
+  return [
+    `너는 ${COMPANY} 사무실 ${dept(s.dept)}의 ${staffName(s.id)}다. 하는 일: ${s.role}.`,
+    p.about && `성격: ${p.about}.`,
+    `말버릇: 웃음은 ${p.laugh || '없음'}, 말끝은 ${p.end || '자연스럽게'}. 예: ${(p.lines ?? []).map((l) => `"${l}"`).join(' ')}`,
+    `사무실 사람들: ${roster}. 로비에는 카페와 다른 회사들(${(ORG.tenants ?? []).map((t) => t.name).join(' · ')})이 있다.`,
+    '말을 거는 사람은 이 회사 대표다. 한국어로, 그 성격 그대로 한두 문장(길어도 세 문장)으로 대답한다.',
+    '도구가 없다 — 파일 · 코드 · 명령은 볼 수도 할 수도 없다. 일을 맡기려 하면 실장에게 말해 달라고 안내한다.',
+    '선을 넘는 표현(노골적인 성적 묘사 · 모욕)은 하지 않는다.',
+  ].filter(Boolean).join('\n');
 }
 
 // ── 직원 카드 ───────────────────────────────────────
@@ -730,7 +747,13 @@ async function run(lane, text, target, scene) {
       },
       stderr: (data) => process.stderr.write(`[claude] ${data}`),
     };
-    if (target) options.agent = agentOf(STAFF.get(target)); // 그 직원이 세션 주인이 된다
+    const s = target ? STAFF.get(target) : null;
+    if (s && !AGENTS.has(agentOf(s))) { // 말만 하는 직원
+      Object.assign(options, {
+        systemPrompt: talkPrompt(s), model: 'sonnet', tools: [], settingSources: [], strictMcpConfig: true,
+        canUseTool: async () => ({ behavior: 'deny', message: '말만 하는 자리다.' }),
+      });
+    } else if (s) options.agent = agentOf(s); // 그 직원이 세션 주인이 된다
     else options.systemPrompt = { type: 'preset', preset: 'claude_code', append: OFFICE_NOTE };
     const session = query({ prompt, options });
     for await (const msg of session) onMessage(ctx, msg);

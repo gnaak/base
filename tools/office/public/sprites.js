@@ -334,15 +334,22 @@ export function drawWalker(ctx, look, dir = 'down', step = -1) {
   }
   // 머리
   p(OUT, 3, 0, 10, 10); p(OUT, 2, 1, 12, 8);
+  const long = look.style === 'long';
+  const soft = long || look.style === 'bob'; // 긴머리 · 단발: 볼터치
   if (dir === 'up') {
     p(hair, 3, 1, 10, 8); p(light, 5, 1, 4, 1);
+    if (long) p(hair, 4, 9, 8, 4); // 등까지 내려온 머리
   } else if (side) {
     p(skin, 3, 3, 7, 6); p(hair, 3, 1, 10, 3); p(hair, 9, 3, 4, 5); p(light, 5, 1, 3, 1);
+    if (long) p(hair, 9, 8, 4, 5);
     p('#2b2226', 4, 5, 1, 2); p(look.skin[1], 3, 7, 2, 1);
+    if (soft) p('#e8a0a8', 5, 7, 1, 1);
   } else {
     p(skin, 3, 3, 10, 6); p(hair, 3, 1, 10, 3); p(hair, 3, 3, 1, 3); p(hair, 12, 3, 1, 3); p(light, 5, 1, 4, 1);
-    if (look.style === 'long' || look.style === 'bob') { p(hair, 2, 3, 2, 6); p(hair, 12, 3, 2, 6); }
+    if (long) { p(OUT, 1, 3, 3, 11); p(OUT, 12, 3, 3, 11); p(hair, 2, 3, 2, 10); p(hair, 12, 3, 2, 10); p('#f2a3ad', 11, 1, 2, 1); } // 어깨 아래까지 · 머리핀
+    else if (look.style === 'bob') { p(hair, 2, 3, 2, 6); p(hair, 12, 3, 2, 6); }
     p('#2b2226', 6, 5, 1, 2); p('#2b2226', 9, 5, 1, 2); p(look.skin[1], 7, 8, 2, 1);
+    if (soft) { p('#e8a0a8', 4, 7, 1, 1); p('#e8a0a8', 11, 7, 1, 1); }
   }
   ctx.restore();
 }
