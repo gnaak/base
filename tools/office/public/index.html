@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="office-token" content="__OFFICE_TOKEN__">
+  <title>사무실</title>
+  <link rel="stylesheet" href="/office.css">
+  <script type="module" src="/office.js"></script>
+</head>
+<body>
+  <main class="app">
+    <section class="floor-area" aria-label="사무실">
+      <div class="floor-bar">
+        <div class="brand"><strong id="brand-name"></strong><span>사무실</span></div>
+        <nav class="floors" id="floors" aria-label="층"></nav>
+        <div class="clock">
+          <span id="clock-time"></span>
+          <span class="weather" id="weather" hidden><canvas id="weather-icon" width="12" height="12"></canvas><span id="weather-text"></span></span>
+        </div>
+        <div class="hud" id="hud">
+          <span class="hud-row"><span class="hud-dot"></span><span id="hud-conn">연결 중</span></span>
+          <span class="hud-row" id="hud-work">쉬는 중</span>
+          <span class="hud-row" id="hud-approve">결재 없음</span>
+        </div>
+      </div>
+      <div class="stage-wrap" id="stage-wrap">
+        <div class="stage" id="stage">
+          <canvas id="scene"></canvas>
+          <div class="overlay" id="overlay"></div>
+        </div>
+        <section class="progress" id="progress" aria-label="진행 상황">
+          <button type="button" class="progress-head" id="progress-toggle" title="일을 맡기면 실장과 직원이 무엇을 생각하고 하는지 여기에 뜹니다. 줄을 누르면 전부 보입니다">
+            <strong>진행 상황</strong><span id="progress-state">쉬는 중</span><span class="progress-fold" id="progress-fold">접기</span>
+          </button>
+          <ol class="steps" id="steps"></ol>
+        </section>
+        <section class="profile" id="profile" aria-label="직원 카드" hidden></section>
+      </div>
+      <div class="keys">방향키 · WASD 걷기 · E 말 걸기 · 앉기 · 계단 오르기 · Q 계단 내려가기 · Enter 채팅 · Esc 채팅 칸 비우고 걷기로</div>
+    </section>
+    <aside class="ceo" aria-label="대표 책상">
+      <div class="ceo-head">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-tab="desk">대표 책상</button>
+          <button type="button" class="tab" data-tab="stats">현황표</button>
+        </div>
+        <div class="sub" id="ceo-sub">일을 맡기고 결재합니다</div>
+      </div>
+      <div class="approvals" id="approvals"></div>
+      <div class="log" id="log"></div>
+      <div class="stats" id="stats" hidden></div>
+      <form class="composer" id="composer">
+        <textarea id="input" rows="3" aria-label="대표 책상에 쓰기"></textarea>
+        <div class="row">
+          <button type="button" class="btn" id="reset">새 대화</button>
+          <button type="button" class="btn" id="stop">중지</button>
+          <button type="submit" class="btn main" id="send">보내기</button>
+        </div>
+      </form>
+    </aside>
+  </main>
+</body>
+</html>

@@ -1,0 +1,2141 @@
+import { marked } from '/vendor/marked.js';
+import DOMPurify from '/vendor/purify.js';
+import { drawCubicle, drawCubiclePerson, drawExecDesk, drawExecPerson, drawExecSide, drawExecSidePerson, drawSeat, drawWalker, lookFor } from '/sprites.js';
+import { makeLayout, makeOutside, drawScene, drawOutside, drawTvScreen, drawBall, drawLive } from '/scene.js';
+
+const token = document.querySelector('meta[name="office-token"]').content;
+const $ = (id) => document.getElementById(id);
+
+let org = null;
+const OUT = 0; // 층이 하나면 입구 밖(흡연 구역)을 층 0 으로 둔다
+let floorNo = 1; // 보고 있는 층
+let aspect = 0;
+let scale = 2;
+let meetingOn = false;
+let founderBusyUntil = 0;
+let connected = false;
+let busy = false;
+let busySince = 0;
+let queued = 0;
+let usage = { today: {}, total: {} };
+let usageRange = 'today';
+const layouts = new Map(); // 층 -> 배치
+const backgrounds = new Map(); // 층 -> 배경 캔버스
+const people = new Map(); // 직원 id -> 상태 (place: desk · rest · meeting · board, at: 서 있던 곳)
+const spots = new Map(); // 직원 id -> 자기 자리
+const meetSeats = new Map(); // 직원 id -> 회의실 자리 (주간회의)
+const boardSeats = new Map(); // 직원 id -> 이사회실 자리 (심사부가 일할 때)
+const visits = new Map(); // 쉬러 간 직원 id -> { floor, idx, until }
+const trips = new Map(); // 걷는 중인 직원 id -> 길
+const errands = new Map(); // 다른 직원 자리에 들른 직원 id -> { floor, x, y, dir, to, kind, lines, until }
+const finished = new Map(); // 방금 일을 끝낸 직원 id -> 시각 (다음 직원에게 일을 넘기러 간다)
+const restSprites = new Map(); // 직원 id -> { key, canvas }
+const floatTags = new Map(); // 걷거나 쉬는 직원 이름표
+let overlayItems = [];
+
+// 대표 캐릭터
+const player = { floor: 1, x: 0, y: 0, dir: 'up', seated: true, moving: false, walk: 0, placed: false, target: null, canvas: null, drawn: '' };
+const keys = new Set();
+
+const api = (path, body) =>
+  fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Office-Token': token },
+    body: JSON.stringify(body ?? {}),
+  });
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function offscreen(w, h) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  return canvas;
+}
+player.canvas = offscreen(16, 22);
+
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 저장 못 해도 화면은 돈다 */ } },
+};
+
+const deptOf = (person) => org.depts.find((d) => d.id === person.dept);
+const label = (person) => (person.title && !person.name.endsWith(person.title) ? `${person.name} ${person.title}` : person.name);
+const whoName = (id) => (id === 'ceo' ? '대표' : people.get(id) ? label(people.get(id).person) : id);
+const colorOf = (id) => {
+  const state = people.get(id);
+  return state ? state.look.shirt : '#9aa0a6';
+};
+const floorOf = (id) => spots.get(id)?.floor ?? 1;
+const restSpot = (v) => (v ? layouts.get(v.floor)?.rest[v.idx] : undefined);
+const atPlace = (id, place) => people.get(id)?.place === place && !trips.has(id);
+
+// ── 세계 만들기 ───────────────────────────────────
+function buildPeople() {
+  people.clear();
+  for (const person of org.staff) {
+    const extra = person.look ?? {};
+    // 팀 티 내기: 리서치 책상엔 전화기(work 'phone' 은 일할 때 수화기), 개발은 듀얼 모니터 · 에너지 음료, 기획은 서류 더미
+    const theme = deptOf(person)?.theme;
+    const habits = { deskPhone: theme === 'research', onCall: person.work === 'phone' };
+    if (theme === 'dev') Object.assign(habits, { dual: true, can: true });
+    if (theme === 'plan') habits.accessory = 'papers';
+    people.set(person.id, {
+      person,
+      look: lookFor(person, extra.shirt ?? deptOf(person)?.shirt ?? '#9aa0a6', { ...habits, ...extra }),
+      working: false, waiting: false, activity: '', word: '', wordUntil: 0, place: 'desk', at: null,
+      talking: false, facing: false, greet: '', greetUntil: 0, greetAt: 0, line: '', lineUntil: 0, chatAt: 0,
+    });
+  }
+}
+
+function layoutWorld(asp) {
+  aspect = asp;
+  layouts.clear();
+  backgrounds.clear();
+  navs.clear();
+  spots.clear();
+  meetSeats.clear();
+  boardSeats.clear();
+  for (const floor of org.floors) {
+    const L = makeLayout(org, floor.no, asp);
+    layouts.set(floor.no, L);
+    const bg = offscreen(L.W, L.H);
+    drawScene(bg.getContext('2d'), L);
+    backgrounds.set(floor.no, bg);
+    for (const pod of L.pods) { // 마주 앉는 윗줄은 뒤집힌 자리(flip), 팀장은 왼쪽 끝 세로 책상
+      for (const d of pod.desks) spots.set(d.id, { floor: floor.no, kind: 'cubicle', x: d.x, y: d.y, color: pod.color, partition: true, flip: d.face === 'down', canvas: offscreen(40, 44), drawn: '' });
+      if (pod.lead) spots.set(pod.lead.id, { floor: floor.no, kind: 'exec', dir: 'right', len: pod.lead.len, x: pod.lead.x, y: pod.lead.y, canvas: offscreen(44, pod.lead.len), drawn: '' });
+    }
+    for (const room of L.rooms) {
+      for (const d of room.desks) {
+        spots.set(d.id, d.exec // dir 'right' 면 세로로 긴 책상 44×len
+          ? { floor: floor.no, kind: 'exec', dir: d.dir ?? 'down', len: d.len ?? 96, x: d.x, y: d.y, canvas: d.dir === 'right' ? offscreen(44, d.len ?? 96) : offscreen(48, 44), drawn: '' }
+          : { floor: floor.no, kind: 'cubicle', x: d.x, y: d.y, partition: false, canvas: offscreen(40, 44), drawn: '' });
+      }
+      for (const s of room.seats) {
+        const seat = { floor: floor.no, kind: 'seat', x: s.x, y: s.y, dir: s.dir, canvas: offscreen(20, 22), drawn: '' };
+        if (room.kind === 'meeting') meetSeats.set(s.id, seat);
+        else if (room.kind === 'board') boardSeats.set(s.id, seat);
+        else spots.set(s.id, seat);
+      }
+    }
+  }
+  const ground = layouts.get(1);
+  if (ground?.single) { // 입구 밖: 건물 앞 보도 · 흡연 부스 · 차도
+    const O = makeOutside(org, ground);
+    layouts.set(OUT, O);
+    const bg = offscreen(O.W, O.H);
+    drawOutside(bg.getContext('2d'), O);
+    backgrounds.set(OUT, bg);
+  }
+  for (const [id, v] of visits) if (!restSpot(v)) visits.delete(id);
+  errands.clear(); // 들를 자리 좌표가 바뀌었다
+  snapAll();
+  if (player.seated || !player.placed) seatPlayer();
+  else if (blocked(player.x, player.y, player.floor)) placeAtStairs(player.floor);
+  player.placed = true;
+}
+
+// 걷던 사람은 가던 곳에 바로 놓는다(처음 열 때, 배치가 바뀔 때)
+function snapAll() {
+  trips.clear();
+  for (const [id, state] of people) {
+    if (state.person.human) continue;
+    state.place = wantPlace(id);
+    state.at = standPoint(id, state.place);
+  }
+}
+
+// ── 대표 캐릭터 ───────────────────────────────────
+function seatPlayer() {
+  const desk = spots.get('founder');
+  if (!desk) return;
+  const side = chairPoint(desk); // 일어나면 의자 곁에 선다
+  player.floor = desk.floor;
+  player.x = side.x;
+  player.y = side.y;
+  player.dir = desk.kind === 'exec' && desk.dir === 'right' ? 'down' : 'up';
+  player.seated = true;
+}
+
+function placeAtStairs(no) {
+  const st = layouts.get(no).stairs;
+  player.floor = no;
+  player.x = st.x + st.w / 2;
+  player.y = st.y + st.h / 2;
+  player.seated = false;
+}
+
+function blocked(x, y, floor) {
+  const L = layouts.get(floor);
+  if (!L) return true;
+  const box = { x: x - 5, y: y - 3, w: 10, h: 4 };
+  if (box.x < L.left || box.x + box.w > L.right || box.y < L.top || box.y + box.h > L.H - 18) return true;
+  return L.blockers.some((b) => box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y);
+}
+
+const inside = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+
+function approachPoint(spot) {
+  if (spot.kind === 'point') return { x: spot.x, y: spot.y + 6 };
+  if (spot.kind === 'exec') return spot.dir === 'right' ? { x: spot.x + 46, y: spot.y + spot.len / 2 } : { x: spot.x + 24, y: spot.y + 46 }; // 책상 앞에서 마주 본다
+  if (spot.kind === 'cubicle') return spot.flip ? { x: spot.x + 20, y: spot.y } : { x: spot.x + 20, y: spot.y + 44 };
+  return spot.dir === 'down' ? { x: spot.x + 10, y: spot.y - 6 } : { x: spot.x + 10, y: spot.y + 28 };
+}
+
+function findTarget() {
+  if (player.seated) return null;
+  const L = layouts.get(player.floor);
+  if (inside(player.x, player.y, L.stairs)) return { kind: 'stairs' };
+  if (L.smokeArea && inside(player.x, player.y, L.smokeArea)) return { kind: 'smoke' };
+  let best = null;
+  let bestD = 22;
+  const consider = (id, spot, pt = approachPoint(spot)) => {
+    const d = Math.hypot(pt.x - player.x, pt.y - player.y);
+    if (d < bestD) { bestD = d; best = { kind: id === 'founder' ? 'sit' : 'talk', id }; }
+  };
+  for (const [id, spot] of spots) {
+    if (spot.floor !== player.floor) continue;
+    if (id === 'founder') consider(id, spot, chairPoint(spot)); // 내 자리는 의자 곁에서 앉는다
+    else if (atPlace(id, 'desk')) consider(id, spot);
+  }
+  for (const [id, seat] of meetSeats) if (seat.floor === player.floor && atPlace(id, 'meeting')) consider(id, seat);
+  for (const [id, seat] of boardSeats) if (seat.floor === player.floor && atPlace(id, 'board')) consider(id, seat);
+  for (const [id, v] of visits) {
+    const s = restSpot(v);
+    if (s && v.floor === player.floor && atPlace(id, 'rest')) consider(id, { kind: 'point', x: s.x, y: s.y });
+  }
+  for (const [id, e] of errands) if (e.floor === player.floor && atPlace(id, 'errand')) consider(id, { kind: 'point', x: e.x, y: e.y });
+  for (const [id, t] of trips) if (t.floor === player.floor) consider(id, { kind: 'point', x: t.x, y: t.y });
+  return best;
+}
+
+const floorNos = () => org.floors.map((f) => f.no);
+const floorName = (no) => org.floors.find((f) => f.no === no)?.name ?? `${no}층`;
+
+function changeFloor(no) {
+  if (!floorNos().includes(no)) return;
+  placeAtStairs(no);
+  showFloor(no);
+}
+
+function talkText(id) {
+  const state = people.get(id);
+  if (!state) return '';
+  const { person } = state;
+  if (id === 'chief') return '실장, ';
+  if (id === 'temp') return '';
+  return `${deptOf(person).name} ${label(person)}, `;
+}
+
+function act(down = false) {
+  const target = player.target;
+  if (!target) return;
+  if (target.kind === 'stairs') {
+    if (player.floor === OUT) { // 사무실로 들어간다
+      placeAtStairs(1);
+      showFloor(1);
+      return;
+    }
+    if (layouts.get(player.floor)?.single && layouts.has(OUT)) { // 입구 매트: 밖으로 나간다
+      if (!down) { placeAtStairs(OUT); showFloor(OUT); }
+      return;
+    }
+    const next = player.floor + (down ? -1 : 1);
+    if (floorNos().includes(next)) changeFloor(next);
+    else if (!down && floorNos().includes(player.floor - 1)) changeFloor(player.floor - 1);
+    return;
+  }
+  if (down) return;
+  if (target.kind === 'smoke') { // 흡연 부스 안: E 로 담배를 켜고 끈다
+    player.smoking = !player.smoking;
+    if (player.smoking) player.dir = 'down';
+    updateHint();
+    return;
+  }
+  if (target.kind === 'sit') {
+    seatPlayer();
+    buildPlayerTags();
+    refreshPerson('founder');
+    return;
+  }
+  const state = people.get(target.id);
+  if (state?.person.human) return;
+  prefill(talkText(target.id));
+}
+
+function updatePlayer(dt) {
+  if (!org) return;
+  const dx = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
+  const dy = (keys.has('down') ? 1 : 0) - (keys.has('up') ? 1 : 0);
+  if (!dx && !dy) {
+    if (player.moving) { player.moving = false; updateHint(); }
+    return;
+  }
+  if (floorNo !== player.floor) showFloor(player.floor);
+  if (player.seated) {
+    player.seated = false;
+    refreshPerson('founder');
+    buildPlayerTags();
+  }
+  const len = Math.hypot(dx, dy);
+  const step = 82 * dt;
+  const nx = player.x + (dx / len) * step;
+  const ny = player.y + (dy / len) * step;
+  if (!blocked(nx, player.y, player.floor)) player.x = nx;
+  if (!blocked(player.x, ny, player.floor)) player.y = ny;
+  player.dir = dx !== 0 && Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+  player.moving = true;
+  player.walk += dt;
+  updateHint();
+}
+
+// ── 걸어 다니기 ────────────────────────────────────
+// 층마다 4px 칸으로 나눈 길 지도를 만들고, 넓이 우선 탐색으로 길을 찾은 뒤 곧게 갈 수 있는 곳은 잇는다.
+// 다른 층으로 갈 때는 계단까지 걸어가서 다른 층 계단에서 나온다.
+const CELL = 4;
+const SPEED = 44;
+const navs = new Map();
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+function navOf(floor) {
+  let nav = navs.get(floor);
+  if (nav) return nav;
+  const L = layouts.get(floor);
+  const cols = Math.ceil(L.W / CELL);
+  const rows = Math.ceil(L.H / CELL);
+  const free = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) free[r * cols + c] = blocked(c * CELL + 2, r * CELL + 2, floor) ? 0 : 1;
+  nav = { cols, rows, free };
+  navs.set(floor, nav);
+  return nav;
+}
+
+const cellAt = (nav, x, y) => Math.max(0, Math.min(nav.rows - 1, Math.floor(y / CELL))) * nav.cols + Math.max(0, Math.min(nav.cols - 1, Math.floor(x / CELL)));
+const cellPoint = (nav, i) => ({ x: (i % nav.cols) * CELL + 2, y: Math.floor(i / nav.cols) * CELL + 2 });
+const openAt = (nav, x, y) => nav.free[cellAt(nav, x, y)] === 1;
+
+function nearestOpen(nav, start) {
+  if (nav.free[start]) return start;
+  const seen = new Set([start]);
+  const queue = [start];
+  for (let head = 0; head < queue.length && head < 4000; head += 1) {
+    const cur = queue[head];
+    const c = cur % nav.cols;
+    const r = (cur - c) / nav.cols;
+    for (const [dc, dr] of DIRS.slice(0, 4)) {
+      const nc = c + dc;
+      const nr = r + dr;
+      if (nc < 0 || nr < 0 || nc >= nav.cols || nr >= nav.rows) continue;
+      const n = nr * nav.cols + nc;
+      if (seen.has(n)) continue;
+      if (nav.free[n]) return n;
+      seen.add(n);
+      queue.push(n);
+    }
+  }
+  return -1;
+}
+
+function straight(nav, a, b) {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2);
+  for (let i = 1; i < n; i += 1) if (!openAt(nav, a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n)) return false;
+  return true;
+}
+
+function findPath(floor, a, b) {
+  const nav = navOf(floor);
+  const s = nearestOpen(nav, cellAt(nav, a.x, a.y));
+  const g = nearestOpen(nav, cellAt(nav, b.x, b.y));
+  if (s < 0 || g < 0) return null;
+  const prev = new Int32Array(nav.cols * nav.rows).fill(-1);
+  prev[s] = s;
+  const queue = [s];
+  for (let head = 0; head < queue.length && prev[g] === -1; head += 1) {
+    const cur = queue[head];
+    const c = cur % nav.cols;
+    const r = (cur - c) / nav.cols;
+    for (const [dc, dr] of DIRS) {
+      const nc = c + dc;
+      const nr = r + dr;
+      if (nc < 0 || nr < 0 || nc >= nav.cols || nr >= nav.rows) continue;
+      const n = nr * nav.cols + nc;
+      if (prev[n] !== -1 || !nav.free[n]) continue;
+      if (dc && dr && (!nav.free[r * nav.cols + nc] || !nav.free[nr * nav.cols + c])) continue; // 모서리는 못 자른다
+      prev[n] = cur;
+      queue.push(n);
+    }
+  }
+  if (prev[g] === -1) return null;
+  const cells = [];
+  for (let i = g; i !== s; i = prev[i]) cells.push(i);
+  cells.push(s);
+  const pts = cells.reverse().map((i) => cellPoint(nav, i));
+  const out = [pts[0]];
+  for (let k = 0; k < pts.length - 1;) {
+    let j = pts.length - 1;
+    while (j > k + 1 && !straight(nav, pts[k], pts[j])) j -= 1;
+    out.push(pts[j]);
+    k = j;
+  }
+  return [{ x: a.x, y: a.y }, ...out, { x: b.x, y: b.y }];
+}
+
+const stairsPoint = (floor) => {
+  const s = layouts.get(floor).stairs;
+  return { x: s.x + s.w / 2, y: s.y + s.h / 2 };
+};
+
+function planTrip(from, to) {
+  const legs = [];
+  let floor = from.floor;
+  let cur = from;
+  while (floor !== to.floor) {
+    const path = findPath(floor, cur, stairsPoint(floor));
+    if (!path) return null;
+    legs.push({ floor, path });
+    floor += to.floor > floor ? 1 : -1;
+    if (!layouts.has(floor)) return null;
+    cur = stairsPoint(floor);
+  }
+  const path = findPath(floor, cur, to);
+  if (!path) return null;
+  legs.push({ floor, path });
+  return legs;
+}
+
+function wantPlace(id) {
+  const state = people.get(id);
+  if (meetingOn && meetSeats.has(id)) return 'meeting';
+  if (state?.working && !state.talking && boardSeats.has(id)) return 'board'; // 심사부는 일할 때 이사회실에 모인다
+  if (state?.working && !state.talking && state.person.work === 'out') return 'out'; // 외근: 일하는 동안 엘리베이터로 나갔다 온다
+  if (errands.has(id)) return 'errand';
+  if (visits.has(id)) return 'rest';
+  return 'desk';
+}
+
+function seatOf(id, place) {
+  if (place === 'meeting') return meetSeats.get(id);
+  if (place === 'board') return boardSeats.get(id);
+  return spots.get(id);
+}
+
+// 그 자리에 있을 때 발이 닿는 곳
+function standPoint(id, place) {
+  if (place === 'rest') {
+    const v = visits.get(id);
+    const s = restSpot(v);
+    return s ? { floor: v.floor, x: s.x, y: s.y } : null;
+  }
+  if (place === 'errand') {
+    const e = errands.get(id);
+    return e ? { floor: e.floor, x: e.x, y: e.y } : null;
+  }
+  if (place === 'out') { // 엘리베이터 안 (화면에서 사라진다)
+    const no = floorOf(id);
+    return layouts.has(no) ? { floor: no, ...stairsPoint(no) } : null;
+  }
+  const spot = seatOf(id, place);
+  return spot ? { floor: spot.floor, ...chairPoint(spot) } : null;
+}
+
+// 의자 곁 (앉고 일어나는 곳). 임원 책상은 의자 옆으로 일어나 책상을 돌아 나온다
+function chairPoint(spot) {
+  if (spot.kind === 'exec') return spot.dir === 'right' ? { x: spot.x + 12, y: spot.y + spot.len / 2 - 16 } : { x: spot.x + 40, y: spot.y + 12 };
+  if (spot.kind === 'cubicle') return { x: spot.x + 20, y: spot.flip ? spot.y + 8 : spot.y + 36 };
+  return { x: spot.x + 10, y: spot.dir === 'down' ? spot.y + 6 : spot.y + 16 };
+}
+
+// 가야 할 곳이 바뀌었으면 걸어간다. fast: 일이 와서 서두를 때
+function settle(id, fast = false) {
+  const state = people.get(id);
+  if (!state || state.person.human || !spots.has(id)) return;
+  const want = wantPlace(id);
+  const moving = trips.get(id);
+  if (moving ? moving.dest === want : state.place === want) {
+    if (moving && fast) moving.speed = SPEED * 1.8;
+    return;
+  }
+  const from = moving ? { floor: moving.floor, x: moving.x, y: moving.y } : state.at ?? standPoint(id, state.place);
+  const to = standPoint(id, want);
+  trips.delete(id);
+  const legs = from && to ? planTrip(from, to) : null;
+  if (!legs) { // 길이 없으면 바로 간다
+    state.place = want;
+    state.at = to;
+    if (want === 'errand') errandTalk(id);
+  } else {
+    trips.set(id, { dest: want, legs, leg: 0, k: 1, floor: legs[0].floor, x: legs[0].path[0].x, y: legs[0].path[0].y, dir: 'down', walk: 0, speed: fast ? SPEED * 1.8 : SPEED, canvas: offscreen(16, 22), drawn: '' });
+  }
+  refreshPerson(id);
+  updateTabs();
+}
+
+function arrive(id, t) {
+  trips.delete(id);
+  const state = people.get(id);
+  state.place = t.dest;
+  state.at = { floor: t.floor, x: t.x, y: t.y };
+  const v = visits.get(id);
+  if (t.dest === 'rest' && v) v.until = Math.max(v.until, performance.now() + 15_000);
+  if (t.dest === 'errand') errandTalk(id);
+  refreshPerson(id);
+  if (wantPlace(id) !== t.dest) settle(id, state.working); // 걷는 사이에 할 일이 바뀌었으면
+}
+
+function updateTrips(dt) {
+  for (const [id, t] of trips) {
+    const state = people.get(id);
+    if (state.facing || state.talking) continue; // 대표 앞에서는 멈춰 선다
+    let budget = t.speed * dt;
+    t.walk += dt;
+    while (budget > 0) {
+      const leg = t.legs[t.leg];
+      const to = leg.path[t.k];
+      const dx = to.x - t.x;
+      const dy = to.y - t.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.5) t.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+      if (d > budget) {
+        t.x += (dx / d) * budget;
+        t.y += (dy / d) * budget;
+        break;
+      }
+      t.x = to.x;
+      t.y = to.y;
+      budget -= d;
+      t.k += 1;
+      if (t.k < leg.path.length) continue;
+      t.leg += 1;
+      t.k = 1;
+      const next = t.legs[t.leg];
+      if (!next) { arrive(id, t); break; }
+      t.floor = next.floor; // 계단을 오르내려 다른 층 계단에서 나온다
+      t.x = next.path[0].x;
+      t.y = next.path[0].y;
+      updateTabs();
+    }
+  }
+}
+
+// ── 대표를 알아보기 ────────────────────────────────
+// 걷거나 쉬는 직원 곁에 가면 멈춰서 대표 쪽을 보고 한마디 한다. 멀어지면 하던 걸 계속한다.
+const HELLO = ['대표님!', '앗, 대표님', '안녕하세요 대표님', '대표님 오셨어요?'];
+const REST_LINE = { 커피: '커피 한 잔 하실래요?', 간식: '이거 맛있어요', 탁구: '한 판 하실래요?', 게임: '잠깐만요, 이 판만…', TV: '이거 재밌어요', 물: '물 드릴까요?', 음료: '하나 뽑아 드릴까요?', 수다: '대표님도 앉으세요', 소파: '잠깐 쉬고 있었어요', 복사: '출력물 찾으러 왔어요' };
+const ON_WAY = { rest: ['잠깐 쉬러 가요', '금방 올게요'], desk: ['자리로 가는 길이에요'], meeting: ['회의 들어가요'], board: ['이사회 들어가요'], out: ['외근 다녀올게요', '현장 다녀오겠습니다'], errand: ['잠깐 저쪽 좀 다녀올게요'] };
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const faceDir = (dx, dy) => (Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+
+// 걷거나 쉬는 사람의 지금 자리 (자기 책상 · 회의 자리면 없음)
+function whereIs(id) {
+  const t = trips.get(id);
+  if (t) return { floor: t.floor, x: t.x, y: t.y };
+  const e = errands.get(id);
+  if (e && atPlace(id, 'errand')) return { floor: e.floor, x: e.x, y: e.y };
+  if (!atPlace(id, 'rest')) return null;
+  const v = visits.get(id);
+  const s = restSpot(v);
+  return s ? { floor: v.floor, x: s.x, y: s.y } : null;
+}
+
+function greet(id, now) {
+  const state = people.get(id);
+  const t = trips.get(id);
+  const label = restSpot(visits.get(id))?.label;
+  const text = t ? pick(ON_WAY[t.dest] ?? HELLO)
+    : Math.random() < 0.5 && REST_LINE[label] ? REST_LINE[label] : own(state.person, pick(HELLO));
+  state.greet = voice(id, text);
+  state.greetUntil = now + 4500;
+}
+
+function noticePlayer(now) {
+  for (const [id, state] of people) {
+    if (state.person.human) continue;
+    const pos = whereIs(id);
+    const d = pos && pos.floor === player.floor && !player.seated ? Math.hypot(pos.x - player.x, pos.y - player.y) : Infinity;
+    if (!state.facing && d < 24) {
+      state.facing = true;
+      const t = trips.get(id);
+      if (t) t.dir = faceDir(player.x - t.x, player.y - t.y);
+      if (now > state.greetAt) { state.greetAt = now + 30_000; greet(id, now); }
+    } else if (state.facing && d > 40) {
+      state.facing = false;
+    }
+  }
+}
+
+// 대표 책상에 쓴 말과 같이 보내는 화면 속 모습. 직원이 자기가 어디서 뭘 하는지 알고 답하게 한다
+const REST_ACT = {
+  TV: ['TV 보러', 'TV 보는 중'], 커피: ['커피 마시러', '커피 마시는 중'], 물: ['물 마시러', '물 마시는 중'], 게임: ['오락기 하러', '오락기 하는 중'],
+  수다: ['소파에서 쉬러', '소파에서 쉬는 중'], 탁구: ['탁구 치러', '탁구 치는 중'], 간식: ['간식 먹으러', '간식 먹는 중'], 음료: ['음료 뽑으러', '음료 마시는 중'], 소파: ['소파에서 쉬러', '소파에서 쉬는 중'],
+  복사: ['출력물 찾으러', '출력물 챙기는 중'],
+};
+const REST_WHERE = { 소파: '손님 소파', 복사: '복합기 앞' };
+
+function doingText(id) {
+  const state = people.get(id);
+  const t = trips.get(id);
+  const v = visits.get(id);
+  const s = restSpot(v);
+  const act = s && REST_ACT[s.label];
+  const where = s ? `${floorName(v.floor)} ${REST_WHERE[s.label] ?? '휴게 공간'}` : '';
+  const e = errands.get(id);
+  if (t) {
+    if (t.dest === 'errand' && e) return `${whoName(e.to)} 자리로 ${ERRAND[e.kind].go} 가는 중`;
+    if (t.dest === 'rest' && act) return `${where}로 ${act[0]} 가는 중`;
+    return { desk: '자기 자리로 돌아가는 중', meeting: '회의실로 가는 중', board: '이사회실로 가는 중', out: '외근 나가는 중' }[t.dest] ?? '';
+  }
+  if (state.place === 'out') return '외근 중 (사무실 밖)';
+  if (state.place === 'errand' && e) return `${whoName(e.to)} 자리에서 ${ERRAND[e.kind].at}`;
+  if (state.place === 'rest' && act) return `${where}에서 ${act[1]}`;
+  if (state.place === 'meeting') return '회의실에서 회의 중';
+  if (state.place === 'board') return '이사회실에서 심사 중';
+  return '';
+}
+
+function sceneFor() {
+  const scene = {};
+  for (const [id, state] of people) {
+    if (state.person.human) continue;
+    const doing = doingText(id);
+    const pos = whereIs(id) ?? (spots.get(id) && { floor: spots.get(id).floor, ...approachPoint(spots.get(id)) });
+    const near = Boolean(pos && !player.seated && pos.floor === player.floor && Math.hypot(pos.x - player.x, pos.y - player.y) < 40);
+    if (doing || near) scene[id] = { doing, near };
+  }
+  return scene;
+}
+
+// ── 쉬는 시간 ─────────────────────────────────────
+// 일이 없는 직원이 가끔 라운지나 소파로 걸어가 쉰다. 일이 오면 서둘러 자리로 돌아온다.
+function canRest(state) {
+  const p = state.person;
+  return !p.human && !p.leave && p.id !== 'temp' && p.dept !== 'board' && !state.working && !state.waiting
+    && !(meetingOn && meetSeats.has(p.id)) && !visits.has(p.id) && !errands.has(p.id) && atPlace(p.id, 'desk') && spots.has(p.id);
+}
+
+function startVisit(id, floor, idx, ms) {
+  visits.set(id, { floor, idx, until: performance.now() + ms + 20_000 });
+  settle(id);
+}
+
+function endVisit(id, fast = false) {
+  if (!visits.delete(id)) return;
+  settle(id, fast);
+  updateHint();
+}
+
+function restTick(force = false) {
+  if (!org || !layouts.size) return;
+  const now = performance.now();
+  for (const [id, v] of visits) if (now > v.until && atPlace(id, 'rest')) endVisit(id);
+  for (const [id, e] of errands) if (now > e.until) endErrand(id); // 길이 막혔거나 말이 끊겼으면 돌아온다
+  chatTick();
+  if (visits.size >= 5 || (!force && Math.random() < 0.4)) return;
+  const idle = [...people.values()].filter(canRest);
+  if (!idle.length) return;
+  const state = idle[Math.floor(Math.random() * idle.length)];
+  const taken = new Set([...visits.values()].map((v) => `${v.floor}:${v.idx}`));
+  const free = [];
+  for (const [no, L] of layouts) L.rest.forEach((s, i) => { if (!taken.has(`${no}:${i}`)) free.push({ no, i, s }); });
+  if (!free.length) return;
+  const home = free.filter((f) => f.no === floorOf(state.person.id));
+  const pool = home.length && Math.random() < 0.5 ? home : free;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  const ms = 25_000 + Math.random() * 45_000;
+  if (pick.s.pair) { // 탁구는 둘이 친다
+    const mate = layouts.get(pick.no).rest.findIndex((s, i) => i !== pick.i && s.pair === pick.s.pair && !taken.has(`${pick.no}:${i}`));
+    const partner = idle.find((s) => s !== state);
+    if (mate < 0 || !partner) return;
+    startVisit(partner.person.id, pick.no, mate, ms);
+  } else if (Math.random() < 0.45) { // 가끔 같은 팀 동료를 데리고 간다 (수다 상대)
+    const near = free.filter((f) => f.no === pick.no && f.i !== pick.i && !f.s.pair && Math.hypot(f.s.x - pick.s.x, f.s.y - pick.s.y) < 64);
+    const mates = idle.filter((s) => s !== state);
+    const mate = mates.find((s) => s.person.dept === state.person.dept) ?? mates[0];
+    if (near.length && mate) startVisit(mate.person.id, pick.no, near[Math.floor(Math.random() * near.length)].i, ms);
+  }
+  startVisit(state.person.id, pick.no, pick.i, ms);
+  updateHint();
+}
+
+function restSprite(id, s) {
+  const key = `${s.pose}:${s.dir}`;
+  let entry = restSprites.get(id);
+  if (!entry || entry.key !== key) {
+    const canvas = s.pose === 'sit' ? offscreen(20, 22) : offscreen(16, 22);
+    const { look } = people.get(id);
+    if (s.pose === 'sit') drawSeat(canvas.getContext('2d'), look, 'idle', 0, s.dir, { chair: false });
+    else drawWalker(canvas.getContext('2d'), look, s.dir, -1);
+    entry = { key, canvas };
+    restSprites.set(id, entry);
+  }
+  return entry.canvas;
+}
+
+// ── 직원끼리 ──────────────────────────────────────
+// 쉬는 사람끼리 수다, 일을 끝낸 직원이 막 일을 받은 직원 자리로 가서 넘겨주기, 팀장이 가끔 팀원 자리에 들러 챙기기.
+// 화면 속 모습일 뿐 실제 일과는 상관없다
+const ERRAND = {
+  handoff: { go: '일 넘기러', at: '일 넘기는 중', icon: '전달 중' },
+  check: { go: '팀원 챙기러', at: '팀원 챙기는 중', icon: '둘러보는 중' },
+};
+// 둘이 번갈아 하는 말 (A, B, A, B …). all 에 더해 두 사람의 팀(theme · dept id), 쉬는 자리 이름(커피 · 간식 …),
+// 팀이 다르면 mix, 지금 시간 · 요일 · 날씨(chatMoments) 묶음을 두 배로 섞어 고른다
+const CHAT = {
+  all: [
+    ['점심 뭐 먹어요?', '김치찌개 어때요?', '또요? ㅋㅋ'],
+    ['주말에 뭐 했어요?', '개미굴 대청소요…', 'ㅋㅋ 고생했어요'],
+    ['요즘 일 많죠?', '토큰이 모자라요…', '저도요 ㅠ'],
+    ['퇴근 언제 해요?', '에이전트는 퇴근이 없어요', '아…'],
+    ['대표님 오늘 기분 좋아 보이던데요', '결재 다 통과됐대요', '오 다행이다'],
+    ['어제 꿈에서 코드 짰어요', '돌아갔어요?', '꿈에서도 에러 났어요…'],
+    ['저 컨텍스트 꽉 찼어요', '요약하고 오세요 ㅋㅋ', '기억이 가물가물…'],
+    ['방금 제가 뭐 하려고 했죠?', '저도 까먹었어요', '우리 둘 다 컨텍스트 짧네 ㅋㅋ'],
+    ['요즘 각설탕 값 올랐대요', '헐 진짜요?', '개미한텐 치명적인데…'],
+    ['저 오늘 더듬이 다듬었어요', '어쩐지 반짝반짝하더라', '티 나요? ㅎㅎ'],
+    ['이번 달 목표 뭐예요?', '버그 0개요', '꿈은 크게 ㅋㅋ'],
+    ['연봉 협상 언제예요?', '우린 각설탕으로 받잖아요', '아 맞다…'],
+    ['대표님 골프 치시는 거 봤어요?', '대표실 퍼팅 매트에서요?', '한 번에 넣으시더라고요', '오… 실력자'],
+    ['요즘 잠은 잘 자요?', '서버 꺼질 때만요', '그거 자는 거 맞아요? ㅋㅋ'],
+    ['저 휴가 내고 싶어요', '어디 가게요?', '설탕 공장 견학이요', '그거 출장 아니에요? ㅋㅋ'],
+    ['오늘 몇 시에 출근했어요?', '서버 켜질 때요', '저도요 ㅋㅋ'],
+    ['단톡방 봤어요?', '아직요, 뭐 떴어요?', '대표님이 이모티콘 보내심 ㅋㅋ'],
+    ['저 요즘 운동해요', '무슨 운동이요?', '제 몸무게 50배 들기요', '개미 국룰 ㅋㅋ'],
+    ['개미는 일만 한다던데', '그건 옛날 얘기죠', '요즘은 워라밸 개미'],
+    ['베짱이네 회사 얘기 들었어요?', '여름엔 노래만 한다던?', '겨울에 우리한테 온대요 ㅋㅋ'],
+    ['오늘 할 일 몇 개예요?', '세 개요', '…라고 쓰고 열 개라고 읽죠'],
+    ['저 오늘 칭찬받았어요', '누구한테요?', '대표님이 "좋네" 하셨어요', '그거 최고 칭찬이에요'],
+    ['요즘 무슨 노래 들어요?', '키보드 소리요', '그건 노래가 아니잖아요 ㅋㅋ'],
+    ['저 오늘 지각할 뻔했어요', '어떻게요?', '개미굴 길을 잘못 들어서요'],
+  ],
+  dev: [
+    ['그 버그 잡았어요?', '제 컴에선 되는데요…', '그 말 금지 ㅋㅋ'],
+    ['테스트 다 통과했어요?', '하나 빨간불이요', '과장님 보시기 전에 ㄱㄱ'],
+    ['어제 배포 괜찮았어요?', '롤백 없이 갔어요', '오 대박'],
+    ['금요일에 배포해요?', '절대 안 돼요', '현명하다…'],
+    ['변수 이름 뭐로 하죠?', 'data2 어때요', '그건 범죄예요 ㅋㅋ'],
+    ['주석 좀 달아 줘요', '코드가 곧 주석이에요', '…그 코드를 못 읽겠어요'],
+    ['린트 경고 몇 개예요?', '숫자는 묻지 말아 주세요', 'ㅋㅋㅋ'],
+    ['오늘 커밋 몇 개 했어요?', '한 개요, 엄청 커요', '쪼개요 제발 ㅋㅋ'],
+    ['이거 왜 돌아가요?', '모르는데 돌아가요', '그럼 건드리지 마요'],
+    ['다크모드 확인했어요?', '아… 아니요', '글자 안 보여요 ㅋㅋ'],
+    ['어제 짠 코드 다시 보니까', '누가 짰냐 싶죠?', '네… 저였어요'],
+    ['스택오버플로 또 봤어요?', '그건 기본이죠', '복붙 장인 ㅋㅋ'],
+  ],
+  backend: [
+    ['마이그레이션 돌렸어요?', '되돌리기 없는 걸로요', 'forward-fix 장인 ㅋㅋ'],
+    ['쿼리가 너무 느려요', '인덱스 걸었어요?', '아…'],
+    ['N+1 또 나왔어요', 'selectinload 쓰세요', '외워 놓을게요 ㅠ'],
+    ['로그인 왜 안 돼요?', '쿠키 SameSite 봤어요?', '…localhost 랑 127 섞었네요'],
+  ],
+  frontend: [
+    ['버튼 색 바꿔 달래요', '토큰으로만 바꿔요', '알죠 알죠 ㅋㅋ'],
+    ['모바일에서 깨져요', '가로 스크롤 생겼죠?', '어떻게 알았어요…'],
+    ['로딩 스피너 넣을까요?', '스켈레톤이 낫죠', '오 고급지다'],
+    ['이 여백 4px 맞아요?', '디자인엔 5px이래요', '…눈으로는 몰라요 ㅋㅋ'],
+  ],
+  qa: [
+    ['보안 검토 끝났어요?', '경고 하나 있어요', '빨간 거 아니면 다행'],
+    ['테스트 느슨하게 고칠까요?', '앱을 고쳐야죠', '…맞는 말이에요'],
+    ['E2E 돌려요?', '5분 걸려요', '커피 한 잔 각 ㅋㅋ'],
+    ['완료 기준 다 맞았어요?', '하나가 "테스트 없음"이요', '그거 지금 써요 ㄱㄱ'],
+  ],
+  research: [
+    ['오늘 외근 어디 다녀왔어요?', '경쟁사 세 군데요', '다리 아프겠다…'],
+    ['그 자료 출처 있어요?', '링크 다 달아 놨죠', '역시 ㅋㅋ'],
+    ['경쟁사 앱 깔아 봤어요?', '회원가입만 10분…', '그거 적어요, 우리 장점'],
+    ['규제 찾아봤어요?', '법 조문만 40개요', '눈 아프겠다'],
+    ['오늘 통화 몇 통 했어요?', '스무 통이요', '목 괜찮아요?'],
+    ['출처 없는 말은 안 쓴다면서요', '그래서 오늘 한 줄 썼어요', 'ㅋㅋㅋ 정직하다'],
+    ['외근 가서 뭐 먹었어요?', '편의점 각설탕이요', '출장비로요? ㅋㅋ'],
+  ],
+  plan: [
+    ['PRD 또 고쳤어요?', '벌써 다섯 번째요…', '힘내요 ㅠ'],
+    ['화면 몇 개 나왔어요?', '열두 개요', '많다…'],
+    ['범위 또 늘었어요?', '있으면 좋은 건 뺐어요', '잘했어요 ㅋㅋ'],
+    ['과장님 검토 통과했어요?', '빨간 줄 세 개요', '선방했네요'],
+    ['디자인 테마 정했어요?', '후보만 다섯 개…', '고르는 게 제일 어려워'],
+    ['이 기능 꼭 필요해요?', '계약서에 있어요', '그럼 해야죠…'],
+    ['페이지 맵 그렸어요?', '화살표가 꼬였어요', '지하철 노선도 같네 ㅋㅋ'],
+  ],
+  mix: [ // 팀이 다른 둘
+    ['기획 또 바뀌었어요?', '조금만요…', '그 조금이 무서워요 ㅋㅋ'],
+    ['이거 개발 얼마나 걸려요?', '음… 일주일?', '이틀이라고 해 주세요 ㅋㅋ'],
+    ['화면이랑 기획서랑 달라요', '어느 쪽이 맞아요?', '…둘 다 고칠게요'],
+    ['요즘 그 팀 바빠요?', '말도 마요', '우리도요 ㅠ'],
+    ['그 API 언제 나와요?', '오늘 안에요', '믿어 볼게요 ㅋㅋ'],
+    ['우리 팀 자리로 놀러 와요', '거기 칸반 보드 있죠?', '할 일 칸만 꽉 찼어요 ㅋㅋ'],
+  ],
+  커피: [
+    ['원두 바뀌었어요?', '네, 산미 있는 걸로요', '오 좋다'],
+    ['커피 몇 잔째예요?', '세 잔째요', '저는 네 잔 ㅋㅋ'],
+    ['라떼 마실래요?', '우유가 없어요', '그럼 아아로…'],
+    ['커피머신 누가 청소해요?', '…', '우리 둘 다 못 본 걸로 ㅋㅋ'],
+  ],
+  물: [['물 많이 마셔요?', '하루 2리터요', '개미한텐 호수인데요 ㅋㅋ']],
+  음료: [
+    ['뭐 뽑았어요?', '에너지 드링크요', '오늘 밤새요?'],
+    ['자판기가 또 먹었어요', '동전만 삼켰어요?', '네 ㅠㅠ'],
+  ],
+  간식: [
+    ['이 과자 누가 사 왔어요?', '대표님이요!', '역시 대표님'],
+    ['마지막 하나 먹어도 돼요?', '반 나눠요', '공평하다 ㅋㅋ'],
+    ['냉장고 케이크 누구 거예요?', '이름 안 써 있던데', '그럼 우리 거 ㅋㅋ'],
+    ['간식 선반 비었어요', '실장님한테 말해요', '총무 화이팅'],
+  ],
+  수다: [
+    ['아 소파 좋다…', '여기서 자면 안 돼요 ㅋㅋ', '5분만…'],
+    ['이 소파 새로 샀대요', '대표실 거랑 비교하면…', '쉿 ㅋㅋ'],
+  ],
+  복사: [
+    ['뭐 뽑아요?', '기획서요, 엄청 두꺼워요', '종이 아껴요 ㅋㅋ'],
+    ['복합기 또 걸렸어요', '2번 트레이 열어 봐요', '오 됐다!'],
+    ['컬러로 뽑아도 돼요?', '실장님한테 혼나요', '흑백으로 할게요'],
+  ],
+  아침: [
+    ['좋은 아침이에요', '아직 부팅 중이에요…', '커피부터 드세요'],
+    ['아침은 먹었어요?', '설탕 한 숟갈이요', '건강하네 ㅋㅋ'],
+  ],
+  점심: [
+    ['점심 메뉴 정했어요?', '어제랑 같은 거요', '고민 끝 ㅋㅋ'],
+    ['배고파서 토큰이 안 나와요', '그게 무슨 소리예요 ㅋㅋ', '아무튼 배고파요'],
+  ],
+  저녁: [
+    ['오늘 야근해요?', '배포 끝날 때까지요', '저녁 같이 시켜요'],
+    ['벌써 해 졌네', '오늘 하루 빨랐다', '그만큼 일했단 거죠'],
+  ],
+  밤: [['이 시간에 누가 일 시켜요…', '대표님 아직 계셔요', '쉿 ㅋㅋ']],
+  월요일: [['월요일이다…', '주말 어디 갔어요?', '돌려줘요 내 주말']],
+  금요일: [['불금이다!', '배포는 하지 마요', '알아요 알아요 ㅋㅋ']],
+  비: [
+    ['밖에 비 와요', '외근 가는 애들 어떡해', '우산 챙기라고 해야겠다'],
+    ['비 오면 개미굴 괜찮아요?', '방수 공사 했대요', '다행이다 ㅋㅋ'],
+  ],
+  눈: [['눈 온다!', '외근 취소 각?', '그건 과장님이 정해요']],
+  더위: [['오늘 덥다…', '에어컨 몇 도예요?', '서버 랙 옆은 더 더워요 ㅋㅋ']],
+  추위: [['오늘 진짜 춥네요', '서버 랙 옆이 따뜻해요', '거기 명당이다 ㅋㅋ']],
+};
+let weatherNow = null; // { kind, temp } — 날씨 대사용
+const recentChat = []; // 방금 한 대사는 한동안 다시 고르지 않는다
+
+// 지금 시간 · 요일 · 날씨에 맞는 대사 묶음 이름
+function chatMoments() {
+  const d = new Date();
+  const h = d.getHours();
+  const keys = [h < 6 || h >= 22 ? '밤' : h < 11 ? '아침' : h < 14 ? '점심' : h >= 17 ? '저녁' : ''];
+  if (d.getDay() === 1) keys.push('월요일');
+  if (d.getDay() === 5) keys.push('금요일');
+  if (weatherNow) {
+    if (weatherNow.kind === 'rain' || weatherNow.kind === 'storm') keys.push('비');
+    if (weatherNow.kind === 'snow') keys.push('눈');
+    if (weatherNow.temp >= 28) keys.push('더위');
+    if (weatherNow.temp <= 0) keys.push('추위');
+  }
+  return keys;
+}
+const LINE_MS = 2600;
+
+// 직원마다 말버릇 (staff.json persona): laugh 로 웃음을 바꾸고('' 면 뺀다), end 말끝, ask · reply 는 질문 · 대답 말머리
+function voice(id, text) {
+  const v = people.get(id)?.person.persona;
+  if (!v) return text;
+  let t = text;
+  if (v.laugh != null) t = t.replace(/\s*(?:ㅋ+|ㅎ+)$/u, v.laugh ? ` ${v.laugh}` : '').trim() || '…';
+  const head = t.endsWith('?') ? v.ask : v.reply;
+  if (head && !t.startsWith(head.trim()) && Math.random() < 0.35) t = head + t;
+  if (v.end && /[가-힣]$/u.test(t) && Math.random() < 0.6) t += v.end;
+  return t;
+}
+
+// 가끔(rate) 그 사람 입버릇으로 바꿔 말한다
+const own = (person, fallback, rate = 0.4) => (person.persona?.lines?.length && Math.random() < rate ? pick(person.persona.lines) : fallback);
+
+// 말풍선 한 줄 (잠깐 떴다 사라진다. 보고 말풍선보다 앞에)
+function line(id, text) {
+  const state = people.get(id);
+  if (!state) return;
+  state.line = voice(id, text);
+  state.lineUntil = performance.now() + LINE_MS - 100;
+  refreshPerson(id);
+  setTimeout(() => refreshPerson(id), LINE_MS);
+}
+
+// 줄을 차례로 말한다. ok() 가 거짓이 되면(누가 자리를 뜨면) 그만둔다
+function converse(lines, ok, done) {
+  let i = 0;
+  const step = () => {
+    if (i >= lines.length || !ok()) { done?.(); return; }
+    const [id, text] = lines[i];
+    i += 1;
+    line(id, text);
+    setTimeout(step, LINE_MS);
+  };
+  step();
+}
+
+// 쉬는 사람 둘이 가까이 있으면 가끔 수다
+function chatTick() {
+  const now = performance.now();
+  const resting = [];
+  for (const [id, v] of visits) {
+    const s = restSpot(v);
+    if (s && atPlace(id, 'rest') && now > people.get(id).chatAt) resting.push({ id, v, s });
+  }
+  for (let i = 0; i < resting.length; i += 1) {
+    for (let j = i + 1; j < resting.length; j += 1) {
+      const [a, b] = Math.random() < 0.5 ? [resting[i], resting[j]] : [resting[j], resting[i]];
+      if (a.v.floor !== b.v.floor || Math.hypot(a.s.x - b.s.x, a.s.y - b.s.y) > 64 || Math.random() < 0.3) continue;
+      const who = [a.id, b.id].map((id) => people.get(id).person);
+      const themes = who.map((p) => deptOf(p)?.theme);
+      const keys = new Set([...who.flatMap((p) => [deptOf(p)?.theme, p.dept]), a.s.label, b.s.label, ...chatMoments()]);
+      if (themes[0] !== themes[1]) keys.add('mix');
+      const fit = [...keys].flatMap((k) => CHAT[k] ?? []);
+      const pool = [...CHAT.all, ...fit, ...fit].filter((s) => !recentChat.includes(s));
+      const script = pick(pool.length ? pool : CHAT.all);
+      recentChat.push(script);
+      if (recentChat.length > 15) recentChat.shift();
+      const lines = script.map((text, k) => [k % 2 ? b.id : a.id, text]);
+      const next = lines.length % 2 ? b : a; // 가끔 다음 차례가 입버릇으로 한마디 더
+      const extra = own(people.get(next.id).person, '', 0.25);
+      if (extra) lines.push([next.id, extra]);
+      for (const id of [a.id, b.id]) people.get(id).chatAt = now + lines.length * LINE_MS + 20_000;
+      converse(lines, () => atPlace(a.id, 'rest') && atPlace(b.id, 'rest'));
+      return;
+    }
+  }
+  // 혼잣말: 이 층에서 자리 · 쉬는 곳에 있는 한 사람이 가끔 입버릇을 중얼거린다
+  if (Math.random() < 0.3) {
+    const solo = [...people.values()].filter((s) => {
+      const p = s.person;
+      return p.persona?.lines?.length && now > s.chatAt && !s.talking && !s.waiting && floorOf(p.id) === floorNo && (atPlace(p.id, 'desk') || atPlace(p.id, 'rest'));
+    });
+    if (solo.length) {
+      const s = pick(solo);
+      s.chatAt = now + 40_000;
+      line(s.person.id, pick(s.person.persona.lines));
+    }
+  }
+}
+
+// 일이 없고 회의 중이 아닌 직원은 다른 자리에 들를 수 있다 (쉬던 중 · 걸어오던 중이어도)
+function canErrand(id) {
+  const state = people.get(id);
+  return Boolean(state && !state.person.human && !state.person.leave && !state.working && !state.waiting && spots.has(id)
+    && !errands.has(id) && state.place !== 'meeting' && state.place !== 'board');
+}
+
+// id 가 to 의 책상 앞에 가서 lines 를 주고받고 자리로 돌아온다
+function goTo(id, to, kind, lines) {
+  const spot = spots.get(to);
+  if (!spot || spot.kind === 'seat' || to === id) return;
+  const p = approachPoint(spot);
+  const dir = spot.kind === 'exec' && spot.dir === 'right' ? 'left' : spot.flip ? 'down' : 'up';
+  visits.delete(id);
+  errands.set(id, { floor: spot.floor, x: p.x, y: p.y, dir, to, kind, lines, until: performance.now() + 45_000, canvas: offscreen(16, 22), drawn: '' });
+  settle(id);
+  updateHint();
+}
+
+function errandTalk(id) {
+  const e = errands.get(id);
+  if (!e || e.started) return;
+  e.started = true;
+  converse(e.lines, () => errands.get(id) === e && atPlace(id, 'errand'), () => {
+    setTimeout(() => { if (errands.get(id) === e) endErrand(id); }, 1500);
+  });
+}
+
+function endErrand(id, fast = false) {
+  if (!errands.delete(id)) return;
+  settle(id, fast);
+  updateHint();
+}
+
+// 방금(15초 안) 일을 끝낸 직원이 막 일을 받은 직원 자리로 가서 넘겨준다 (리서치 → 기획 → 개발처럼 이어질 때)
+function handOff(to) {
+  const target = people.get(to);
+  if (!target || target.person.human || target.person.work === 'out' || !spots.has(to)) return;
+  const now = performance.now();
+  const recent = [...finished].filter(([id, at]) => id !== to && now - at < 15_000 && canErrand(id)).sort((a, b) => b[1] - a[1]);
+  if (!recent.length) return;
+  const from = recent[0][0];
+  finished.delete(from);
+  const lead = people.get(from).person.lead;
+  const n = target.person.name;
+  goTo(from, to, 'handoff', [
+    [from, lead ? `${n}님, 검토 끝났어요` : pick([`${n}님, 이거 넘길게요`, `${n}님, 제 거 끝났어요!`, `${n}님, 다음 차례예요`])],
+    [to, lead ? pick(['넵, 바로 고칠게요!', '확인했습니다!']) : pick(['네, 받을게요!', '오 빠르다 ㅎㅎ', '감사해요, 바로 볼게요'])],
+    [from, own(people.get(from).person, pick(['잘 부탁해요', '막히면 불러요', '화이팅!']))],
+  ]);
+}
+
+// 팀장이 가끔 팀원 자리에 들러 챙긴다. 일하는 팀원 먼저. 팀(theme)이 없는 팀장(실장)은 아무 자리나 둘러본다
+function leadTick() {
+  if (!org || !layouts.size || Math.random() < 0.4) return;
+  const leads = [...people.values()].filter((s) => s.person.lead && atPlace(s.person.id, 'desk') && canErrand(s.person.id));
+  if (!leads.length) return;
+  const lead = pick(leads).person;
+  const theme = deptOf(lead)?.theme;
+  const team = [...people.values()].filter((s) => {
+    const p = s.person;
+    if (p.id === lead.id || p.human || p.leave || p.id === 'temp' || !atPlace(p.id, 'desk') || errands.has(p.id)) return false;
+    return theme ? deptOf(p)?.theme === theme || p.dept === lead.dept : true;
+  });
+  const busyOnes = team.filter((s) => s.working && !waitingOnTeam(s));
+  const from = busyOnes.length && Math.random() < 0.7 ? busyOnes : team;
+  if (!from.length) return;
+  const mate = pick(from);
+  const n = mate.person.name;
+  const lines = mate.working
+    ? [pick([`${n}님, 그거 어떻게 돼 가요?`, `${n}님, 진행 어때요?`, `${n}님, 막히는 거 없어요?`]), own(mate.person, pick(['거의 다 했어요!', '지금 하는 중이에요', '조금만 더요…', '금방 끝나요!']), 0.3), own(lead, pick(['좋아요, 화이팅', '끝나면 바로 알려 줘요', '천천히 해도 돼요']), 0.5)]
+    : [pick([`${n}님, 요즘 어때요?`, `${n}님, 컨디션 괜찮아요?`, `${n}님, 다음 일 곧 들어와요`]), own(mate.person, pick(['괜찮아요!', '대기 중이에요', '언제든 주세요!']), 0.3), own(lead, pick(['좋아요 ㅎㅎ', '쉬엄쉬엄 해요', '필요하면 말해요']), 0.5)];
+  goTo(lead.id, mate.person.id, 'check', lines.map((text, k) => [k % 2 ? mate.person.id : lead.id, text]));
+}
+
+// 이름표도 사람처럼: 올리면 테두리, 누르면 말 걸기
+function linkTag(node, id) {
+  node.dataset.id = id;
+  node.addEventListener('mouseenter', () => setHover(id));
+  node.addEventListener('mouseleave', () => setHover(null));
+  node.addEventListener('click', () => openProfile(id));
+}
+
+// 걷는 사람과 쉬는 사람 이름표와 말풍선. 매 프레임 자리를 맞춘다
+function syncFloatTags(now) {
+  const want = new Map();
+  for (const [id, t] of trips) if (t.floor === floorNo) want.set(id, { x: t.x, y: t.y, text: people.get(id).person.name });
+  for (const [id, v] of visits) {
+    const s = restSpot(v);
+    if (s && v.floor === floorNo && atPlace(id, 'rest')) want.set(id, { x: s.x, y: s.y, text: `${people.get(id).person.name} · ${s.label}` });
+  }
+  for (const [id, e] of errands) if (e.floor === floorNo && atPlace(id, 'errand')) want.set(id, { x: e.x, y: e.y, text: people.get(id).person.name });
+  for (const [id, entry] of floatTags) if (!want.has(id)) { entry.tag.remove(); entry.bubble.remove(); floatTags.delete(id); }
+  for (const [id, w] of want) {
+    let entry = floatTags.get(id);
+    if (!entry) {
+      entry = { tag: el('div', 'name-tag rest'), bubble: el('div', 'bubble') };
+      linkTag(entry.tag, id);
+      $('overlay').append(entry.tag, entry.bubble);
+      floatTags.set(id, entry);
+    }
+    const state = people.get(id);
+    if (entry.tag.textContent !== w.text) entry.tag.textContent = w.text;
+    entry.tag.style.left = `${w.x * scale}px`;
+    entry.tag.style.top = `${(w.y + 2) * scale}px`;
+    const say = now < state.greetUntil ? state.greet : now < state.lineUntil ? state.line : now < state.wordUntil ? state.word : state.talking ? '…' : '';
+    if (entry.bubble.textContent !== say) entry.bubble.textContent = say;
+    entry.bubble.classList.toggle('show', Boolean(say));
+    entry.bubble.style.left = `${w.x * scale}px`;
+    entry.bubble.style.top = `${(w.y - 22) * scale}px`;
+  }
+}
+
+// ── 층 ────────────────────────────────────────────
+function buildTabs() {
+  const tabs = $('floors');
+  tabs.replaceChildren();
+  for (const floor of org.floors) {
+    const btn = el('button', 'floor-tab');
+    btn.type = 'button';
+    btn.dataset.floor = floor.no;
+    btn.append(el('strong', '', floor.name), el('span', 'floor-sub', floor.sub ?? ''), el('span', 'floor-me', '나'), el('span', 'floor-badge'));
+    btn.onclick = () => showFloor(floor.no);
+    tabs.append(btn);
+  }
+}
+
+function updateTabs() {
+  for (const btn of document.querySelectorAll('.floor-tab')) {
+    const no = Number(btn.dataset.floor);
+    btn.classList.toggle('active', no === floorNo);
+    btn.classList.toggle('here', no === player.floor);
+    const count = [...people.values()].filter((s) => s.working && floorOf(s.person.id) === no && !s.person.human).length;
+    btn.querySelector('.floor-badge').textContent = count ? `${count}명 일하는 중` : '';
+    btn.classList.toggle('busy', count > 0 && no !== floorNo);
+  }
+}
+
+function showFloor(no) {
+  floorNo = no;
+  resize(true);
+  buildOverlay();
+  updateTabs();
+}
+
+// ── 그리기 ────────────────────────────────────────
+function modeOf(state, now) {
+  const { person } = state;
+  if (person.id === 'founder') return !player.seated ? 'empty' : now < founderBusyUntil ? 'work' : 'idle';
+  if (!atPlace(person.id, 'desk')) return 'empty';
+  if (person.leave && !state.working) return 'sleep';
+  return state.working && !waitingOnTeam(state) ? 'work' : 'idle';
+}
+
+// 일을 맡겨 두고 보고를 기다리는 중(손을 놓고 있다)
+const waitingOnTeam = (state) => state.activity === '보고 기다리는 중';
+
+function paintSpot(spot, state, mode, frame) {
+  const key = `${mode}:${mode === 'work' ? frame % 6 : 0}`;
+  if (key === spot.drawn) return;
+  spot.drawn = key;
+  const ctx = spot.canvas.getContext('2d');
+  if (spot.kind === 'seat') drawSeat(ctx, state.look, mode, frame, spot.dir);
+  else if (spot.kind === 'exec' && spot.dir === 'right') drawExecSide(ctx, state.look, mode, frame, spot.len);
+  else if (spot.kind === 'exec') drawExecDesk(ctx, state.look, mode, frame);
+  else drawCubicle(ctx, state.look, mode, frame, { partition: spot.partition, color: spot.color, flip: spot.flip });
+}
+
+// ── 마우스: 올리면 흰 테두리, 누르면 그 직원 앞으로 쓰기 ──
+let hoverId = null;
+const hoverMask = { key: '', mask: null, person: null };
+
+// 사람만 그린 그림(paint)으로 흰 실루엣을 만들어 1px씩 밀어 찍고, 그 위에 사람을 다시 그린다
+function outline(ctx, key, w, h, paint, x, y) {
+  if (hoverMask.key !== key) {
+    const person = offscreen(w, h);
+    paint(person.getContext('2d'));
+    const mask = offscreen(w, h);
+    const m = mask.getContext('2d');
+    m.drawImage(person, 0, 0);
+    m.globalCompositeOperation = 'source-in';
+    m.fillStyle = '#ffffff';
+    m.fillRect(0, 0, w, h);
+    Object.assign(hoverMask, { key, mask, person });
+  }
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) ctx.drawImage(hoverMask.mask, x + dx, y + dy);
+  ctx.drawImage(hoverMask.person, x, y);
+}
+
+// 이 층에서 (wx, wy)에 있는 직원. 겹치면 앞(아래)에 있는 사람
+function personAt(wx, wy) {
+  let best = null;
+  let depth = -Infinity;
+  const hit = (id, b, y) => {
+    if (people.get(id)?.person.human) return;
+    if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h && y > depth) { best = id; depth = y; }
+  };
+  for (const [id, spot] of spots) {
+    if (spot.floor !== floorNo || !atPlace(id, 'desk')) continue;
+    if (spot.kind === 'cubicle') hit(id, { x: spot.x + 10, y: spot.y + (spot.flip ? 4 : 10), w: 20, h: 30 }, spot.y + 40);
+    else if (spot.kind === 'exec' && spot.dir === 'right') hit(id, { x: spot.x, y: spot.y + spot.len / 2 - 12, w: 24, h: 24 }, spot.y + spot.len);
+    else if (spot.kind === 'exec') hit(id, { x: spot.x + 13, y: spot.y, w: 22, h: 24 }, spot.y + 36);
+    else hit(id, { x: spot.x + 2, y: spot.y, w: 16, h: 22 }, spot.y + 20);
+  }
+  for (const [map, place] of [[meetSeats, 'meeting'], [boardSeats, 'board']]) {
+    for (const [id, seat] of map) if (seat.floor === floorNo && atPlace(id, place)) hit(id, { x: seat.x + 2, y: seat.y, w: 16, h: 22 }, seat.y + 20);
+  }
+  for (const [id, v] of visits) {
+    const s = restSpot(v);
+    if (s && v.floor === floorNo && atPlace(id, 'rest')) hit(id, s.pose === 'sit' ? { x: s.x - 10, y: s.y - 22, w: 20, h: 22 } : { x: s.x - 8, y: s.y - 20, w: 16, h: 22 }, s.y);
+  }
+  for (const [id, e] of errands) if (e.floor === floorNo && atPlace(id, 'errand')) hit(id, { x: e.x - 8, y: e.y - 20, w: 16, h: 22 }, e.y);
+  for (const [id, t] of trips) if (t.floor === floorNo) hit(id, { x: t.x - 8, y: t.y - 20, w: 16, h: 22 }, t.y);
+  return best;
+}
+
+function setHover(id) {
+  if (hoverId === id) return;
+  hoverId = id;
+  $('scene').style.cursor = id ? 'pointer' : '';
+  for (const node of document.querySelectorAll('.name-tag.hover')) node.classList.remove('hover');
+  if (id) for (const node of document.querySelectorAll(`.name-tag[data-id="${CSS.escape(id)}"]`)) node.classList.add('hover');
+}
+
+function talkTo(id) {
+  const text = talkText(id);
+  if (text) prefill(text);
+}
+
+// ── 직원 카드 (누르면 오른쪽 아래) ──────────────────
+let profileId = null;
+const list = (items) => {
+  const ul = el('ul');
+  for (const t of items) ul.append(el('li', '', t));
+  return ul;
+};
+const mdhm = (at) => {
+  const d = new Date(at);
+  return `${d.getMonth() + 1}/${d.getDate()} ${hhmm(at)}`;
+};
+
+function statusLine(id) {
+  const state = people.get(id);
+  if (state.person.human) return `지금 · ${id === 'founder' && !player.seated ? '사무실을 걷는 중' : '자리'}`;
+  return `지금 · ${doingText(id) || statusOf(state)[0]}`;
+}
+
+async function openProfile(id) {
+  if (!people.get(id)) return;
+  profileId = id;
+  $('profile').hidden = false;
+  $('stage-wrap').classList.add('has-profile');
+  renderProfile(id, null);
+  try {
+    const res = await fetch(`/profile?id=${encodeURIComponent(id)}`, { headers: { 'X-Office-Token': token } });
+    if (!res.ok) throw new Error(String(res.status));
+    const card = await res.json();
+    if (profileId === id) renderProfile(id, card);
+  } catch {
+    if (profileId === id) $('profile').querySelector('.pf-loading')?.replaceChildren('카드를 불러오지 못했어요. 서버를 다시 켰다면 새로고침해 주세요.');
+  }
+}
+
+function closeProfile() {
+  profileId = null;
+  $('profile').hidden = true;
+  $('stage-wrap').classList.remove('has-profile');
+}
+
+function renderProfile(id, card) {
+  const state = people.get(id);
+  const p = state.person;
+  const head = el('div', 'pf-head');
+  head.style.setProperty('--who', state.look.shirt);
+  const face = offscreen(16, 22);
+  face.className = 'pf-face';
+  drawWalker(face.getContext('2d'), state.look, 'down', -1);
+  const who = el('div', 'pf-who');
+  who.append(el('strong', '', label(p)), el('span', 'pf-dept', [deptOf(p)?.name, p.lead && !p.human ? '팀장' : '', p.role].filter(Boolean).join(' · ')));
+  const close = el('button', 'pf-close', '×');
+  close.type = 'button';
+  close.title = '닫기 (Esc)';
+  close.onclick = closeProfile;
+  head.append(face, who, close);
+  const now = el('div', 'pf-now', statusLine(id));
+  now.id = 'pf-now';
+  const body = el('div', 'pf-body');
+  const sec = (title, ...nodes) => {
+    const s = el('section', 'pf-sec');
+    s.append(el('h4', '', title), ...nodes);
+    body.append(s);
+  };
+  if (!card) {
+    body.append(el('div', 'pf-loading', '불러오는 중'));
+  } else {
+    sec('하는 일', el('p', '', card.about || p.role), ...(card.duties.length ? [list(card.duties)] : []));
+    if (p.persona?.about) sec('성격 · 말버릇', el('p', '', p.persona.about), ...(p.persona.lines?.length ? [list(p.persona.lines.slice(0, 3).map((s) => `“${s}”`))] : []));
+    if (card.skills.length) {
+      const chips = el('div', 'pf-chips');
+      for (const s of card.skills) chips.append(el('span', 'chip-s', s));
+      sec('다룰 줄 아는 것', chips);
+    }
+    const facts = el('dl', 'pf-facts');
+    const fact = (k, v) => { if (v) facts.append(el('dt', '', k), el('dd', '', v)); };
+    fact('모델', card.model);
+    if (!p.human) {
+      fact('오늘', `${card.today.calls}회 · 토큰 ${fmt(card.today.tokens)}`);
+      fact('누적', `${card.total.calls}회 · 토큰 ${fmt(card.total.tokens)}`);
+    }
+    const career = [facts];
+    if (card.reports.length) {
+      const ul = el('ul', 'pf-reports');
+      for (const r of card.reports) {
+        const li = el('li');
+        li.append(el('time', '', mdhm(r.at)), el('span', '', r.text));
+        ul.append(li);
+      }
+      career.push(ul);
+    }
+    if (facts.children.length || card.reports.length) sec('경력', ...career);
+    if (card.rules.length) sec('지키는 것', list(card.rules.slice(0, 3)));
+    if (card.meaning) sec('이름 뜻', el('p', '', card.meaning));
+    if (card.source) body.append(el('div', 'pf-src', card.source));
+  }
+  const actions = el('div', 'pf-actions');
+  if (!p.human && talkText(id)) {
+    const talk = el('button', 'btn main', '말 걸기');
+    talk.type = 'button';
+    talk.onclick = () => { closeProfile(); talkTo(id); };
+    actions.append(talk);
+  }
+  $('profile').replaceChildren(head, now, body, actions);
+}
+
+function render(now) {
+  if (!org || !layouts.size) return;
+  const frame = Math.floor(now / 180);
+  const ctx = $('scene').getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const L = layouts.get(floorNo);
+  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(backgrounds.get(floorNo), 0, 0);
+  for (const f of L.furniture) {
+    if (f.type === 'tv') drawTvScreen(ctx, f, now);
+    else drawLive(ctx, f, now); // 서버 랙 · 복합기 · 팩스 불빛
+  }
+  const list = [];
+  for (const [id, spot] of spots) {
+    if (spot.floor !== floorNo || !people.get(id)) continue;
+    list.push({ y: spot.y + (spot.kind === 'seat' ? 20 : spot.kind === 'exec' ? (spot.dir === 'right' ? spot.len - 2 : 36) : 40), draw: () => {
+      const state = people.get(id);
+      const mode = modeOf(state, now);
+      paintSpot(spot, state, mode, frame);
+      ctx.drawImage(spot.canvas, spot.x, spot.y);
+      if (id !== hoverId || mode === 'empty') return;
+      const key = `${id}:desk:${mode}:${mode === 'work' ? frame % 2 : 0}`;
+      if (spot.kind === 'seat') outline(ctx, key, 20, 22, (c) => drawSeat(c, state.look, mode, frame, spot.dir, { chair: false }), spot.x, spot.y);
+      else if (spot.kind === 'exec' && spot.dir === 'right') outline(ctx, key, 44, spot.len, (c) => drawExecSidePerson(c, state.look, mode, frame, spot.len), spot.x, spot.y);
+      else if (spot.kind === 'exec') outline(ctx, key, 48, 44, (c) => drawExecPerson(c, state.look, mode, frame), spot.x, spot.y);
+      else outline(ctx, key, 40, 44, (c) => drawCubiclePerson(c, state.look, mode, frame, spot.flip), spot.x, spot.y);
+    } });
+  }
+  for (const [map, place] of [[meetSeats, 'meeting'], [boardSeats, 'board']]) {
+    for (const [id, seat] of map) {
+      if (seat.floor !== floorNo || !people.get(id)) continue;
+      list.push({ y: seat.y + 20, draw: () => {
+        const state = people.get(id);
+        const mode = atPlace(id, place) ? (state.working ? 'work' : 'idle') : 'empty';
+        paintSpot(seat, state, mode, frame);
+        ctx.drawImage(seat.canvas, seat.x, seat.y);
+        if (id === hoverId && mode !== 'empty') outline(ctx, `${id}:${place}:${mode}:${mode === 'work' ? frame % 2 : 0}`, 20, 22, (c) => drawSeat(c, state.look, mode, frame, seat.dir, { chair: false }), seat.x, seat.y);
+      } });
+    }
+  }
+  let players = 0;
+  for (const [id, v] of visits) {
+    const s = restSpot(v);
+    if (v.floor !== floorNo || !s || !atPlace(id, 'rest')) continue;
+    if (s.pair) players += 1;
+    list.push({ y: s.y, draw: () => {
+      const sprite = restSprite(id, s);
+      const x = s.pose === 'sit' ? s.x - 10 : s.x - 8;
+      const y = s.pose === 'sit' ? s.y - 22 : s.y - 20;
+      if (id === hoverId) outline(ctx, `${id}:rest:${s.pose}:${s.dir}`, sprite.width, sprite.height, (c) => c.drawImage(sprite, 0, 0), x, y);
+      else ctx.drawImage(sprite, x, y);
+    } });
+  }
+  for (const [id, e] of errands) { // 다른 직원 책상 앞에 서 있는 사람
+    if (e.floor !== floorNo || !atPlace(id, 'errand')) continue;
+    list.push({ y: e.y, draw: () => {
+      if (e.drawn !== e.dir) {
+        e.drawn = e.dir;
+        drawWalker(e.canvas.getContext('2d'), people.get(id).look, e.dir, -1);
+      }
+      const x = Math.round(e.x - 8);
+      const y = Math.round(e.y - 20);
+      if (id === hoverId) outline(ctx, `${id}:errand:${e.dir}`, 16, 22, (c) => c.drawImage(e.canvas, 0, 0), x, y);
+      else ctx.drawImage(e.canvas, x, y);
+    } });
+  }
+  for (const [id, t] of trips) {
+    if (t.floor !== floorNo) continue;
+    list.push({ y: t.y, draw: () => {
+      const st = people.get(id);
+      const step = st.facing || st.talking ? -1 : Math.floor(t.walk / 0.16) % 2;
+      const key = `${t.dir}:${step}`;
+      if (key !== t.drawn) {
+        t.drawn = key;
+        drawWalker(t.canvas.getContext('2d'), people.get(id).look, t.dir, step);
+      }
+      if (id === hoverId) outline(ctx, `${id}:walk:${key}`, 16, 22, (c) => c.drawImage(t.canvas, 0, 0), Math.round(t.x - 8), Math.round(t.y - 20));
+      else ctx.drawImage(t.canvas, Math.round(t.x - 8), Math.round(t.y - 20));
+    } });
+  }
+  const booth = layouts.get(OUT)?.smokeArea;
+  if (player.smoking && (player.floor !== OUT || !booth || !inside(player.x, player.y, booth))) { // 부스 밖으로 나가면 꺼진다
+    player.smoking = false;
+    updateHint();
+  }
+  if (!player.seated && player.floor === floorNo) {
+    list.push({ y: player.y, draw: () => {
+      const step = player.moving ? Math.floor(player.walk / 0.14) % 2 : -1;
+      const key = `${player.dir}:${step}`;
+      if (key !== player.drawn) {
+        player.drawn = key;
+        drawWalker(player.canvas.getContext('2d'), people.get('founder').look, player.dir, step);
+      }
+      ctx.drawImage(player.canvas, Math.round(player.x - 8), Math.round(player.y - 20));
+      if (player.smoking) drawSmoking(ctx, now);
+    } });
+  }
+  list.sort((a, b) => a.y - b.y);
+  for (const entry of list) entry.draw();
+  if (players >= 2) for (const f of L.furniture) if (f.type === 'pingpong') drawBall(ctx, f, now);
+  if (L.outside) drawWeatherFx(ctx, L, now);
+  syncFloatTags(now);
+  placePlayerTags();
+}
+
+// 대표가 흡연 부스에서 담배를 피운다: 손에 담배(끝이 깜빡인다), 서 있으면 가끔 입으로 가져가 후— 하고 내뿜고, 연기가 오른다
+function drawSmoking(ctx, now) {
+  const px = Math.round(player.x);
+  const py = Math.round(player.y);
+  const phase = player.moving || player.dir !== 'down' ? 1 : (now % 4200) / 4200;
+  const atMouth = phase < 0.16;
+  const hand = { down: [5, -7], up: [-6, -7], left: [-4, -6], right: [1, -6] }[player.dir] ?? [5, -7];
+  const [cx, cy] = atMouth ? [px + 1, py - 12] : [px + hand[0], py + hand[1]];
+  ctx.fillStyle = '#f4f4f5';
+  ctx.fillRect(cx, cy, 3, 1);
+  ctx.fillStyle = atMouth || Math.floor(now / 450) % 3 === 0 ? '#ff7a3a' : '#c0392b';
+  ctx.fillRect(cx + 3, cy, 1, 1);
+  const puff = (x, y, r, a) => { // 둥근 연기 한 덩이
+    ctx.fillStyle = `rgba(250,250,250,${a.toFixed(2)})`;
+    ctx.fillRect(Math.round(x), Math.round(y + 1), r, Math.max(1, r - 2));
+    ctx.fillRect(Math.round(x + 1), Math.round(y), Math.max(1, r - 2), r);
+  };
+  for (let i = 0; i < 5; i += 1) { // 담배 끝에서 오르는 연기
+    const k = (now / 1800 + i / 5) % 1;
+    puff(cx + 3 + Math.sin(k * 6 + i) * 2.5, cy - 3 - k * 20, k < 0.3 ? 2 : k < 0.7 ? 3 : 4, (1 - k) * 0.85);
+  }
+  if (phase > 0.18 && phase < 0.55) { // 후— 내뿜은 연기
+    const k = (phase - 0.18) / 0.37;
+    puff(px - 3 - k * 8, py - 14 - k * 9, 3 + Math.round(k * 5), (1 - k) * 0.9);
+    puff(px - 1 - k * 4, py - 12 - k * 5, 2 + Math.round(k * 3), (1 - k) * 0.7);
+  }
+}
+
+// 밖: 비 · 눈이 오면 내린다 (날씨는 Open-Meteo)
+function drawWeatherFx(ctx, L, now) {
+  const kind = weatherNow?.kind;
+  if (kind !== 'rain' && kind !== 'storm' && kind !== 'snow') return;
+  const snow = kind === 'snow';
+  ctx.fillStyle = snow ? 'rgba(255,255,255,0.9)' : 'rgba(190,215,240,0.55)';
+  for (let i = 0; i < 80; i += 1) {
+    const x = (i * 73 + (snow ? Math.sin(now / 700 + i) * 4 : now * 0.06)) % L.W;
+    const y = (i * 131 + now * (snow ? 0.02 : 0.3)) % L.H;
+    ctx.fillRect(Math.round(x), Math.round(y), 1, snow ? 1 : 3);
+  }
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  updatePlayer(dt);
+  noticePlayer(now);
+  updateTrips(dt);
+  render(now);
+}
+function loop(now) {
+  requestAnimationFrame(loop);
+  frame(now);
+}
+
+// 화면 비율이 바뀌면 층 배치를 다시 짠다(남는 세로 공간을 채운다)
+function resize(keepLayout = false) {
+  if (!org) return;
+  const box = $('stage-wrap').getBoundingClientRect();
+  const want = Math.max(1.2, Math.min(3, (box.width - 16) / Math.max(200, box.height - 16)));
+  if (!keepLayout && Math.abs(want - aspect) > 0.04) {
+    layoutWorld(want);
+    showFloor(floorNo);
+    return;
+  }
+  if (!layouts.size) layoutWorld(want);
+  const L = layouts.get(floorNo);
+  scale = Math.max(0.8, Math.min((box.width - 16) / L.W, (box.height - 16) / L.H));
+  const canvas = $('scene');
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(L.W * scale * dpr);
+  canvas.height = Math.round(L.H * scale * dpr);
+  canvas.style.width = `${L.W * scale}px`;
+  canvas.style.height = `${L.H * scale}px`;
+  $('stage').style.width = `${L.W * scale}px`;
+  $('stage').style.height = `${L.H * scale}px`;
+  for (const spot of [...spots.values(), ...meetSeats.values(), ...boardSeats.values()]) spot.drawn = '';
+  player.drawn = '';
+  placeOverlay();
+  render(performance.now());
+}
+
+// ── 이름표 · 아이콘 · 말풍선 ──────────────────────
+let playerTag = null;
+let playerHint = null;
+
+function buildOverlay() {
+  const overlay = $('overlay');
+  overlay.replaceChildren();
+  overlayItems = [];
+  floatTags.clear();
+  playerTag = null;
+  playerHint = null;
+  const L = layouts.get(floorNo);
+  const deptTag = (name, color, x, y) => {
+    const tag = el('button', 'dept-tag', name);
+    tag.type = 'button';
+    tag.style.setProperty('--dept', color);
+    tag.title = `${name}에 일 맡기기 (실장이 나눠 맡깁니다)`;
+    tag.onclick = () => prefill(`${name}, `);
+    overlay.append(tag);
+    overlayItems.push({ node: tag, x, y, anchor: 'left' });
+  };
+  for (const pod of L.pods) deptTag(pod.name, pod.color, pod.x, pod.y - 13);
+  for (const g of L.groups) deptTag(g.name, g.color, g.x, g.y);
+  for (const t of L.labels ?? []) { // 밖: 흡연 구역 · 간판
+    const tag = el('div', 'room-tag', t.name);
+    overlay.append(tag);
+    overlayItems.push({ node: tag, x: t.x, y: t.y, anchor: 'left' });
+  }
+  for (const room of L.rooms) {
+    if (!room.name) continue;
+    const tag = el('div', 'room-tag', room.name);
+    overlay.append(tag);
+    overlayItems.push({ node: tag, x: room.x + 6, y: room.y + 6, anchor: 'left' });
+  }
+  if (org.floors.length > 1) { // 층이 하나면 계단 자리는 입구 매트
+    const stairsTag = el('div', 'room-tag', '계단');
+    overlay.append(stairsTag);
+    overlayItems.push({ node: stairsTag, x: L.stairs.x + L.stairs.w / 2, y: L.stairs.y - 11, anchor: 'center' });
+  }
+
+  const addPerson = (id, spot, place) => {
+    const state = people.get(id);
+    if (!state) return;
+    const { person } = state;
+    const seat = spot.kind === 'seat';
+    const name = el('div', `name-tag${person.lead ? ' lead' : ''}${person.human ? ' human' : ''}`, seat ? person.name : label(person));
+    if (!person.human) linkTag(name, id);
+    const icon = el('div', 'icon');
+    const bubble = el('div', 'bubble');
+    overlay.append(name, icon, bubble);
+    const exec = spot.kind === 'exec';
+    const side = exec && spot.dir === 'right'; // 이름표는 책상 아래, 아이콘은 머리 위
+    const flip = spot.kind === 'cubicle' && spot.flip; // 마주 앉는 윗줄: 이름표는 자리 위쪽
+    overlayItems.push({
+      id, place, node: name, icon, bubble, anchor: 'center',
+      x: spot.x + (seat ? 10 : side ? 18 : exec ? 24 : 20),
+      y: seat ? (spot.dir === 'down' ? spot.y - 12 : spot.y + 22) : side ? spot.y + spot.len + 1 : exec ? spot.y + 37 : flip ? spot.y - 1 : spot.y + 38,
+      iconY: seat ? (spot.dir === 'down' ? spot.y - 22 : spot.y - 8) : side ? spot.y + spot.len / 2 - 20 : exec ? spot.y + 1 : flip ? spot.y + 14 : spot.y + 10,
+    });
+  };
+  for (const [id, spot] of spots) if (spot.floor === floorNo) addPerson(id, spot, 'desk');
+  for (const [id, seat] of meetSeats) if (seat.floor === floorNo) addPerson(id, seat, 'meeting');
+  for (const [id, seat] of boardSeats) if (seat.floor === floorNo) addPerson(id, seat, 'board');
+  buildPlayerTags();
+  placeOverlay();
+  refreshAll();
+}
+
+function buildPlayerTags() {
+  playerTag?.remove();
+  playerHint?.remove();
+  playerTag = null;
+  playerHint = null;
+  if (player.seated || player.floor !== floorNo) return;
+  playerTag = el('div', 'name-tag me center', '대표');
+  playerHint = el('div', 'walk-hint');
+  $('overlay').append(playerTag, playerHint);
+  updateHint();
+  placePlayerTags();
+}
+
+function placePlayerTags() {
+  if (!playerTag) return;
+  const x = `${player.x * scale}px`;
+  playerTag.style.left = x;
+  playerTag.style.top = `${(player.y + 3) * scale}px`;
+  playerHint.style.left = x;
+  playerHint.style.top = `${(player.y - 22) * scale}px`;
+}
+
+function updateHint() {
+  player.target = findTarget();
+  if (!playerHint) return;
+  const t = player.target;
+  const L = layouts.get(player.floor);
+  let text = '';
+  const area = L?.smokeArea;
+  if (player.smoking) {
+    text = 'E 끄기 · 부스 밖으로 나가면 꺼져요';
+  } else if (t?.kind === 'smoke') {
+    text = 'E 담배 피우기';
+  } else if (t?.kind === 'stairs' && player.floor === OUT) {
+    text = 'E 사무실로 들어가기';
+  } else if (t?.kind === 'stairs' && L?.single && layouts.has(OUT)) {
+    text = 'E 밖으로 나가기 · 흡연 구역';
+  } else if (t?.kind === 'stairs') {
+    const up = floorNos().includes(player.floor + 1) ? `E ${floorName(player.floor + 1)}` : '';
+    const down = floorNos().includes(player.floor - 1) ? `Q ${floorName(player.floor - 1)}` : '';
+    text = [up, down].filter(Boolean).join(' · ');
+  } else if (area && inside(player.x, player.y, { x: area.x - 30, y: area.y - 30, w: area.w + 60, h: area.h + 60 })) {
+    text = '흡연 부스 안에서 E';
+  } else if (t?.kind === 'sit') {
+    text = 'E 내 자리에 앉기';
+  } else if (t?.kind === 'talk') {
+    const p = people.get(t.id).person;
+    text = p.human ? `${label(p)} 자리` : `E 말 걸기 · ${label(p)}`;
+  }
+  playerHint.textContent = text;
+}
+
+function placeOverlay() {
+  for (const item of overlayItems) {
+    const x = item.x * scale;
+    item.node.style.left = `${x}px`;
+    item.node.style.top = `${item.y * scale}px`;
+    item.node.classList.toggle('center', item.anchor === 'center');
+    if (item.icon) {
+      item.icon.style.left = `${x}px`;
+      item.icon.style.top = `${item.iconY * scale}px`;
+      item.bubble.style.left = `${x}px`;
+      item.bubble.style.top = `${item.iconY * scale - 4}px`;
+    }
+  }
+  placePlayerTags();
+}
+
+const AWAY = { rest: '휴식', meeting: '회의 중', board: '이사회실', out: '외근' };
+const GOING = { rest: '휴식', meeting: '회의 가는 중', board: '이사회실 가는 중', desk: '오는 중', out: '외근 가는 중' };
+
+function refreshPerson(id) {
+  const state = people.get(id);
+  if (!state) return;
+  const now = performance.now();
+  const approvals = $('approvals').children.length;
+  const trip = trips.get(id);
+  for (const item of overlayItems) {
+    if (item.id !== id) continue;
+    const present = id === 'founder' ? player.seated : atPlace(id, item.place);
+    item.node.classList.toggle('away', !present);
+    item.node.classList.toggle('working', present && state.working);
+    item.node.title = state.word ? `${label(state.person)} · ${state.word}` : `${label(state.person)} · ${state.person.role}`;
+    let icon = '';
+    let kind = '';
+    if (present && state.waiting) { icon = '!'; kind = 'wait'; }
+    else if (present && state.working && waitingOnTeam(state)) { icon = '보고 대기'; kind = 'away'; }
+    else if (present && state.working) { icon = state.person.work === 'phone' ? '통화 중' : '···'; kind = 'work'; }
+    else if (present && state.person.leave) { icon = 'Z'; kind = 'sleep'; }
+    else if (item.place === 'desk' && state.talking) { icon = '대화 중'; kind = 'away'; }
+    else if (item.place === 'desk' && (trip?.dest === 'errand' || (!present && state.place === 'errand'))) { icon = ERRAND[errands.get(id)?.kind]?.icon ?? ''; kind = 'away'; }
+    else if (item.place === 'desk' && trip) { icon = GOING[trip.dest]; kind = 'away'; }
+    else if (item.place === 'desk' && !present && AWAY[state.place]) { icon = AWAY[state.place]; kind = 'away'; }
+    else if (id === 'founder' && present && approvals) { icon = `결재 ${approvals}`; kind = 'wait'; }
+    item.icon.textContent = icon;
+    item.icon.className = `icon ${kind}`;
+    item.icon.title = present && state.working ? state.activity : '';
+    const chat = present && now < state.lineUntil ? state.line : '';
+    const speak = present && state.word && now < state.wordUntil;
+    item.bubble.textContent = chat || (speak ? state.word : '');
+    item.bubble.classList.toggle('show', Boolean(chat || speak));
+  }
+  if (profileId === id && $('pf-now')) $('pf-now').textContent = statusLine(id);
+  scheduleStats();
+}
+
+function refreshAll() {
+  for (const id of people.keys()) refreshPerson(id);
+  updateTabs();
+  updateHud();
+}
+
+// ── 상태 바꾸기 ───────────────────────────────────
+// talk: 대표가 직접 말을 건 대화. 그 자리에 멈춰서 답하고, 끝나면 하던 걸 계속한다
+function setWorking(id, working, talk = false) {
+  const state = people.get(id);
+  if (!state) return;
+  const was = state.working && !state.talking;
+  state.working = working;
+  state.talking = working && talk;
+  if (!working) state.activity = '';
+  if (working && !talk) { visits.delete(id); errands.delete(id); }
+  if (was && !working) finished.set(id, performance.now());
+  if (!was && working && !talk) handOff(id);
+  if (!state.talking) settle(id, working);
+  refreshPerson(id);
+  updateTabs();
+  updateHud();
+}
+
+function setWaiting(id, waiting) {
+  const state = people.get(id);
+  if (!state) return;
+  state.waiting = waiting;
+  if (waiting) { endVisit(id, true); endErrand(id, true); }
+  refreshPerson(id);
+}
+
+function setActivity(id, text) {
+  const state = people.get(id);
+  if (!state) return;
+  state.activity = text;
+  refreshPerson(id);
+}
+
+function say(id, text) {
+  const state = people.get(id);
+  if (!state) return;
+  state.word = text;
+  state.wordUntil = performance.now() + 25_000;
+  refreshPerson(id);
+  setTimeout(() => refreshPerson(id), 25_100);
+}
+
+function setMeeting(on) {
+  meetingOn = on;
+  for (const id of meetSeats.keys()) {
+    if (on) visits.delete(id);
+    settle(id, on);
+  }
+  refreshAll();
+}
+
+function updateHud() {
+  const working = [...people.values()].filter((s) => s.working && !s.person.human).length;
+  const approvals = $('approvals').children.length;
+  $('hud-conn').textContent = connected ? '연결됨' : '연결 끊김';
+  $('hud').classList.toggle('off', !connected);
+  $('hud-work').textContent = busy ? `일하는 중 ${working}명${queued ? ` · 대기 ${queued}건` : ''}` : '쉬는 중';
+  $('hud-approve').textContent = approvals ? `결재 ${approvals}건` : '결재 없음';
+  $('hud-approve').classList.toggle('alert', approvals > 0);
+}
+
+// E로 넣은 말머리는 다음 E에서 바뀐다. Esc는 채팅 칸을 비운다.
+let lastPrefill = '';
+function prefill(text) {
+  showTab('desk');
+  const input = $('input');
+  let rest = input.value;
+  if (lastPrefill && rest.startsWith(lastPrefill)) rest = rest.slice(lastPrefill.length);
+  input.value = text && !rest.startsWith(text) ? text + rest : rest;
+  lastPrefill = text;
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+// ── 진행 상황 ─────────────────────────────────────
+const KIND = { think: '생각', tool: '도구', call: '지시', report: '보고', progress: '진행', ask: '지시', done: '끝', todo: '할 일', approval: '결재', text: '메모' };
+const hhmm = (at) => {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+function addStep(event) {
+  const list = $('steps');
+  const li = el('li', `step ${event.kind}`);
+  li.style.setProperty('--who', event.id === 'ceo' ? '#f2b84b' : colorOf(event.id));
+  const head = el('div', 'step-head');
+  head.append(el('span', 'step-who', whoName(event.id)), el('span', 'step-kind', KIND[event.kind] ?? event.kind), el('span', 'step-time', hhmm(event.at)));
+  li.append(head, el('div', 'step-text', event.text));
+  li.onclick = () => li.classList.toggle('open');
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  list.append(li);
+  while (list.children.length > 150) list.firstChild.remove();
+  if (atBottom) list.scrollTop = list.scrollHeight;
+}
+
+// 비어 있으면 머리줄만 보인다(사무실을 덜 가린다)
+function clearSteps() {
+  $('steps').replaceChildren();
+}
+
+function updateProgressHead() {
+  let text = '쉬는 중';
+  if (busy && busySince) {
+    const sec = Math.max(0, Math.round((Date.now() - busySince) / 1000));
+    text = `일하는 중 · ${sec >= 60 ? `${Math.floor(sec / 60)}분 ` : ''}${sec % 60}초`;
+  }
+  $('progress-state').textContent = text;
+  $('progress').classList.toggle('live', busy);
+}
+
+function setFolded(folded) {
+  $('progress').classList.toggle('folded', folded);
+  $('progress-fold').textContent = folded ? '펼치기' : '접기';
+  store.set('office.progress.folded', folded ? '1' : '0');
+}
+
+// ── 시계 · 날씨 ───────────────────────────────────
+const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+function tickClock() {
+  const d = new Date();
+  const text = `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAYS[d.getDay()]}) ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if ($('clock-time').textContent !== text) $('clock-time').textContent = text;
+  updateProgressHead();
+}
+
+const WEATHER_TEXT = {
+  0: '맑음', 1: '대체로 맑음', 2: '구름 조금', 3: '흐림', 45: '안개', 48: '안개',
+  51: '이슬비', 53: '이슬비', 55: '이슬비', 56: '어는 이슬비', 57: '어는 이슬비',
+  61: '비', 63: '비', 65: '많은 비', 66: '어는 비', 67: '어는 비',
+  71: '눈', 73: '눈', 75: '많은 눈', 77: '싸락눈', 80: '소나기', 81: '소나기', 82: '센 소나기',
+  85: '눈 소나기', 86: '눈 소나기', 95: '뇌우', 96: '뇌우', 99: '뇌우',
+};
+
+function weatherKind(code, day) {
+  if (code <= 1) return day ? 'sun' : 'moon';
+  if (code === 2) return day ? 'partly' : 'partly-night';
+  if (code === 45 || code === 48) return 'fog';
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+  if (code >= 95) return 'storm';
+  return 'cloud';
+}
+
+function drawWeatherIcon(kind) {
+  const ctx = $('weather-icon').getContext('2d');
+  ctx.clearRect(0, 0, 12, 12);
+  const p = (color, x, y, w = 1, h = 1) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+  const sun = (x, y) => { p('#f2b84b', x + 1, y, 4, 6); p('#f2b84b', x, y + 1, 6, 4); p('#ffe08a', x + 1, y + 1, 2, 2); };
+  const moon = (x, y) => { p('#e8e2c4', x + 1, y, 4, 6); p('#e8e2c4', x, y + 1, 6, 4); ctx.clearRect(x + 3, y, 3, 4); };
+  const cloud = (x, y, c = '#dfe4ea', s = '#aeb6c2') => { p(c, x + 2, y, 4, 2); p(c, x + 5, y + 1, 3, 1); p(c, x, y + 2, 9, 3); p(s, x, y + 4, 9, 1); };
+  switch (kind) {
+    case 'sun': sun(3, 3); p('#f2b84b', 5, 0, 2, 1); p('#f2b84b', 5, 11, 2, 1); p('#f2b84b', 0, 5, 1, 2); p('#f2b84b', 11, 5, 1, 2); break;
+    case 'moon': moon(3, 3); break;
+    case 'partly': sun(1, 1); cloud(3, 6); break;
+    case 'partly-night': moon(1, 1); cloud(3, 6); break;
+    case 'rain': cloud(1, 1, '#c3cad4', '#8f97a3'); p('#6fb4e3', 2, 8, 1, 2); p('#6fb4e3', 5, 9, 1, 2); p('#6fb4e3', 8, 8, 1, 2); break;
+    case 'snow': cloud(1, 1); p('#ffffff', 2, 8); p('#ffffff', 5, 10); p('#ffffff', 8, 8); p('#ffffff', 3, 11); p('#ffffff', 7, 11); break;
+    case 'storm': cloud(1, 1, '#9aa2ae', '#6b7280'); p('#f2b84b', 5, 7, 2, 2); p('#f2b84b', 4, 9, 2, 1); p('#f2b84b', 4, 10, 1, 2); break;
+    case 'fog': p('#c3cad4', 1, 3, 10, 1); p('#aeb6c2', 0, 6, 10, 1); p('#c3cad4', 2, 9, 10, 1); break;
+    default: cloud(1, 3);
+  }
+}
+
+function showWeather(w) {
+  const box = $('weather');
+  weatherNow = w ? { kind: weatherKind(w.code, w.day), temp: w.temp } : null;
+  if (!w) { box.hidden = true; return; }
+  box.hidden = false;
+  drawWeatherIcon(weatherKind(w.code, w.day));
+  $('weather-text').textContent = `${w.place} ${w.temp}° ${WEATHER_TEXT[w.code] ?? ''}`.trim();
+  box.title = `Open-Meteo · ${w.at ?? ''}`;
+}
+
+// ── 현황표 ────────────────────────────────────────
+const fmt = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 1 : 2)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 1e4 ? 0 : 1)}K` : String(n));
+
+function statusOf(state) {
+  const { id } = state.person;
+  const trip = trips.get(id);
+  if (state.waiting) return ['결재 대기', 'wait'];
+  if (state.talking) return ['대표와 대화 중', 'work'];
+  if (state.working && waitingOnTeam(state)) return ['보고 기다리는 중', ''];
+  const errand = ERRAND[errands.get(id)?.kind];
+  if (trip) return [trip.dest === 'errand' && errand ? `${errand.go} 가는 중` : { rest: '휴식 가는 중', meeting: '회의실 가는 중', board: '이사회실 가는 중', desk: '자리로 가는 중', out: '외근 가는 중' }[trip.dest], state.working ? 'work' : 'rest'];
+  if (state.place === 'out') return [`외근 중${state.activity ? ` · ${state.activity}` : ''}`, 'work'];
+  if (state.place === 'errand' && errand) return [errand.at, 'rest'];
+  if (state.working) return [state.activity || '일하는 중', 'work'];
+  if (state.place === 'meeting') return ['회의 중', ''];
+  if (state.person.leave) return ['휴직', 'off'];
+  const v = visits.get(id);
+  if (v && state.place === 'rest') return [`휴식 · ${restSpot(v)?.label ?? ''}`, 'rest'];
+  return ['자리', ''];
+}
+
+let statsTimer = null;
+function scheduleStats() {
+  if (statsTimer || $('stats').hidden) return;
+  statsTimer = setTimeout(() => { statsTimer = null; renderStats(); }, 150);
+}
+
+function renderStats() {
+  const box = $('stats');
+  if (!org || box.hidden) return;
+  const bucket = usage[usageRange] ?? {};
+  const rows = org.staff.filter((s) => !s.human).map((s, order) => ({ s, order, row: bucket[s.id] ?? { tokens: 0, calls: 0 } }));
+  rows.sort((a, b) => b.row.tokens - a.row.tokens || b.row.calls - a.row.calls || a.order - b.order);
+  const max = Math.max(1, ...rows.map((r) => r.row.tokens));
+  const total = rows.reduce((n, r) => n + r.row.tokens, 0);
+  const calls = rows.reduce((n, r) => n + r.row.calls, 0);
+  const now = [...people.values()].filter((s) => s.working && !s.person.human).length;
+  const resting = [...visits.keys()].filter((id) => atPlace(id, 'rest')).length;
+
+  const sum = el('div', 'stats-sum');
+  for (const [k, v] of [[usageRange === 'today' ? '오늘 토큰' : '누적 토큰', fmt(total)], ['일한 횟수', `${calls}회`], ['지금 일하는', `${now}명`], ['쉬는 중', `${resting}명`]]) {
+    const cell = el('div', 'stat');
+    cell.append(el('span', '', k), el('strong', '', v));
+    sum.append(cell);
+  }
+  const range = el('div', 'stats-range');
+  for (const [key, name] of [['today', '오늘'], ['total', '누적']]) {
+    const b = el('button', `chip${usageRange === key ? ' active' : ''}`, name);
+    b.type = 'button';
+    b.onclick = () => { usageRange = key; renderStats(); };
+    range.append(b);
+  }
+  range.append(el('span', 'stats-note', '토큰 = 입력 + 출력 + 캐시. 실장 몫에는 스킬(/plan 등)을 돌린 것이 들어 있습니다'));
+
+  const table = el('div', 'stats-table');
+  const head = el('div', 'stats-row head');
+  head.append(el('span', '', '직원'), el('span', '', '지금'), el('span', 'num', '횟수'), el('span', 'num', '토큰'));
+  table.append(head);
+  for (const { s, row } of rows) {
+    const state = people.get(s.id);
+    const [status, kind] = statusOf(state);
+    const line = el('button', `stats-row${row.tokens || row.calls ? '' : ' zero'}`);
+    line.type = 'button';
+    line.title = `${label(s)} · ${s.role} · 눌러서 직원 카드 보기`;
+    line.style.setProperty('--who', state.look.shirt);
+    const name = el('span', 'stats-name');
+    name.append(el('i', 'dot'), el('span', '', label(s)), el('small', '', deptOf(s)?.name ?? ''));
+    const tok = el('span', 'num tok');
+    const bar = el('i', 'bar');
+    bar.style.width = `${Math.round((row.tokens / max) * 100)}%`;
+    tok.append(el('span', '', row.tokens ? fmt(row.tokens) : '-'), bar);
+    line.append(name, el('span', `stats-state ${kind}`, status), el('span', 'num', row.calls ? `${row.calls}` : '-'), tok);
+    line.onclick = () => openProfile(s.id);
+    table.append(line);
+  }
+  box.replaceChildren(sum, range, table);
+}
+
+function showTab(name) {
+  for (const t of document.querySelectorAll('.tab')) t.classList.toggle('active', t.dataset.tab === name);
+  $('log').hidden = name !== 'desk';
+  $('stats').hidden = name !== 'stats';
+  $('ceo-sub').textContent = name === 'stats' ? '직원별 일한 횟수와 토큰' : '일을 맡기고 결재합니다';
+  if (name === 'stats') renderStats();
+}
+
+// ── 대표 책상 (채팅 · 결재) ───────────────────────
+function addMessage(event) {
+  const log = $('log');
+  log.querySelector('.empty')?.remove();
+  let node;
+  if (event.type === 'chat' && event.who === 'ceo') {
+    node = el('div', 'msg ceo', event.text);
+  } else if (event.type === 'chat') {
+    node = el('div', 'msg chief');
+    const body = el('div', 'body');
+    body.innerHTML = DOMPurify.sanitize(marked.parse(event.text));
+    const name = el('div', 'who', whoName(event.who || 'chief'));
+    name.style.setProperty('--who', colorOf(event.who ?? 'chief'));
+    node.append(name, body);
+  } else {
+    node = el('div', 'msg system', event.text);
+  }
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  log.append(node);
+  if (atBottom || event.who === 'ceo') log.scrollTop = log.scrollHeight;
+}
+
+function showEmpty() {
+  const log = $('log');
+  if (log.children.length) return;
+  log.append(el('div', 'empty', '대표님, 무엇을 맡길까요?'));
+}
+
+function addApproval(event) {
+  const card = el('div', 'approval');
+  card.dataset.id = event.id;
+  const by = org.staff.find((s) => s.id === event.who);
+  card.append(el('div', 'approval-title', `결재 요청 · ${by ? label(by) : event.who}`), el('div', 'approval-text', event.text));
+  const details = el('details');
+  details.append(el('summary', '', '자세히'), el('pre', '', event.detail));
+  const row = el('div', 'row');
+  const no = el('button', 'btn bad', '반려');
+  const yes = el('button', 'btn main', '승인');
+  no.type = 'button';
+  yes.type = 'button';
+  no.onclick = () => decide(event.id, false, card);
+  yes.onclick = () => decide(event.id, true, card);
+  row.append(no, yes);
+  card.append(details, row);
+  $('approvals').append(card);
+  refreshPerson('founder');
+  updateHud();
+}
+
+async function decide(id, allow, card) {
+  for (const b of card.querySelectorAll('button')) b.disabled = true;
+  const res = await api('/approve', { id, allow });
+  if (!res.ok) {
+    card.remove();
+    refreshPerson('founder');
+    updateHud();
+  }
+}
+
+function setBusy(on, count = 0, since = 0) {
+  busy = on;
+  queued = count;
+  busySince = on ? since || busySince || Date.now() : 0;
+  $('stop').disabled = !on;
+  $('reset').disabled = on;
+  updateHud();
+  updateProgressHead();
+}
+
+// ── 서버 소식 ──────────────────────────────────────
+function handle(event) {
+  switch (event.type) {
+    case 'hello': {
+      const first = !org;
+      org = event.org;
+      if (org.company?.name) { // 회사 이름은 staff.json 에서
+        document.title = `${org.company.name} 사무실`;
+        $('brand-name').textContent = org.company.name;
+      }
+      if (org.floors.length === 1) document.querySelector('.keys').textContent = '방향키 · WASD 걷기 · E 말 걸기 · 앉기 · 직원 누르면 직원 카드 · Enter 채팅 · Esc 카드 닫기 · 걷기로';
+      meetingOn = event.meeting;
+      connected = true;
+      usage = event.usage ?? usage;
+      $('log').replaceChildren();
+      $('approvals').replaceChildren();
+      visits.clear();
+      trips.clear();
+      errands.clear();
+      finished.clear();
+      restSprites.clear();
+      buildPeople();
+      buildTabs();
+      layouts.clear();
+      aspect = 0;
+      resize(true);
+      { // 주소 끝에 #2 처럼 층을 붙이면 그 층을 보여 준다
+        const asked = Number(location.hash.slice(1));
+        showFloor(first && floorNos().includes(asked) ? asked : first ? player.floor : floorNo);
+      }
+      for (const item of event.history) addMessage(item);
+      showEmpty();
+      clearSteps();
+      for (const s of event.steps ?? []) addStep(s);
+      showWeather(event.weather);
+      for (const id of event.working) if (people.get(id)) people.get(id).working = true;
+      for (const [id, text] of Object.entries(event.words)) if (people.get(id)) people.get(id).word = text;
+      snapAll(); // 처음 열 때는 걷지 않고 제자리에
+      for (const a of event.approvals) { addApproval(a); setWaiting(a.who, true); }
+      setBusy(event.busy, event.queued, event.since);
+      refreshAll();
+      if (first) setTimeout(() => { restTick(true); restTick(true); }, 1200);
+      break;
+    }
+    case 'chat':
+    case 'system':
+      addMessage(event);
+      break;
+    case 'step':
+      addStep(event);
+      break;
+    case 'work':
+      setWorking(event.id, event.working, event.talk);
+      break;
+    case 'waiting':
+      setWaiting(event.id, event.waiting);
+      break;
+    case 'activity':
+      setActivity(event.id, event.text);
+      break;
+    case 'word':
+      say(event.id, event.text);
+      break;
+    case 'approval':
+      addApproval(event);
+      break;
+    case 'approval_done':
+      document.querySelector(`.approval[data-id="${CSS.escape(event.id)}"]`)?.remove();
+      refreshPerson('founder');
+      updateHud();
+      break;
+    case 'meeting':
+      setMeeting(event.on);
+      break;
+    case 'busy':
+      setBusy(event.busy, event.queued, event.since);
+      break;
+    case 'usage':
+      usage = event.usage;
+      scheduleStats();
+      break;
+    case 'weather':
+      showWeather(event.weather);
+      break;
+    case 'reset':
+      $('log').replaceChildren();
+      showEmpty();
+      clearSteps();
+      break;
+    default:
+  }
+}
+
+function connect() {
+  const source = new EventSource(`/events?t=${encodeURIComponent(token)}`);
+  source.onmessage = (e) => handle(JSON.parse(e.data));
+  source.onerror = () => {
+    connected = false;
+    updateHud();
+  };
+}
+
+// ── 입력 ──────────────────────────────────────────
+// e.code를 쓰면 한글 입력 상태에서도 WASD가 먹는다
+const MOVE = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.closest?.('textarea, input, button, summary')) {
+    if (e.key === 'Escape' && !e.isComposing) {
+      if (e.target.id === 'input') { e.target.value = ''; lastPrefill = ''; }
+      e.target.blur();
+    }
+    return;
+  }
+  if (e.key === 'Escape') {
+    closeProfile();
+  } else if (MOVE[e.code]) {
+    keys.add(MOVE[e.code]);
+    e.preventDefault();
+  } else if (e.code === 'KeyE' || e.code === 'Space') {
+    act(false);
+    e.preventDefault();
+  } else if (e.code === 'KeyQ') {
+    act(true);
+  } else if (e.code === 'Enter') {
+    showTab('desk');
+    $('input').focus();
+    e.preventDefault();
+  }
+});
+window.addEventListener('keyup', (e) => {
+  if (MOVE[e.code]) keys.delete(MOVE[e.code]);
+});
+window.addEventListener('blur', () => keys.clear());
+$('input').addEventListener('focus', () => keys.clear());
+
+$('composer').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = $('input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  lastPrefill = '';
+  showTab('desk');
+  founderBusyUntil = performance.now() + 1500;
+  const res = await api('/chat', { text, scene: sceneFor() });
+  if (!res.ok) addMessage({ type: 'system', text: `못 보냈어요 · ${await res.text()}` });
+});
+
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    $('composer').requestSubmit();
+  }
+});
+
+$('stop').addEventListener('click', () => api('/stop'));
+$('reset').addEventListener('click', async () => {
+  const res = await api('/reset');
+  if (!res.ok) addMessage({ type: 'system', text: await res.text() });
+});
+const worldAt = (e) => ({ x: e.offsetX / scale, y: e.offsetY / scale });
+$('scene').addEventListener('mousemove', (e) => { const p = worldAt(e); setHover(personAt(p.x, p.y)); });
+$('scene').addEventListener('mouseleave', () => setHover(null));
+$('scene').addEventListener('click', (e) => {
+  const p = worldAt(e);
+  const id = personAt(p.x, p.y);
+  if (id) openProfile(id);
+  else closeProfile();
+});
+for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => showTab(t.dataset.tab));
+$('progress-toggle').addEventListener('click', () => setFolded(!$('progress').classList.contains('folded')));
+setFolded(store.get('office.progress.folded') === '1');
+clearSteps();
+
+new ResizeObserver(() => resize()).observe($('stage-wrap'));
+connect();
+requestAnimationFrame(loop);
+setInterval(() => {
+  const now = performance.now();
+  if (now - last > 250) frame(now); // 탭이 숨겨졌을 때
+}, 250);
+setInterval(restTick, 5000);
+setInterval(leadTick, 25_000);
+setInterval(tickClock, 1000);
+setInterval(() => { if (!$('stats').hidden) renderStats(); }, 3000);
+tickClock();

@@ -124,6 +124,7 @@ deploy/       nginx · systemd (자동 배포가 자리표시만 바꿔 깐다)
 infra/        Terraform · deploy.sh · rollback.sh
 docs/guides/  처음 쓰는 사람용 안내 페이지
 scripts/      dev.mjs — 개발 서버를 빈 포트로
+tools/office/ 사무실 — 직원(에이전트)이 일하는 모습을 도트 사무실로 보고 일을 맡긴다 (cd tools/office && npm install && npm start)
 .claude/      commands · agents(plan · dev · verify) · hooks · skills(security · deploy · modules · seo) — 새 프로젝트에서는 git 밖(`/start` 가 뺀다)
 ```
 

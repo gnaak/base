@@ -1,0 +1,792 @@
+// 사무실 서버. 이 PC에서만 열린다(127.0.0.1).
+// 대표 책상에서 보낸 말을 이 저장소 안의 Claude Code 세션으로 돌리고,
+// 직원(서브에이전트)이 일을 시작하고 끝낼 때마다 화면에 알린다.
+// 대표가 직원 이름으로 말을 걸면 실장을 거치지 않고 그 직원이 직접 답한다(직원마다 따로 대화).
+import http from 'node:http';
+import { existsSync, readdirSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { randomBytes, randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { query } from '@anthropic-ai/claude-agent-sdk';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, '..', '..');
+const PORT = Number(process.env.OFFICE_PORT || 8888);
+const TOKEN = randomBytes(24).toString('hex');
+const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+const ORIGINS = new Set([...HOSTS].map((h) => `http://${h}`));
+const DEBUG = process.env.OFFICE_DEBUG === '1';
+const DATA = process.env.OFFICE_STATE_DIR ? path.resolve(process.env.OFFICE_STATE_DIR) : HERE; // 기록 파일 둘 곳 (시험용 서버는 따로)
+const USAGE_FILE = path.join(DATA, '.usage.json');
+
+const ORG = JSON.parse(await readFile(path.join(HERE, 'staff.json'), 'utf8'));
+const STAFF = new Map(ORG.staff.map((s) => [s.id, s]));
+const COMPANY = ORG.company?.name ?? '';
+const MEETING_SKILLS = ORG.meeting?.skills ?? []; // 이 스킬이 돌면 회의실 자리가 있는 직원이 회의실에 앉는다
+
+const OFFICE_NOTE = [
+  `이 요청은 ${COMPANY} 사무실 화면(tools/office)의 대표 책상에서 왔다. 메인 세션은 실장이고, 직원 명부는 tools/office/staff.json 이다.`,
+  '직원(서브에이전트)은 run_in_background: false로 부른다. 서로 상관없는 직원은 한 메시지에서 동시에 부른다.',
+  '대표가 팀이나 직원을 이름으로 불렀으면 실장이 먼저 조사하거나 고치지 않고 바로 그 팀(직원)에 맡긴다. 실장은 나눠 맡기고 보고를 옮긴다.',
+  '파일 수정이나 명령 실행은 대표가 화면에서 결재해야 진행될 수 있다. 반려되면 그 일은 건너뛰고 왜 못 했는지 보고한다.',
+  '대표에게 하는 답은 짧게 쓴다. 팀장 보고는 결론 위주로 옮긴다.',
+].join('\n');
+
+// ── 상태 ────────────────────────────────────────────
+const clients = new Set();
+const history = []; // 다시 접속했을 때 보여 줄 채팅 기록
+const steps = []; // 진행 상황 (생각 · 도구 · 지시 · 보고)
+const active = new Map(); // 직원 id -> 실행 중인 작업 키 Set
+const lastWord = new Map(); // 직원 id -> 마지막 보고 한 줄
+const lastActivity = new Map(); // 직원 id -> 지금 하는 일
+const reports = new Map(); // 직원 id -> 최근 보고 [{ text, at }] (직원 카드의 경력)
+const pending = new Map(); // 결재 id -> { event, finish, ctx }
+const recentTool = new Map(); // 도구 호출 -> 직원 id (결재 서류를 누가 올렸는지)
+const taskOwner = new Map(); // task_id -> 직원 id
+const taskTool = new Map(); // task_id -> 그 직원을 부른 tool_use id
+const toolOwner = new Map(); // 직원을 부른 tool_use id -> 직원 id (직원이 쓴 메시지의 parent_tool_use_id)
+const lanes = new Map(); // 'chief' | 'direct:<직원 id>' -> { ctx, queue }. 줄마다 한 번에 하나씩 돈다
+const sessions = new Map(); // 줄 -> Claude Code 세션 id (이어서 대화)
+const runs = new Set(); // 돌고 있는 일
+let meetingOn = false; // 회의 중이면 회의실 자리가 있는 직원이 회의실에 앉는다
+let weather = null;
+
+// 채팅 기록 · 진행 상황 · 세션은 파일에 둬서 서버를 다시 켜도 이어진다
+const STATE_FILE = path.join(DATA, '.state.json');
+try {
+  const saved = JSON.parse(await readFile(STATE_FILE, 'utf8'));
+  history.push(...(saved.history ?? []));
+  steps.push(...(saved.steps ?? []));
+  for (const [lane, id] of Object.entries(saved.sessions ?? {})) sessions.set(lane, id);
+  for (const [id, list] of Object.entries(saved.reports ?? {})) reports.set(id, list);
+} catch { /* 처음 켰을 때는 파일이 없다 */ }
+let stateTimer = null;
+function saveState() {
+  if (stateTimer) return;
+  stateTimer = setTimeout(() => {
+    stateTimer = null;
+    writeFile(STATE_FILE, JSON.stringify({ history, steps, sessions: Object.fromEntries(sessions), reports: Object.fromEntries(reports) })).catch(() => {});
+  }, 1000);
+}
+
+function setMeeting(on) {
+  if (meetingOn === on) return;
+  meetingOn = on;
+  emit({ type: 'meeting', on });
+  if (on) emit({ type: 'system', text: ORG.meeting?.text ?? '회의실에서 회의를 시작합니다' }, true);
+}
+
+function emit(event, keep = false) {
+  if (keep) {
+    history.push(event);
+    if (history.length > 300) history.shift();
+    saveState();
+  }
+  const line = `data: ${JSON.stringify(event)}\n\n`;
+  for (const res of clients) res.write(line);
+}
+
+function step(id, kind, text) {
+  const flat = String(text ?? '').trim();
+  if (!flat) return;
+  const event = { type: 'step', id, kind, text: flat.length > 1500 ? `${flat.slice(0, 1499)}…` : flat, at: Date.now() };
+  steps.push(event);
+  if (steps.length > 150) steps.shift();
+  saveState();
+  emit(event);
+}
+
+function busyState() {
+  const list = [...runs];
+  return {
+    busy: list.length > 0,
+    queued: [...lanes.values()].reduce((n, l) => n + l.queue.length, 0),
+    since: list.length ? Math.min(...list.map((c) => c.since)) : 0,
+  };
+}
+const emitBusy = () => emit({ type: 'busy', ...busyState() });
+
+function snapshot() {
+  return {
+    type: 'hello',
+    org: ORG,
+    history,
+    steps,
+    usage,
+    weather,
+    working: [...active].filter(([, keys]) => keys.size).map(([id]) => id),
+    words: Object.fromEntries(lastWord),
+    approvals: [...pending.values()].map((p) => p.event),
+    meeting: meetingOn,
+    ...busyState(),
+  };
+}
+
+// ── 누가 일하나 ─────────────────────────────────────
+// 직원 id 는 에이전트 이름과 같다. 한 에이전트를 여러 자리가 나눠 맡으면(리서치팀: plan-researcher 를 주제별로 동시에) staff 에 agent 를 적는다.
+// 일 하나가 시작될 때 빈 자리 하나를 잡고(topic 이 맞는 자리 먼저), 끝나면 놓는다.
+const agentOf = (s) => s.agent ?? s.id;
+const POOLS = new Map(); // 에이전트 이름 -> 직원 id 들
+for (const s of ORG.staff) if (!s.human) POOLS.set(agentOf(s), [...(POOLS.get(agentOf(s)) ?? []), s.id]);
+const seats = new Map(); // 일 키 -> 직원 id
+const unlinked = new Map(); // 에이전트 이름 -> 자리를 잡았지만 훅의 agent_id 와 아직 안 이은 일 키
+
+function seatFor(agentType, key, hints = []) {
+  if (!agentType) return 'chief';
+  const pool = POOLS.get(agentType);
+  if (!pool) return 'temp';
+  if (pool.length === 1) return pool[0];
+  if (key && seats.has(key)) return seats.get(key);
+  const taken = new Set(seats.values());
+  const free = pool.filter((id) => !taken.has(id));
+  const choices = free.length ? free : pool;
+  let id = null;
+  for (const hint of hints) {
+    const text = String(hint ?? '').toLowerCase();
+    id = choices.find((x) => (STAFF.get(x).topic ?? []).some((t) => text.includes(t.toLowerCase())));
+    if (id) break;
+  }
+  id ??= choices[0];
+  if (key) {
+    seats.set(key, id);
+    trim(seats, 300);
+  }
+  return id;
+}
+const who = (agentType) => seatFor(agentType);
+
+// 훅의 agent_id 를 메시지에서 잡아 둔 자리에 잇는다 (같은 에이전트가 여럿이면 먼저 맡긴 것부터)
+function seatOfAgent(agentType, agentId, link = false) {
+  const key = `agent:${agentId}`;
+  if (seats.has(key)) return seats.get(key);
+  if (!link || (POOLS.get(agentType)?.length ?? 0) < 2) return who(agentType);
+  const from = (unlinked.get(agentType) ?? []).shift();
+  const id = from && seats.has(from) ? seats.get(from) : seatFor(agentType, key);
+  seats.set(key, id);
+  return id;
+}
+
+const staffName = (id) => {
+  const s = STAFF.get(id);
+  if (!s) return String(id ?? '');
+  return s.title && !s.name.endsWith(s.title) ? `${s.name} ${s.title}` : s.name;
+};
+
+function oneLine(text) {
+  const flat = String(text)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#*`>|_]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return flat.length > 90 ? `${flat.slice(0, 89)}…` : flat;
+}
+
+// talk: 대표와 직접 대화 중. 화면에서 그 자리에 멈춰 답한다
+function startWork(id, key, ctx, talk = false) {
+  let keys = active.get(id);
+  if (!keys) active.set(id, (keys = new Set()));
+  const idle = keys.size === 0;
+  keys.add(key);
+  ctx?.started.push([id, key]);
+  if (idle) emit({ type: 'work', id, working: true, talk });
+}
+
+// 끝났다는 소식은 훅(SubagentStop)과 메시지(task_notification) 두 군데서 올 수 있다. 같은 보고는 한 번만 띄운다.
+const lastWordAt = new Map();
+
+function speak(id, word, report = true) {
+  const line = word ? oneLine(word) : '';
+  if (!line) return;
+  if (lastWord.get(id) === line && Date.now() - (lastWordAt.get(id) ?? 0) < 60_000) return;
+  lastWord.set(id, line);
+  lastWordAt.set(id, Date.now());
+  emit({ type: 'word', id, text: line });
+  if (!report) return;
+  emit({ type: 'system', text: `${staffName(id)} 보고 · ${line}` }, true);
+  step(id, 'report', line);
+  reports.set(id, [{ text: line, at: Date.now() }, ...(reports.get(id) ?? [])].slice(0, 5));
+  saveState();
+}
+
+function stopWork(id, key, word) {
+  const keys = active.get(id);
+  if (!keys?.has(key)) return;
+  keys.delete(key);
+  speak(id, word);
+  if (keys.size === 0) {
+    lastActivity.delete(id);
+    emit({ type: 'work', id, working: false });
+  }
+}
+
+function trim(map, max) {
+  while (map.size > max) map.delete(map.keys().next().value);
+}
+
+// ── 직접 부르기 ─────────────────────────────────────
+// "깐깐개미 과장, …" "기획팀 깐깐개미 과장, …"처럼 직원 이름으로 시작하면 그 직원에게 바로 간다.
+// 팀 이름만 부르거나("기획팀, …") 실장을 부르면 실장이 나눠 맡긴다.
+// 직원 파일은 .claude/agents 아래 어디에 있어도 된다 (폴더는 사람이 보기 위한 정리)
+function agentFiles(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? agentFiles(path.join(dir, e.name)) : e.name.endsWith('.md') ? [[e.name.slice(0, -3), path.join(dir, e.name)]] : []);
+}
+const AGENT_FILES = new Map(agentFiles(path.join(REPO, '.claude', 'agents'))); // 에이전트 이름 -> 파일
+const AGENTS = new Set(AGENT_FILES.keys());
+const DIRECT = [...STAFF.values()]
+  .filter((s) => !s.human && AGENTS.has(agentOf(s)))
+  .sort((a, b) => b.name.length - a.name.length);
+const PREFIXES = [...new Set(ORG.depts.map((d) => d.name))].sort((a, b) => b.length - a.length);
+
+function directTarget(text) {
+  let t = text.trim();
+  const dept = PREFIXES.find((p) => t.startsWith(p));
+  if (dept) t = t.slice(dept.length).trimStart();
+  for (const s of DIRECT) {
+    if (!t.startsWith(s.name)) continue;
+    let rest = t.slice(s.name.length).trimStart();
+    if (s.title && rest.startsWith(s.title)) rest = rest.slice(s.title.length);
+    if (!rest || /^[\s,.!?~·:]|^(님|아|야|씨)/.test(rest)) return s.id;
+  }
+  return null;
+}
+
+// 대표의 말 뒤에 붙이는 그 직원의 지금 모습. scene은 화면이 보내 준 것(쉬러 가는 중, 대표가 옆에 있음)
+function officeNote(id, scene) {
+  const s = STAFF.get(id);
+  const seen = scene?.[id];
+  const doing = lastActivity.get(id);
+  const work = s.leave ? '휴직 중' : active.get(id)?.size ? `일하는 중${doing ? ` (${doing})` : ''}` : '맡은 일 없음';
+  const word = lastWord.get(id);
+  const parts = [`지금 모습: ${seen?.doing || '자기 자리'}`, work, `오늘 ${usage.today[id]?.calls ?? 0}번 일함`];
+  if (seen?.near) parts.push('대표가 바로 옆에 와 있음');
+  if (word) parts.push(`마지막 보고: ${word}`);
+  return `(사무실 화면 메모 · ${parts.join(' · ')}. 화면 속 움직임은 사무실 연출이다)`;
+}
+
+// ── 직원 카드 ───────────────────────────────────────
+// 직원 파일(.claude/agents/**/<에이전트>.md)의 설명 · 도구 · 모델 · 원칙, staff.json 의 이름 뜻, 일한 기록으로 만든다
+const TOOL_KO = {
+  Read: '파일 읽기', Write: '새 파일 쓰기', Edit: '파일 고치기', MultiEdit: '파일 고치기', Glob: '파일 찾기', Grep: '내용 찾기',
+  WebSearch: '웹 검색', WebFetch: '웹 페이지 읽기', Bash: '명령 실행', Agent: '직원 부르기', Task: '직원 부르기', Skill: '스킬', TodoWrite: '할 일 정리', ToolSearch: '도구 찾기',
+};
+
+function frontMatter(md) {
+  const m = md.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  if (!m) return { meta: {}, body: md };
+  const meta = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = line.match(/^(\w+):\s*(.*)$/);
+    if (kv) meta[kv[1]] = kv[2].trim();
+  }
+  return { meta, body: m[2] };
+}
+
+const plain = (text) => String(text ?? '').replace(/\*\*/g, '').replace(/`/g, '').trim();
+// 제목이 맞는 첫 절의 글머리표 (최대 4개)
+function section(body, titles) {
+  for (const title of titles) {
+    const m = body.match(new RegExp(`^## ${title}\\s*\\r?\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm'));
+    if (!m) continue;
+    const items = m[1].split(/\r?\n/).filter((l) => /^[-*] /.test(l)).map((l) => plain(l.replace(/^[-*] /, '')).replace(/\s+/g, ' ')).filter(Boolean);
+    if (items.length) return items.slice(0, 4).map((t) => (t.length > 110 ? `${t.slice(0, 109)}…` : t));
+  }
+  return [];
+}
+
+async function profile(id) {
+  const s = STAFF.get(id);
+  if (!s) return null;
+  const card = {
+    about: '', duties: [], rules: [], skills: [], model: '', source: '', meaning: s.meaning ?? '',
+    today: usage.today[id] ?? { tokens: 0, calls: 0 }, total: usage.total[id] ?? { tokens: 0, calls: 0 },
+    reports: reports.get(id) ?? [],
+  };
+  const file = s.human ? null : AGENT_FILES.get(agentOf(s));
+  if (file) {
+    try {
+      const { meta, body } = frontMatter(await readFile(file, 'utf8'));
+      card.about = plain(meta.description);
+      card.duties = section(body, ['하는 일', '할 일', '원칙']);
+      card.rules = section(body, ['규칙', '공통 규칙']);
+      card.skills = meta.tools ? [...new Set(meta.tools.split(',').map((t) => TOOL_KO[t.trim()] ?? t.trim()).filter(Boolean))] : ['모든 도구'];
+      card.model = meta.model ?? '';
+      card.source = path.relative(REPO, file).split(path.sep).join('/');
+    } catch { /* 파일을 못 읽으면 역할만 */ }
+  }
+  if (id === 'chief') {
+    card.about = '메인 세션. 대표의 말을 팀에 나눠 맡기고 보고를 올린다. /plan · /autopilot · /verify 같은 스킬을 돌린다.';
+    card.skills = ['모든 도구', '직원 부르기', '스킬'];
+    card.source = 'CLAUDE.md';
+  } else if (id === 'temp') {
+    card.about = '명부에 없는 에이전트(general-purpose · Explore 등)가 하는 일을 대신 보여 준다.';
+    card.skills = ['모든 도구'];
+  } else if (!card.about) {
+    card.about = s.role;
+  }
+  if (s.topic) card.about = `${s.role} 담당. ${card.about}`; // 한 에이전트를 주제별로 나눠 맡는 자리
+  return card;
+}
+
+function cleanScene(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, v] of Object.entries(raw)) {
+    if (!STAFF.has(id) || !v || typeof v !== 'object') continue;
+    out[id] = { doing: String(v.doing ?? '').slice(0, 60), near: Boolean(v.near) };
+  }
+  return out;
+}
+
+// ── 토큰 현황 ───────────────────────────────────────
+// 직원별로 오늘과 누적을 센다. 토큰 = 입력 + 출력 + 캐시 읽기 + 캐시 쓰기.
+// 메시지마다 오는 사용량으로 바로 올리고, 세션 주인 몫은 일이 끝날 때 결과의 사용량으로 맞춘다.
+const today = () => new Date().toLocaleDateString('sv-SE');
+let usage = { day: today(), today: {}, total: {} };
+try {
+  const saved = JSON.parse(await readFile(USAGE_FILE, 'utf8'));
+  if (saved?.today && saved?.total) usage = saved;
+} catch { /* 처음 켰을 때는 파일이 없다 */ }
+
+const sumUsage = (u = {}) => (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+const msgTokens = new Map(); // message.id -> 지금까지 센 토큰
+const seenTool = new Set(); // 메시지 사용량이 들어온 직원 호출(tool_use id)
+let usageTimer = null;
+let saveTimer = null;
+
+function rollDay() {
+  if (usage.day === today()) return;
+  usage.day = today();
+  usage.today = {};
+}
+
+function bump(id, field, n) {
+  if (!n || n < 0) return;
+  rollDay();
+  for (const bucket of [usage.today, usage.total]) {
+    const row = (bucket[id] ??= { tokens: 0, calls: 0 });
+    row[field] += n;
+    row.at = Date.now();
+  }
+  if (!usageTimer) usageTimer = setTimeout(() => { usageTimer = null; emit({ type: 'usage', usage }); }, 400);
+  if (!saveTimer) saveTimer = setTimeout(() => { saveTimer = null; writeFile(USAGE_FILE, JSON.stringify(usage)).catch(() => {}); }, 2000);
+}
+const addTokens = (id, n) => bump(id, 'tokens', n);
+const addCall = (id) => bump(id, 'calls', 1);
+
+function countMessage(ctx, id, message, parent) {
+  if (!message?.id || !message.usage) return;
+  const n = sumUsage(message.usage);
+  const prev = msgTokens.get(message.id) ?? 0;
+  if (n <= prev) return;
+  msgTokens.set(message.id, n);
+  trim(msgTokens, 3000);
+  addTokens(id, n - prev);
+  if (parent) seenTool.add(parent);
+  else ctx.live += n - prev;
+}
+
+// ── 날씨 (Open-Meteo, 키 없음) ──────────────────────
+async function fetchWeather() {
+  const place = ORG.weather;
+  if (!place) return;
+  try {
+    const url = new URL('https://api.open-meteo.com/v1/forecast');
+    url.search = new URLSearchParams({ latitude: place.lat, longitude: place.lon, current: 'temperature_2m,weather_code,is_day', timezone: 'auto' });
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { current } = await res.json();
+    weather = { place: place.name, temp: Math.round(current.temperature_2m), code: current.weather_code, day: current.is_day === 1, at: current.time };
+    emit({ type: 'weather', weather });
+  } catch (err) {
+    if (DEBUG) console.log('[weather]', err?.message ?? err);
+  }
+}
+
+// ── 도구 설명 ───────────────────────────────────────
+function rel(p) {
+  if (typeof p !== 'string') return '';
+  const r = path.relative(REPO, path.resolve(REPO, p));
+  return r.startsWith('..') ? p : r.split(path.sep).join('/');
+}
+
+function describe(tool, input = {}) {
+  switch (tool) {
+    case 'Read': return `읽는 중 · ${rel(input.file_path)}`;
+    case 'Edit': case 'MultiEdit': return `고치는 중 · ${rel(input.file_path)}`;
+    case 'Write': return `쓰는 중 · ${rel(input.file_path)}`;
+    case 'Glob': case 'Grep': return `찾는 중 · ${input.pattern ?? ''}`;
+    case 'WebSearch': return `검색 중 · ${input.query ?? ''}`;
+    case 'WebFetch': {
+      try { return `웹 읽는 중 · ${new URL(input.url).host}`; } catch { return '웹 읽는 중'; }
+    }
+    case 'Bash': return `명령 · ${String(input.command ?? '').slice(0, 60)}`;
+    case 'Agent': case 'Task': return `맡기는 중 · ${agentLabel(input.subagent_type)}`;
+    case 'Skill': return `스킬 · ${input.skill ?? input.name ?? ''}`;
+    case 'TodoWrite': return '할 일 정리 중';
+    default: return tool;
+  }
+}
+
+// 맡기는 대상 — 여러 자리가 나눠 맡는 에이전트는 팀 이름으로
+function agentLabel(agentType) {
+  const pool = agentType ? POOLS.get(agentType) : null;
+  if (!pool) return staffName('temp');
+  if (pool.length === 1) return staffName(pool[0]);
+  return ORG.depts.find((d) => d.id === STAFF.get(pool[0]).dept)?.name ?? agentType;
+}
+
+function todoText(input) {
+  const mark = { completed: '✓', in_progress: '▸' };
+  return (input?.todos ?? []).map((t) => `${mark[t.status] ?? '·'} ${t.content ?? ''}`).join('\n');
+}
+
+// ── 결재 ────────────────────────────────────────────
+// 읽기·검색·직원 부르기는 바로 통과. 저장소 안의 일반 파일 수정도 통과.
+// 회사 설정(.claude, CLAUDE.md, .git), 이 사무실 코드, 저장소 밖, 명령 실행은 대표 결재.
+const SAFE = new Set(['Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'Agent', 'Task', 'TodoWrite', 'Skill', 'ToolSearch']);
+const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const PROTECTED = ['.claude', '.git', '.gitignore', 'CLAUDE.md', 'tools/office'];
+
+function editOk(p) {
+  if (typeof p !== 'string' || !p) return false;
+  const r = path.relative(REPO, path.resolve(REPO, p));
+  if (!r || r.startsWith('..') || path.isAbsolute(r)) return false;
+  const norm = r.split(path.sep).join('/');
+  if (norm.split('/').some((part) => part.startsWith('.env'))) return false;
+  return !PROTECTED.some((x) => norm === x || norm.startsWith(`${x}/`));
+}
+
+const gitReadOnly = (cmd) =>
+  typeof cmd === 'string' && /^git (status|log|diff|show|branch)( [^;&|<>`$()\n]*)?$/.test(cmd.trim());
+
+const toolKey = (tool, input) => `${tool}:${JSON.stringify(input ?? {}).slice(0, 400)}`;
+
+function canUseTool(ctx) {
+  return async (tool, input, { signal }) => {
+    if (SAFE.has(tool)) return { behavior: 'allow', updatedInput: input };
+    if (EDITS.has(tool) && editOk(input.file_path ?? input.notebook_path)) return { behavior: 'allow', updatedInput: input };
+    if (tool === 'Bash' && gitReadOnly(input.command)) return { behavior: 'allow', updatedInput: input };
+    return askCeo(ctx, tool, input, signal);
+  };
+}
+
+function askCeo(ctx, tool, input, signal) {
+  const id = randomUUID();
+  const by = recentTool.get(toolKey(tool, input)) ?? ctx.main;
+  const event = { type: 'approval', id, who: by, tool, text: describe(tool, input), detail: JSON.stringify(input, null, 2).slice(0, 1500) };
+  emit({ type: 'waiting', id: by, waiting: true });
+  step(by, 'approval', `결재 요청 · ${event.text}`);
+  return new Promise((resolve) => {
+    const finish = (allow, why) => {
+      if (!pending.delete(id)) return;
+      emit({ type: 'approval_done', id, allow });
+      emit({ type: 'waiting', id: by, waiting: false });
+      emit({ type: 'system', text: `결재 ${allow ? '승인' : '반려'} · ${staffName(by)} · ${event.text}` }, true);
+      step(by, 'approval', `결재 ${allow ? '승인' : '반려'} · ${event.text}`);
+      resolve(allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: why || '대표가 반려했다.' });
+    };
+    pending.set(id, { event, finish, ctx });
+    signal?.addEventListener('abort', () => finish(false, '작업이 멈췄다.'), { once: true });
+    emit(event);
+  });
+}
+
+// ── Claude Code 세션 ────────────────────────────────
+const hook = (fn) => [{ hooks: [async (input) => { fn(input); return {}; }] }];
+
+function onMessage(ctx, msg) {
+  if (DEBUG) console.log('[msg]', ctx.lane, msg.type, msg.subtype ?? '', msg.parent_tool_use_id ?? '');
+  if (msg.type === 'system' && msg.subtype === 'init') {
+    sessions.set(ctx.lane, msg.session_id);
+    saveState();
+    return;
+  }
+  if (msg.type === 'system' && msg.subtype === 'task_started' && msg.subagent_type) {
+    const id = (msg.tool_use_id && toolOwner.get(msg.tool_use_id)) || seatFor(msg.subagent_type, `task:${msg.task_id}`, [msg.description]);
+    taskOwner.set(msg.task_id, id);
+    if (msg.tool_use_id) {
+      taskTool.set(msg.task_id, msg.tool_use_id);
+      toolOwner.set(msg.tool_use_id, id);
+    }
+    addCall(id);
+    startWork(id, `task:${msg.task_id}`, ctx);
+    step(ctx.main, 'call', `${staffName(id)}에게 맡김${msg.description ? ` · ${msg.description}` : ''}`);
+    ctx.tasks.add(msg.task_id);
+    lastActivity.set(ctx.main, '보고 기다리는 중'); // 맡긴 사람은 손을 놓고 기다린다
+    emit({ type: 'activity', id: ctx.main, text: '보고 기다리는 중' });
+    return;
+  }
+  if (msg.type === 'system' && msg.subtype === 'task_progress') {
+    const id = taskOwner.get(msg.task_id);
+    if (id && msg.summary) step(id, 'progress', msg.summary);
+    return;
+  }
+  if (msg.type === 'system' && msg.subtype === 'task_notification') {
+    const id = taskOwner.get(msg.task_id);
+    if (!id) return;
+    const tool = taskTool.get(msg.task_id);
+    if (!tool || !seenTool.has(tool)) addTokens(id, msg.usage?.total_tokens ?? 0); // 메시지 사용량이 안 들어왔을 때만
+    taskOwner.delete(msg.task_id);
+    taskTool.delete(msg.task_id);
+    stopWork(id, `task:${msg.task_id}`, msg.summary);
+    seats.delete(`task:${msg.task_id}`);
+    if (tool) seats.delete(`tool:${tool}`);
+    ctx.tasks.delete(msg.task_id);
+    if (!ctx.tasks.size) {
+      lastActivity.set(ctx.main, '보고 정리 중');
+      emit({ type: 'activity', id: ctx.main, text: '보고 정리 중' });
+    }
+    return;
+  }
+  if (msg.type === 'assistant') {
+    const parent = msg.parent_tool_use_id;
+    const id = parent ? toolOwner.get(parent) ?? 'temp' : ctx.main;
+    for (const block of msg.message?.content ?? []) {
+      if (block.type === 'thinking' && block.thinking?.trim()) step(id, 'think', block.thinking);
+      else if (block.type === 'text' && block.text.trim()) {
+        if (parent) step(id, 'text', block.text);
+        else {
+          emit({ type: 'chat', who: ctx.main, text: block.text }, true);
+          if (ctx.direct) speak(id, block.text, false);
+        }
+      } else if (block.type === 'tool_use' && (block.name === 'Agent' || block.name === 'Task')) {
+        // 맡기는 말(description · prompt)에 주제가 있으면 그 주제 자리에 앉힌다
+        const type = block.input?.subagent_type;
+        const key = `tool:${block.id}`;
+        toolOwner.set(block.id, type ? seatFor(type, key, [block.input?.description, String(block.input?.prompt ?? '').slice(0, 400)]) : 'temp');
+        if ((POOLS.get(type)?.length ?? 0) > 1) unlinked.set(type, [...(unlinked.get(type) ?? []), key].slice(-20));
+        trim(toolOwner, 400);
+      }
+    }
+    countMessage(ctx, id, msg.message, parent);
+    return;
+  }
+  if (msg.type === 'result') {
+    if (msg.session_id) sessions.set(ctx.lane, msg.session_id);
+    const final = sumUsage(msg.usage); // 세션 주인(메인 루프) 몫만 들어 있다
+    if (final > ctx.live) addTokens(ctx.main, final - ctx.live);
+    ctx.live = final;
+    step(ctx.main, 'done', `${msg.subtype === 'success' ? '끝' : '멈춤'} · ${Math.round((msg.duration_ms ?? 0) / 1000)}초`);
+    emit({ type: 'done', ok: msg.subtype === 'success', ms: msg.duration_ms });
+  }
+}
+
+function submit(text, scene) {
+  const target = directTarget(text);
+  const lane = target ? `direct:${target}` : 'chief';
+  if (!lanes.has(lane)) lanes.set(lane, { ctx: null, queue: [] });
+  const line = lanes.get(lane);
+  if (line.ctx) {
+    line.queue.push({ text, scene });
+    const whom = target ? staffName(target) : '실장';
+    emit({ type: 'system', text: `${whom}이 앞의 일을 끝내면 바로 시작합니다 · 대기 ${line.queue.length}건` }, true);
+    emitBusy();
+  } else {
+    run(lane, text, target, scene);
+  }
+}
+
+async function run(lane, text, target, scene) {
+  const ctx = { lane, main: target ?? 'chief', direct: Boolean(target), abort: new AbortController(), since: Date.now(), live: 0, started: [], tasks: new Set() };
+  // 일을 시작하기 전의 모습으로 메모를 쓴다. 실장을 부른 말에도 실장 모습을 붙인다
+  const prompt = target ? `${text}\n\n${officeNote(target, scene)}` : /^실장/.test(text) ? `${text}\n\n${officeNote('chief', scene)}` : text;
+  lanes.get(lane).ctx = ctx;
+  runs.add(ctx);
+  emitBusy();
+  step('ceo', 'ask', target ? `${staffName(target)}에게 · ${text}` : text);
+  addCall(ctx.main);
+  startWork(ctx.main, `run:${ctx.since}`, ctx, ctx.direct);
+  if (!target && MEETING_SKILLS.some((s) => text.startsWith(`/${s}`))) setMeeting(true);
+  try {
+    const options = {
+      cwd: REPO,
+      resume: sessions.get(lane),
+      abortController: ctx.abort,
+      settingSources: ['user', 'project', 'local'],
+      thinking: { type: 'adaptive', display: 'summarized' }, // 생각 요약을 진행 상황에 띄운다
+      forwardSubagentText: true, // 직원의 생각과 메모도 받는다
+      agentProgressSummaries: true, // 직원별 한 줄 진행 상황
+      canUseTool: canUseTool(ctx),
+      hooks: {
+        PreToolUse: hook((h) => {
+          const id = h.agent_type ? seatOfAgent(h.agent_type, h.agent_id) : ctx.main;
+          recentTool.set(toolKey(h.tool_name, h.tool_input), id);
+          trim(recentTool, 200);
+          const skill = h.tool_name === 'Skill' ? String(h.tool_input?.skill ?? '') : '';
+          if (!target && MEETING_SKILLS.includes(skill)) setMeeting(true);
+          const doing = describe(h.tool_name, h.tool_input);
+          lastActivity.set(id, doing);
+          emit({ type: 'activity', id, text: doing });
+          if (h.tool_name === 'TodoWrite') step(id, 'todo', todoText(h.tool_input));
+          else if (h.tool_name !== 'Agent' && h.tool_name !== 'Task') step(id, 'tool', doing);
+        }),
+        SubagentStart: hook((h) => startWork(seatOfAgent(h.agent_type, h.agent_id, true), `agent:${h.agent_id}`, ctx)),
+        SubagentStop: hook((h) => {
+          stopWork(seatOfAgent(h.agent_type, h.agent_id), `agent:${h.agent_id}`, h.last_assistant_message);
+          seats.delete(`agent:${h.agent_id}`);
+        }),
+      },
+      stderr: (data) => process.stderr.write(`[claude] ${data}`),
+    };
+    if (target) options.agent = agentOf(STAFF.get(target)); // 그 직원이 세션 주인이 된다
+    else options.systemPrompt = { type: 'preset', preset: 'claude_code', append: OFFICE_NOTE };
+    const session = query({ prompt, options });
+    for await (const msg of session) onMessage(ctx, msg);
+  } catch (err) {
+    if (!ctx.abort.signal.aborted) emit({ type: 'system', text: `오류 · ${err?.message ?? err}` }, true);
+  } finally {
+    for (const p of [...pending.values()]) if (p.ctx === ctx) p.finish(false, '작업이 끝났다.');
+    for (const [id, key] of ctx.started) stopWork(id, key);
+    if (!target) setMeeting(false);
+    runs.delete(ctx);
+    const line = lanes.get(lane);
+    line.ctx = null;
+    emitBusy();
+    if (line.queue.length) {
+      const next = line.queue.shift();
+      run(lane, next.text, target, next.scene);
+    }
+  }
+}
+
+// ── HTTP ────────────────────────────────────────────
+const STATIC = {
+  '/': ['public/index.html', 'text/html; charset=utf-8'],
+  '/office.css': ['public/office.css', 'text/css; charset=utf-8'],
+  '/office.js': ['public/office.js', 'text/javascript; charset=utf-8'],
+  '/sprites.js': ['public/sprites.js', 'text/javascript; charset=utf-8'],
+  '/scene.js': ['public/scene.js', 'text/javascript; charset=utf-8'],
+  '/vendor/marked.js': ['node_modules/marked/lib/marked.esm.js', 'text/javascript; charset=utf-8'],
+  '/vendor/purify.js': ['node_modules/dompurify/dist/purify.es.mjs', 'text/javascript; charset=utf-8'],
+};
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+function reply(res, status, body, type = 'text/plain; charset=utf-8') {
+  res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' });
+  res.end(body);
+}
+
+async function readJson(req) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 64_000) throw new Error('너무 깁니다');
+  }
+  return raw ? JSON.parse(raw) : {};
+}
+
+async function serveStatic(res, pathname) {
+  const [file, type] = STATIC[pathname];
+  let body = await readFile(path.join(HERE, file), pathname === '/' ? 'utf8' : undefined);
+  if (pathname === '/') body = body.replace('__OFFICE_TOKEN__', TOKEN);
+  res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+  res.end(body);
+}
+
+function openEvents(req, res, url) {
+  if (url.searchParams.get('t') !== TOKEN) return reply(res, 403, '토큰이 없습니다');
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+  rollDay();
+  res.write(`data: ${JSON.stringify(snapshot())}\n\n`);
+  clients.add(res);
+  const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+  req.on('close', () => {
+    clearInterval(ping);
+    clients.delete(res);
+  });
+}
+
+// VS Code 같은 다른 Claude Code 세션의 http 훅. 화면 움직임만 바꾼다.
+function fromHook(h) {
+  const type = typeof h.agent_type === 'string' ? h.agent_type.slice(0, 80) : '';
+  const key = `vs:${String(h.agent_id ?? '').slice(0, 80)}`;
+  if (h.hook_event_name === 'SubagentStart') {
+    const id = seatFor(type, key);
+    addCall(id);
+    startWork(id, key);
+  }
+  if (h.hook_event_name === 'SubagentStop') {
+    stopWork(seats.get(key) ?? who(type), key, typeof h.last_assistant_message === 'string' ? h.last_assistant_message : '');
+    seats.delete(key);
+  }
+}
+
+async function handlePost(pathname, body, res) {
+  switch (pathname) {
+    case '/chat': {
+      const text = String(body.text ?? '').trim().slice(0, 8000);
+      if (!text) return reply(res, 400, '빈 메시지');
+      emit({ type: 'chat', who: 'ceo', text }, true);
+      submit(text, cleanScene(body.scene));
+      return reply(res, 202, 'ok');
+    }
+    case '/approve': {
+      const item = pending.get(String(body.id ?? ''));
+      if (!item) return reply(res, 404, '이미 처리된 결재입니다');
+      item.finish(Boolean(body.allow));
+      return reply(res, 200, 'ok');
+    }
+    case '/stop': {
+      for (const line of lanes.values()) line.queue.length = 0;
+      if (runs.size) {
+        for (const ctx of runs) ctx.abort.abort();
+        emit({ type: 'system', text: '대표가 일을 멈췄습니다' }, true);
+      }
+      return reply(res, 200, 'ok');
+    }
+    case '/reset': {
+      if (runs.size) return reply(res, 409, '일하는 중에는 새 대화를 열 수 없습니다');
+      sessions.clear();
+      history.length = 0;
+      steps.length = 0;
+      lastWord.clear();
+      saveState();
+      emit({ type: 'reset' });
+      return reply(res, 200, 'ok');
+    }
+    default:
+      return reply(res, 404, 'not found');
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    if (!HOSTS.has(req.headers.host ?? '')) return reply(res, 421, '잘못된 주소');
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    if (req.method === 'GET' && url.pathname === '/events') return openEvents(req, res, url);
+    if (req.method === 'GET' && url.pathname === '/profile') {
+      if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
+      const card = await profile(url.searchParams.get('id') ?? '');
+      return card ? reply(res, 200, JSON.stringify(card), 'application/json; charset=utf-8') : reply(res, 404, '없는 직원');
+    }
+    if (req.method === 'GET' && STATIC[url.pathname]) return await serveStatic(res, url.pathname);
+    if (req.method === 'POST' && url.pathname === '/hook') {
+      fromHook(await readJson(req));
+      return reply(res, 200, '{}', 'application/json');
+    }
+    if (req.method === 'POST') {
+      if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
+      if (req.headers.origin && !ORIGINS.has(req.headers.origin)) return reply(res, 403, '다른 사이트에서 온 요청');
+      return await handlePost(url.pathname, await readJson(req), res);
+    }
+    return reply(res, 404, 'not found');
+  } catch (err) {
+    return reply(res, 400, String(err?.message ?? err));
+  }
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`${COMPANY} 사무실: http://localhost:${PORT}`);
+  console.log(`저장소: ${REPO}`);
+  fetchWeather();
+  setInterval(fetchWeather, 30 * 60_000);
+});
+
+process.on('SIGINT', () => {
+  for (const ctx of runs) ctx.abort.abort();
+  server.close();
+  process.exit(0);
+});
