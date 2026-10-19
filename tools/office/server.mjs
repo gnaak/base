@@ -12,10 +12,17 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
-const PORT = Number(process.env.OFFICE_PORT || 8888);
+const WANT_PORT = Number(process.env.OFFICE_PORT || 8888);
+let PORT = WANT_PORT; // 실제로 뜬 포트 — 차 있으면 +1 씩 (맨 아래 listen)
 const TOKEN = randomBytes(24).toString('hex');
-const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
-const ORIGINS = new Set([...HOSTS].map((h) => `http://${h}`));
+const HOSTS = new Set(); // 이 주소로 온 요청만 받는다 (DNS rebinding 막기)
+const ORIGINS = new Set();
+function usePort(port) {
+  PORT = port;
+  HOSTS.clear();
+  ORIGINS.clear();
+  for (const h of [`127.0.0.1:${port}`, `localhost:${port}`]) { HOSTS.add(h); ORIGINS.add(`http://${h}`); }
+}
 const DEBUG = process.env.OFFICE_DEBUG === '1';
 const DATA = process.env.OFFICE_STATE_DIR ? path.resolve(process.env.OFFICE_STATE_DIR) : HERE; // 기록 파일 둘 곳 (시험용 서버는 따로)
 const USAGE_FILE = path.join(DATA, '.usage.json');
@@ -583,11 +590,41 @@ const toolKey = (tool, input) => `${tool}:${JSON.stringify(input ?? {}).slice(0,
 
 function canUseTool(ctx) {
   return async (tool, input, { signal }) => {
+    if (tool === 'AskUserQuestion') return askQuestions(ctx, input, signal); // 결재가 아니라 대표에게 묻는 것
     if (SAFE.has(tool)) return { behavior: 'allow', updatedInput: input };
     if (EDITS.has(tool) && editOk(input.file_path ?? input.notebook_path)) return { behavior: 'allow', updatedInput: input };
     if (tool === 'Bash' && gitReadOnly(input.command)) return { behavior: 'allow', updatedInput: input };
     return askCeo(ctx, tool, input, signal);
   };
+}
+
+// ── 질문 (AskUserQuestion) ─────────────────────────────
+// 직원이 선택지로 물으면 결재가 아니라 대표 책상에 질문 카드 — VS Code 처럼 선택지 단추 + 직접 입력.
+// 고른 답을 answers(질문 글 → 답)로 돌려준다. 사무실 진행 상황 · 채팅에는 답을 띄우지 않는다 (Claude 세션 기록에는 남는다 — 비밀값은 묻지 않는다)
+function askQuestions(ctx, input, signal) {
+  const id = randomUUID();
+  const by = recentTool.get(toolKey('AskUserQuestion', input)) ?? ctx.main;
+  const questions = (Array.isArray(input?.questions) ? input.questions : []).slice(0, 4).map((q) => ({
+    question: String(q?.question ?? '').slice(0, 500),
+    header: String(q?.header ?? '').slice(0, 30),
+    multiSelect: Boolean(q?.multiSelect),
+    options: (Array.isArray(q?.options) ? q.options : []).slice(0, 4).map((o) => ({ label: String(o?.label ?? '').slice(0, 80), description: String(o?.description ?? '').slice(0, 300) })),
+  })).filter((q) => q.question);
+  const event = { type: 'question', id, who: by, questions };
+  emit({ type: 'waiting', id: by, waiting: true });
+  step(by, 'approval', `질문 · ${questions[0]?.question ?? ''}`);
+  return new Promise((resolve) => {
+    const finish = (allow, why, answers) => {
+      if (!pending.delete(id)) return;
+      emit({ type: 'approval_done', id, allow });
+      emit({ type: 'waiting', id: by, waiting: false });
+      step(by, 'approval', allow ? '대표가 답했다' : '대표가 답하지 않고 닫았다');
+      resolve(allow ? { behavior: 'allow', updatedInput: { ...input, answers } } : { behavior: 'deny', message: why || '대표가 답하지 않고 닫았다.' });
+    };
+    pending.set(id, { event, finish, ctx });
+    signal?.addEventListener('abort', () => finish(false, '작업이 멈췄다.'), { once: true });
+    emit(event);
+  });
 }
 
 function askCeo(ctx, tool, input, signal) {
@@ -875,7 +912,15 @@ async function handlePost(pathname, body, res) {
     case '/approve': {
       const item = pending.get(String(body.id ?? ''));
       if (!item) return reply(res, 404, '이미 처리된 결재입니다');
-      item.finish(Boolean(body.allow));
+      if (item.event.type === 'question' && body.allow) { // 질문: 물은 질문의 답만 받는다
+        const answers = {};
+        for (const q of item.event.questions) {
+          const a = body.answers?.[q.question];
+          if (typeof a === 'string' && a.trim()) answers[q.question] = a.trim().slice(0, 500);
+        }
+        if (!Object.keys(answers).length) return reply(res, 400, '답이 없습니다');
+        item.finish(true, '', answers);
+      } else item.finish(Boolean(body.allow));
       return reply(res, 200, 'ok');
     }
     case '/stop': {
@@ -934,12 +979,28 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`${COMPANY} 사무실: http://localhost:${PORT}`);
-  console.log(`저장소: ${REPO}`);
-  fetchWeather();
-  setInterval(fetchWeather, 30 * 60_000);
-});
+// 포트가 차 있으면(다른 폴더의 사무실이 떠 있으면) 다음 번호로 — 10번까지 (8888 → 8889 → …)
+function listen(port, left = 10) {
+  usePort(port);
+  const onListening = () => {
+    server.off('error', onError);
+    console.log(`${COMPANY} 사무실: http://localhost:${PORT}`);
+    if (PORT !== WANT_PORT) console.log(`(VS Code 훅을 쓰면 훅 주소도 ${PORT} 로 — README "VS Code 에서 시킨 일도 보이게")`);
+    console.log(`저장소: ${REPO}`);
+    fetchWeather();
+    setInterval(fetchWeather, 30 * 60_000);
+  };
+  const onError = (err) => {
+    server.off('listening', onListening); // 실패한 시도의 "뜨면 할 일" 은 버린다 (안 그러면 다음 포트에서 두 번 돈다)
+    if (err.code !== 'EADDRINUSE' || left <= 0) throw err;
+    console.log(`포트 ${port} 은 이미 쓰는 중 — ${port + 1} 로 띄웁니다`);
+    listen(port + 1, left - 1);
+  };
+  server.once('error', onError);
+  server.once('listening', onListening);
+  server.listen(port, '127.0.0.1');
+}
+listen(WANT_PORT);
 
 process.on('SIGINT', () => {
   for (const ctx of runs) ctx.abort.abort();

@@ -2819,6 +2819,80 @@ function addApproval(event) {
   updateHud();
 }
 
+// 직원의 질문(AskUserQuestion) — VS Code 처럼 질문마다 선택지 단추 + 직접 입력 칸.
+// 질문이 하나고 하나만 고르면 누르는 즉시 보낸다
+function addQuestion(event) {
+  const card = el('div', 'approval question');
+  card.dataset.id = event.id;
+  const by = org.staff.find((s) => s.id === event.who);
+  card.append(el('div', 'approval-title', `질문 · ${by ? label(by) : event.who}`));
+  const answers = {};
+  const quick = event.questions.length === 1 && !event.questions[0].multiSelect;
+  const send = el('button', 'btn main', '보내기');
+  send.type = 'button';
+  send.disabled = true;
+  const sync = () => { send.disabled = event.questions.some((q) => !answers[q.question]); };
+  const submit = () => answerQuestion(event.id, answers, card);
+  for (const q of event.questions) {
+    const box = el('div', 'q');
+    if (q.header) box.append(el('span', 'q-chip', q.header));
+    box.append(el('div', 'q-text', q.question));
+    const opts = el('div', 'q-options');
+    const picked = new Set();
+    const other = el('input', 'q-other');
+    for (const o of q.options) {
+      const b = el('button', 'q-option');
+      b.type = 'button';
+      b.append(el('strong', '', o.label));
+      if (o.description) b.append(el('span', '', o.description));
+      b.onclick = () => {
+        other.value = '';
+        if (q.multiSelect) {
+          if (picked.has(o.label)) picked.delete(o.label); else picked.add(o.label);
+          b.classList.toggle('on', picked.has(o.label));
+          if (picked.size) answers[q.question] = [...picked].join(', '); else delete answers[q.question];
+        } else {
+          for (const x of opts.children) x.classList.toggle('on', x === b);
+          answers[q.question] = o.label;
+          if (quick) { submit(); return; }
+        }
+        sync();
+      };
+      opts.append(b);
+    }
+    other.placeholder = '직접 입력 (Enter 로 보내기)';
+    other.autocomplete = 'off'; // 가리지 않는다 (VS Code 처럼) — 가린 칸은 안전해 보여 API 키 같은 비밀값까지 적게 된다. 답은 세션 기록에 남는다
+    other.oninput = () => {
+      for (const x of opts.children) x.classList.remove('on');
+      picked.clear();
+      if (other.value.trim()) answers[q.question] = other.value.trim(); else delete answers[q.question];
+      sync();
+    };
+    other.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && !send.disabled) { e.preventDefault(); submit(); } };
+    box.append(opts, other);
+    card.append(box);
+  }
+  const row = el('div', 'row');
+  const skip = el('button', 'btn', '닫기');
+  skip.type = 'button';
+  skip.title = '답하지 않고 닫기 — 직원은 답을 못 받았다고 알고 넘어간다';
+  skip.onclick = () => answerQuestion(event.id, null, card);
+  send.onclick = submit;
+  row.append(skip, send);
+  card.append(row);
+  $('approvals').append(card);
+  refreshPerson('founder');
+  updateHud();
+}
+
+async function answerQuestion(id, answers, card) {
+  const controls = card.querySelectorAll('button, input');
+  for (const c of controls) c.disabled = true;
+  const res = await api('/approve', answers ? { id, allow: true, answers } : { id, allow: false });
+  if (res.status === 404) { card.remove(); refreshPerson('founder'); updateHud(); } // 이미 끝난 질문
+  else if (!res.ok) for (const c of controls) c.disabled = false;
+}
+
 async function decide(id, allow, card) {
   for (const b of card.querySelectorAll('button')) b.disabled = true;
   const res = await api('/approve', { id, allow });
@@ -2882,7 +2956,7 @@ function handle(event) {
       for (const id of event.working) if (people.get(id)) people.get(id).working = true;
       for (const [id, text] of Object.entries(event.words)) if (people.get(id)) people.get(id).word = text;
       snapAll(); // 처음 열 때는 걷지 않고 제자리에
-      for (const a of event.approvals) { addApproval(a); setWaiting(a.who, true); }
+      for (const a of event.approvals) { (a.type === 'question' ? addQuestion : addApproval)(a); setWaiting(a.who, true); }
       setBusy(event.busy, event.queued, event.since);
       refreshAll();
       if (first) setTimeout(() => { restTick(true); restTick(true); }, 1200);
@@ -2910,6 +2984,9 @@ function handle(event) {
       break;
     case 'approval':
       addApproval(event);
+      break;
+    case 'question':
+      addQuestion(event);
       break;
     case 'approval_done':
       document.querySelector(`.approval[data-id="${CSS.escape(event.id)}"]`)?.remove();
