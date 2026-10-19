@@ -59,7 +59,7 @@ export const freePort = async (start, avoid = [], tries = 50) => {
 
 // ── 프로세스 ───────────────────────────────────────────────
 
-const alive = (pid) => {
+export const alive = (pid) => {
   if (!pid) return false;
   try {
     process.kill(pid, 0);
@@ -72,7 +72,7 @@ const alive = (pid) => {
 // Windows 는 PowerShell 의 Start-Process -WindowStyle Hidden 으로 cmd 를 띄우고 PowerShell 은 바로 끝난다.
 // node 의 detached 는 콘솔 없는 cmd 를 만들어서, 그 아래 uv · npm 이 저마다 보이는 콘솔 창을 새로 연다.
 // 숨긴 창의 콘솔을 자식들이 물려받으니 창이 하나도 안 뜨고, 이 스크립트(와 Claude Code 의 셸 명령)가 끝난 뒤에도 산다
-const launch = (command, env, logFile) => {
+export const launch = (command, env, logFile) => {
   if (WIN) {
     const script =
       "$p = Start-Process cmd.exe -ArgumentList '/d','/c',$env:DEV_COMMAND -WorkingDirectory $env:DEV_ROOT -WindowStyle Hidden -PassThru; $p.Id";
@@ -90,7 +90,7 @@ const launch = (command, env, logFile) => {
   return child.pid;
 };
 
-const killTree = (pid) => {
+export const killTree = (pid) => {
   if (!alive(pid)) return;
   try {
     if (WIN) execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
@@ -100,7 +100,7 @@ const killTree = (pid) => {
   }
 };
 
-const waitFor = async (url, seconds) => {
+export const waitFor = async (url, seconds) => {
   for (let i = 0; i < seconds; i++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(1500) });
@@ -113,7 +113,7 @@ const waitFor = async (url, seconds) => {
   return false;
 };
 
-const tail = (file, lines = 15) => {
+export const tail = (file, lines = 15) => {
   try {
     return readFileSync(file, "utf8").trimEnd().split("\n").slice(-lines).join("\n");
   } catch {
@@ -121,7 +121,7 @@ const tail = (file, lines = 15) => {
   }
 };
 
-const openBrowser = (url) => {
+export const openBrowser = (url) => {
   try {
     if (WIN) spawn("cmd.exe", ["/d", "/c", "start", "", url], { detached: true, stdio: "ignore", windowsHide: true }).unref();
     else spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], { detached: true, stdio: "ignore" }).unref();
