@@ -275,7 +275,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .data-body { display: flex; flex-direction: column; gap: 16px; }
 .data-sec h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--sub); }
 .data-empty { margin: 24px 0; text-align: center; color: var(--sub); font-size: 13px; line-height: 1.6; }
-.data-empty.hub-empty { margin: auto 0; text-align: left; white-space: pre-line; } /* 건물에서 내 PC 를 안 붙였을 때 — 칸 세로 가운데, 글은 왼쪽부터 */
+.data-empty.hub-empty { margin: auto 0; white-space: pre-line; } /* 건물에서 내 PC 를 안 붙였을 때 — 칸 세로 가운데, 줄마다 가운데 */
 .vbars { display: flex; align-items: stretch; gap: 2px; height: 116px; }
 .vbar { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .vbar-stack { flex: 1; display: flex; flex-direction: column-reverse; border-radius: 2px; overflow: hidden; background: var(--soft); }
