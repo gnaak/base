@@ -1654,7 +1654,8 @@ const server = http.createServer(async (req, res) => {
     if (HUB && url.pathname.startsWith('/relay/')) return await handleRelay(req, res, url); // 연결된 PC (토큰 대신 PC 열쇠)
     if (HUB && req.method === 'GET' && /^\/[im]\/[0-9A-Z]{6}$/i.test(url.pathname)) { // 설치 한 줄 (i: Windows · m: macOS)
       return await serveInstaller(req, res, url.pathname.slice(3).toUpperCase(), url.pathname[1] === 'm');
-    }    if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile'].includes(url.pathname)) {
+    }
+    if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile'].includes(url.pathname)) {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
       const room = HUB && url.pathname !== '/news' ? ownRoom(req) : null; // 내 PC 가 붙어 있으면 내 PC 의 직원 카드 · 데이터
       return send(res, room?.pull ? await askRunner(room, { type: 'get', path: url.pathname, query: url.search }) : await handleGet(url.pathname, url.searchParams));
