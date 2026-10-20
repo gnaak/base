@@ -8,24 +8,32 @@
 # 5) Claude Code 로그인이 안 돼 있으면 새 창에서 로그인 — 사무실 직원은 이 PC 의 Claude Code 로그인으로 일한다
 # iex 로 도니 exit 를 쓰지 않는다 (사람의 PowerShell 창이 닫힌다) — 막히면 throw 하고 아래 catch 가 알린다
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue' # PowerShell 5.1 의 내려받기 진행 막대는 받기를 몇 배 느리게 한다 — 대신 단계 글로 알린다
 $Hub = '__HUB__'
 $Code = '__CODE__'
 $Template = '__TEMPLATE__'
 $Name = '__DIR__'
 $Dir = if ([IO.Path]::IsPathRooted($Name)) { $Name } else { Join-Path ([Environment]::GetFolderPath('Desktop')) $Name }
 
+# 단계는 하늘색 "> ", 그 단계의 짧은 소식은 회색 — scripts/office.mjs 가 이어 찍는 단계와 같은 모양이다
 function Say($text) { Write-Host "`n> $text" -ForegroundColor Cyan }
+function Aside($text) { Write-Host "  $text" -ForegroundColor DarkGray }
 function Have($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 function Reload-Path {
   $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:USERPROFILE\.local\bin"
 }
 function Install-Winget($id, $label) {
-  Say "$label 설치 (처음 한 번, 몇 분 걸려요)"
+  Aside "$label 들여놓는 중 (처음 한 번, 몇 분 걸려요)"
   winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements | Out-Host
   Reload-Path
 }
 
 try {
+  Write-Host "`n  내 PC 사무실 입주를 시작해요" -ForegroundColor Yellow
+  Write-Host '  공구함 챙기기 > Claude Code 모셔 오기 > 사무실 도면 펼치기 > 짐 풀기 > 건물과 잇기' -ForegroundColor DarkGray
+  Write-Host '  처음 PC 는 5~10분쯤 걸려요. 끝났다는 초록 글씨가 나올 때까지 이 창을 닫지 말아 주세요' -ForegroundColor DarkGray
+
+  Say '공구함 챙기는 중 (git · Node.js)'
   if ((-not (Have git)) -or (-not (Have node))) {
     if (-not (Have winget)) { throw 'winget 이 없어요. Microsoft Store 에서 "앱 설치 관리자" 를 설치한 뒤 다시 붙여 넣어 주세요' }
     if (-not (Have git)) { Install-Winget 'Git.Git' 'git' }
@@ -33,27 +41,37 @@ try {
   }
   if (-not (Have git)) { throw 'git 을 찾지 못했어요. PowerShell 을 새로 열고 다시 붙여 넣어 주세요' }
   if (-not (Have node)) { throw 'Node.js 를 찾지 못했어요. PowerShell 을 새로 열고 다시 붙여 넣어 주세요' }
-  if (-not (Have claude)) {
-    Say 'Claude Code 설치 (공식 설치기)'
+  Aside '공구함 준비 끝'
+
+  Say 'Claude Code 모셔 오는 중'
+  if (Have claude) {
+    Aside '이미 와 계세요'
+  } else {
     Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
     Reload-Path
   }
 
-  if (Test-Path (Join-Path $Dir 'scripts\office.mjs')) {
-    Say "이미 받은 폴더 - $Dir"
+  Say "사무실 도면 펼치는 중 -> $Dir"
+  $have = Test-Path (Join-Path $Dir 'scripts\office.mjs')
+  # 건물 설치로 받았는데 짐(사무실 패키지)을 끝까지 못 푼 폴더 — 창을 닫았거나 끊겼다. 사무실이 한 번도 켜진 적 없으니
+  # 도면을 새로 받아 덮는다 (고쳐진 설치 도구가 같이 온다 · 템플릿에 없는 파일은 그대로)
+  $broken = $have -and -not $Template -and (Test-Path (Join-Path $Dir '.claude\autopilot\from-hub')) -and -not (Test-Path (Join-Path $Dir 'tools\office\node_modules\.package-lock.json'))
+  if ($have -and -not $broken) {
+    Aside '이미 받은 폴더예요 - 그대로 써요'
   } elseif ($Template) { # 건물이 git 저장소 주소를 주면 (공개 저장소)
-    Say "템플릿 받기 -> $Dir"
     git clone --depth 1 $Template $Dir
-    if ($LASTEXITCODE -ne 0) { throw '템플릿을 받지 못했어요' }
+    if ($LASTEXITCODE -ne 0) { throw '사무실 도면(템플릿)을 받지 못했어요' }
   } else { # 아니면 건물이 내려주는 압축본 (프라이빗 저장소) — git 기록은 /start 가 새로 만든다
-    Say "템플릿 받기 -> $Dir"
+    if ($broken) { Aside '지난번에 다 못 푼 폴더예요 - 도면을 새로 받아 덮어요' }
+    Aside '건물에서 도면 받는 중'
     $tgz = Join-Path $env:TEMP "office-template-$Code.tar.gz"
     Invoke-WebRequest "$Hub/t/$Code.tar.gz" -OutFile $tgz -UseBasicParsing
+    Aside '도면 펼치는 중'
     New-Item -ItemType Directory -Force $Dir | Out-Null
     tar -xzmf $tgz -C $Dir
     $ok = $LASTEXITCODE -eq 0
     Remove-Item $tgz -Force -ErrorAction SilentlyContinue
-    if (-not $ok) { throw '템플릿을 풀지 못했어요' }
+    if (-not $ok) { throw '사무실 도면(템플릿)을 풀지 못했어요' }
   }
 
   # 건물 설치로 받은 폴더라는 표시 — 건물 화면의 "프로젝트 지우기" 는 이 표시가 있는 폴더만 지운다 (원래 있던 폴더를 실수로 지우지 않게)
@@ -64,19 +82,19 @@ try {
   $lock = Join-Path $Dir '.claude\hooks\lock.json'
   if (Test-Path $lock) {
     Remove-Item $lock -Force
-    Say '받은 폴더 잠금을 뺐어요 (건물에서 승인받은 PC)'
+    Aside '출입문 잠금을 풀었어요 (대표님이 승인한 PC)'
   }
 
-  Say '내 PC 사무실을 켜고 건물에 붙이기'
+  # 출입증 받기 > 짐 풀기 > 사무실 불 켜기 > 건물과 잇기 는 office.mjs 가 같은 모양으로 이어 찍는다
   Push-Location $Dir
   try { node scripts/office.mjs connect $Code --hub $Hub } finally { Pop-Location }
-  if ($LASTEXITCODE -ne 0) { throw '건물에 붙지 못했어요. 건물에서 새 코드를 받아 다시 붙여 넣어 주세요' }
+  if ($LASTEXITCODE -ne 0) { throw '건물에 붙지 못했어요. 위 글을 대표님께 보여 주고, 건물에서 새 코드를 받아 다시 붙여 넣어 주세요' }
 
   if (-not (Test-Path (Join-Path $env:USERPROFILE '.claude\.credentials.json'))) {
-    Say 'Claude Code 로그인 - 새 창이 열리면 안내대로 본인 Claude 계정으로 로그인해 주세요'
+    Say 'Claude Code 로그인 - 새 창이 열리면 안내대로 본인 Claude 계정으로 로그인해 주세요 (사무실 직원들이 이 계정으로 일해요)'
     Start-Process powershell -WorkingDirectory $Dir -ArgumentList '-NoExit', '-Command', 'claude'
   }
-  Write-Host "`n끝 - 건물 화면이 내 PC 사무실로 바뀌어요. 대표 책상에 /start 를 보내면 무엇을 만들지부터 시작해요" -ForegroundColor Green
+  Write-Host "`n입주 완료! 건물 화면이 내 PC 사무실로 바뀌어요. 대표 책상에 /start 를 보내면 무엇을 만들지부터 시작해요" -ForegroundColor Green
   Write-Host "내 PC 사무실 폴더: $Dir" -ForegroundColor Green
 } catch {
   Write-Host "`n멈췄어요 - $($_.Exception.Message)" -ForegroundColor Red

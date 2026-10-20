@@ -620,6 +620,7 @@ async function runRelay() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let wait = 1000;
   let refused = '';
+  let failed = ''; // 같은 이유는 한 번만 로그에 — 다시 시도는 계속한다 (connect 가 이 로그를 사람에게 보여 준다)
   for (;;) {
     let saved = null;
     try { saved = JSON.parse(await readFile(HUB_LINK, 'utf8')); } catch { /* 아직 건물에 연결하지 않은 PC */ }
@@ -638,6 +639,7 @@ async function runRelay() {
       if (!res.ok || !res.body) throw new Error(`건물 ${res.status}`);
       console.log(`건물에 붙었다 — ${link.hub} · ${project.name}`);
       wait = 1000;
+      failed = '';
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = '';
@@ -653,7 +655,9 @@ async function runRelay() {
         }
       }
     } catch (err) {
-      if (DEBUG) console.error('건물 연결 끊김:', err?.message ?? err);
+      const why = String(err?.cause?.code ?? err?.message ?? err);
+      if (why !== failed || DEBUG) console.error(`건물에 닿지 못했다 — ${link?.hub} (${why}) · 다시 시도한다`);
+      failed = why;
     }
     await sleep(wait);
     wait = Math.min(30_000, wait * 2);
