@@ -367,9 +367,10 @@ function act(down = false) {
     else openNews(target.tenant);
     return;
   }
-  if (target.kind === 'gate') { // 출입증 찍기 — 처음이면 비밀번호
+  if (target.kind === 'gate') { // 출입증 찍기 — 처음이면 비밀번호 (건물: 대표 승인). 건물에서 내 PC 가 아직 안 붙었으면 연결 창부터
     if (gatePass) { gateOpenUntil = performance.now() + 2500; greetAtGate('딩동~ 들어가세요'); }
     else openGatePrompt();
+    if (hub && gatePass && !myProjects.some((p) => p.online)) openPcModal(); // 건물: 내 PC 가 아직이면 게이트에서 바로
     return;
   }
   if (target.kind === 'link') { // 로비: 엘리베이터 → 사무실, 정문 → 밖
@@ -1532,15 +1533,23 @@ function syncFloatTags(now) {
 }
 
 // ── 층 ────────────────────────────────────────────
+// 층 탭 — 층이 하나면 외부 · 로비 · 사무실 (누르면 그 자리로 간다), 여럿이면 층마다 (보기만)
 function buildTabs() {
   const tabs = $('floors');
   tabs.replaceChildren();
-  for (const floor of org.floors) {
+  const single = org.floors.length === 1;
+  const list = single ? [{ no: OUT, name: '외부' }, { no: LOBBY, name: '로비' }, { no: org.floors[0].no, name: '사무실' }] : org.floors;
+  for (const floor of list) {
     const btn = el('button', 'floor-tab');
     btn.type = 'button';
     btn.dataset.floor = floor.no;
-    btn.append(el('strong', '', floor.name), el('span', 'floor-sub', floor.sub ?? ''), el('span', 'floor-me', '나'), el('span', 'floor-badge'));
-    btn.onclick = () => showFloor(floor.no);
+    btn.append(el('strong', '', floor.name), ...(single ? [] : [el('span', 'floor-sub', floor.sub ?? '')]), el('span', 'floor-me', '나'), el('span', 'floor-badge'));
+    btn.onclick = (e) => {
+      e.currentTarget.blur();
+      const spot = single ? placeSpot(floor.no) : null;
+      if (spot && player.floor !== floor.no) moveTo2(spot);
+      else showFloor(floor.no);
+    };
     tabs.append(btn);
   }
 }
@@ -2264,7 +2273,8 @@ function syncOtherTags() {
   if (!myBubble) myBubble = el('div', 'bubble');
   if (!player.seated && player.floor === floorNo) {
     if (!myBubble.isConnected) $('overlay').append(myBubble);
-    placeSay(myBubble, player.say, player.sayUntil, player.x, player.y - 10, now); // 걷기 안내(walk-hint) 위로
+    placeSay(myBubble, player.say, player.sayUntil, player.x, player.y, now);
+    if (playerHint) playerHint.style.visibility = myBubble.classList.contains('show') ? 'hidden' : ''; // 말풍선이 떠 있는 동안 걷기 안내는 숨긴다
   } else myBubble.remove();
 }
 let myBubble = null;
@@ -2298,7 +2308,7 @@ function syncComposer() {
   composerMode = mode;
   $('input').disabled = mode === 'off';
   $('send').disabled = mode === 'off';
-  $('input').placeholder = mode === 'lobby' ? '로비 채팅 - 같이 있는 사람에게만 보여요 (Claude 에게 가지 않아요)'
+  $('input').placeholder = mode === 'lobby' ? '자유롭게 채팅을 쳐보세요'
     : mode === 'work' ? '' : '내 PC 를 연결하면 사무실에서 일을 맡길 수 있어요';
 }
 
@@ -2357,7 +2367,6 @@ function applyMe(rebuild = false) {
     player.drawn = '';
     for (const s of spots.values()) s.drawn = '';
   }
-  $('me-btn').textContent = me?.name ?? '나';
   if (rebuild) buildOverlay();
 }
 
@@ -2427,11 +2436,8 @@ function applyHub() {
   for (const id of ['reset', 'stop']) if (hub) $(id).disabled = !on;
   composerMode = '';
   syncComposer(); // 채팅 칸은 서 있는 곳에 따라 (로비 채팅 · 일 맡기기)
-  $('restart-btn').hidden = hub && !on;
+  $('restart-btn').hidden = hub; // 건물 서버는 다시 켜지 않는다 (내 PC 사무실은 그 PC 에서)
   document.querySelector('.tab[data-tab="data"]').hidden = false;
-  $('pc-btn').hidden = !hub;
-  $('pc-btn').textContent = on ? '내 PC ●' : '내 PC 연결';
-  $('pc-btn').classList.toggle('on', on);
   if (!hub) return;
   $('ceo-sub').textContent = on ? '내 PC 사무실에 연결됨 - 여기서 맡긴 일은 내 PC 의 Claude Code 가 해요'
     : adminKey ? '건물 서버 · 대표 - 입장 요청을 승인해요' : '건물 서버 - 일을 맡기려면 위 막대의 "내 PC 연결"';
@@ -2455,6 +2461,35 @@ function setMyStatus(status) {
   if (status === 'pending' && was !== 'pending') addMessage({ type: 'system', text: '입장 요청을 보냈어요. 대표님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요 (로비 · 밖은 그냥 다녀도 돼요)' });
   if (status === 'denied') addMessage({ type: 'system', text: '입장이 거절됐어요' });
   updateHint();
+}
+
+// 건물에서 내 PC 가 아직 안 붙었는데 사무실(게이트 안)로 들어오면 — 게이트 · 탭 · 엘리베이터 어느 길이든 — 내 PC 연결 창을 띄운다 (들어올 때마다 한 번)
+let lastFloor = null;
+function watchEntry() {
+  if (player.floor === lastFloor) return;
+  const prev = lastFloor;
+  lastFloor = player.floor;
+  if (hub && prev !== null && player.floor >= 1 && !myProjects.some((p) => p.online)) openPcModal();
+}
+
+// 설정 (밝기 오른쪽 톱니): 내 캐릭터 · 이름 바꾸기, 건물이면 내 PC 연결
+function toggleSettings() { if ($('settings-menu')) closeSettings(); else openSettings(); }
+function closeSettings() { $('settings-menu')?.remove(); }
+function openSettings() {
+  const menu = el('div', 'phone-menu settings-menu');
+  menu.id = 'settings-menu';
+  const item = (text, run) => {
+    const b = el('button', '', text);
+    b.type = 'button';
+    b.onclick = () => { closeSettings(); run(); };
+    menu.append(b);
+  };
+  item(`내 캐릭터 · 이름 바꾸기${me ? ` (${me.name})` : ''}`, () => openMeModal(false));
+  if (hub) item('내 PC 연결 · 다른 PC 추가', () => openPcModal());
+  const r = $('settings-btn').getBoundingClientRect();
+  menu.style.top = `${r.bottom + 6}px`;
+  menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+  document.body.append(menu);
 }
 
 // 건물: 내 프로젝트 칩 — 이 PC(들)에서 켠 프로젝트 사무실. 고르면 그 프로젝트의 사무실 · 현황표 · 데이터를 본다 (꺼진 것은 흐리게)
@@ -2760,6 +2795,7 @@ function frame(now) {
   noticePlayer(now);
   updateTrips(dt);
   updateOthers(dt);
+  watchEntry();
   updateNpcs(dt);
   updateOutside(now, dt);
   updateSmallTalk(now);
@@ -3783,7 +3819,7 @@ function handle(event) {
         document.title = org.company.name;
         $('brand-name').textContent = org.company.name;
       }
-      if (org.floors.length === 1) document.querySelector('.keys').textContent = '방향키 · WASD 걷기 · E 말 걸기 · 앉기 · 쓰기(커피 · 소파 · 화장실 …) · 문 · 전화 · M 바로 이동 · 직원 누르면 직원 카드 · Enter 채팅 · Esc 걷기로';
+      if (org.floors.length === 1) document.querySelector('.keys').textContent = '방향키 · WASD 걷기 · E 말 걸기 · 앉기 · 쓰기(커피 · 소파 · 화장실 …) · 문 · 전화 · 위 탭으로 외부 · 로비 · 사무실 이동 · 직원 누르면 직원 카드 · Enter 채팅 · Esc 걷기로';
       meetingOn = event.meeting;
       gatePass = Boolean(event.gate?.passed);
       gateStrict = Boolean(event.gate?.strict);
@@ -4015,16 +4051,11 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if ($('move-menu') && /^Digit[1-9]$/.test(e.code)) { // 이동 메뉴: 숫자 키
-    const d = moveSpots()[Number(e.code.slice(5)) - 1];
-    if (d) { moveTo2(d); e.preventDefault(); return; }
-  }
-  if (e.code === 'KeyM') { toggleMove(); e.preventDefault(); return; }
   if (e.key === 'Escape') {
     closeProfile();
     closePhone();
     closeNews();
-    closeMove();
+    closeSettings();
     if (putt.on) puttStop();
   } else if (MOVE[e.code]) {
     keys.add(MOVE[e.code]);
@@ -4074,7 +4105,6 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 $('stop').addEventListener('click', () => api('/stop'));
-$('move-btn').addEventListener('click', (e) => { e.currentTarget.blur(); toggleMove(); });
 
 // 화면 밝기: 다크(기본) · 라이트. 이 브라우저에 기억한다 (사무실 그림은 그대로, 둘레 · 대표 책상만 바뀐다)
 const THEME_KEY = 'office-theme';
@@ -4165,33 +4195,18 @@ $('scene').addEventListener('mousemove', (e) => {
   $('scene').title = monitor ? `만든 화면 열기 · localhost:${devServer.web}` : '';
 });
 $('scene').addEventListener('mouseleave', () => setHover(null));
-// ── 바로 이동 (M) ─────────────────────────────────────
-// 오늘 아직 출입 게이트를 지나지 않았으면 게이트 안쪽(사무실 · 엘리베이터 앞)으로 바로 가지 않고, 게이트 앞에서 비밀번호를 묻는다
-function moveSpots() {
-  const out = [];
-  const f1 = layouts.get(1);
-  const lobby = layouts.get(LOBBY);
-  const outside = layouts.get(OUT);
-  const rest = (L, label) => L?.rest.find((r) => r.label === label);
+// ── 층 탭: 외부 · 로비 · 사무실 ─────────────────────────
+// 층이 하나면(로비 · 밖이 있다) 위 탭이 그 자리로 데려간다: 외부는 건물 정문 앞, 로비는 정문 안쪽, 사무실은 사무실 입구.
+// 오늘 아직 출입 게이트를 지나지 않았으면 사무실로 바로 가지 않고 게이트 앞에서 묻는다 (건물은 대표 승인)
+function placeSpot(no) {
   const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-  if (spots.has('founder')) out.push({ label: '내 자리', inside: true, go: () => { player.using = null; seatPlayer(); showFloor(spots.get('founder').floor); } });
-  if (f1) out.push({ label: '사무실 입구', inside: true, floor: 1, ...mid(f1.stairs) });
-  const coffee = rest(f1, '커피');
-  if (coffee) out.push({ label: '탕비실', inside: true, floor: 1, x: coffee.x, y: coffee.y + 10 });
-  const wash = rest(f1, '손 씻기');
-  if (wash) out.push({ label: '화장실', inside: true, floor: 1, x: wash.x + 8, y: wash.y });
-  if (lobby) {
-    out.push({ label: '로비 · 엘리베이터 앞', inside: true, floor: LOBBY, ...mid(lobby.links[1]) });
-    const order = rest(lobby, '주문');
-    if (order) out.push({ label: '로비 카페', floor: LOBBY, x: order.x, y: order.y + 8 });
-    const t = lobby.tenants?.[0];
-    if (t) out.push({ label: '다른 회사들', floor: LOBBY, x: t.zone.x + t.zone.w / 2 + 14, y: t.zone.y + t.zone.h / 2 });
-  }
-  if (outside) {
-    out.push({ label: '건물 밖', floor: OUT, ...mid(outside.stairs), dy: 14 });
-    if (outside.smokeArea) out.push({ label: '흡연 구역', floor: OUT, ...mid(outside.smokeArea) });
-  }
-  return out;
+  const outside = layouts.get(OUT);
+  const lobby = layouts.get(LOBBY);
+  const f1 = layouts.get(no);
+  if (no === OUT && outside) return { floor: OUT, ...mid(outside.stairs), dy: 14 };
+  if (no === LOBBY && lobby) return { floor: LOBBY, ...mid(lobby.links[OUT] ?? lobby.stairs), dy: -14 };
+  if (f1) return { inside: true, floor: no, ...mid(f1.stairs) };
+  return null;
 }
 
 // (x, y) 에서 가장 가까운 설 수 있는 곳
@@ -4206,7 +4221,6 @@ function freeNear(floor, x, y) {
 }
 
 function moveTo2(d) {
-  closeMove();
   closePhone();
   closeNews();
   if (d.inside && !gatePass && layouts.has(LOBBY)) { // 게이트 앞에서 비밀번호부터
@@ -4226,21 +4240,6 @@ function moveTo2(d) {
   updateHint();
 }
 
-function openMove() {
-  closeMove();
-  const menu = el('div', 'phone-menu move-menu');
-  menu.id = 'move-menu';
-  menu.append(el('strong', '', '바로 이동 · 숫자 키'));
-  moveSpots().forEach((d, i) => {
-    const btn = el('button', '', `${i + 1}  ${d.label}`);
-    btn.type = 'button';
-    btn.onclick = () => moveTo2(d);
-    menu.append(btn);
-  });
-  $('stage-wrap').append(menu);
-}
-function closeMove() { $('move-menu')?.remove(); }
-function toggleMove() { if ($('move-menu')) closeMove(); else openMove(); }
 
 // 대표 책상 전화기 (drawExecSide 의 전화기 자리). 누르거나, 자리에 앉아서 · 곁에 서서 E
 function phoneBox(floor = floorNo) {
@@ -4293,8 +4292,8 @@ $('scene').addEventListener('click', (e) => {
 for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => showTab(t.dataset.tab));
 $('progress-toggle').addEventListener('click', () => setFolded(!$('progress').classList.contains('folded')));
 setFolded(store.get('office.progress.folded') === '1');
-$('me-btn').addEventListener('click', () => openMeModal(false));
-$('pc-btn').addEventListener('click', (e) => { e.currentTarget.blur(); openPcModal(); });
+$('settings-btn').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(); });
+document.addEventListener('click', (e) => { if (!e.target.closest?.('#settings-menu')) closeSettings(); });
 setInterval(sendPresence, 150);
 clearSteps();
 

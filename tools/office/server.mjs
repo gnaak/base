@@ -1453,6 +1453,7 @@ const STATIC = {
   '/': ['public/index.html', 'text/html; charset=utf-8'],
   '/office.css': ['public/office.css', 'text/css; charset=utf-8'],
   '/office.js': ['public/office.js', 'text/javascript; charset=utf-8'],
+  '/theme.js': ['public/theme.js', 'text/javascript; charset=utf-8'],
   '/sprites.js': ['public/sprites.js', 'text/javascript; charset=utf-8'],
   '/scene.js': ['public/scene.js', 'text/javascript; charset=utf-8'],
   '/favicon.ico': ['public/favicon.ico', 'image/x-icon'],

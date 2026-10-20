@@ -415,9 +415,16 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .phone-menu button { text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; background: var(--btn-2); color: inherit; font: inherit; cursor: pointer; }
 .phone-menu button:hover { background: var(--btn-2-hover); }
 
+/* 창(비밀번호 · 캐릭터 · 내 PC · 층별 안내) 안: 단추를 누르거나 글을 고를 때 하얗게 뜨지 않게 */
+.gate-modal .btn:not(.main):hover { background: var(--btn-2-hover); filter: none; }
+.gate-modal .btn:active, .gate-modal .me-pick:active { filter: brightness(0.92); }
+.gate-modal .me-pick:hover { background: var(--btn-2); }
+.gate-modal ::selection { background: var(--btn-2-hover); color: var(--text); }
+.gate-modal :focus-visible { outline-color: var(--ring-2); }
+
 /* 건물: 내 PC 연결 창 · 버튼 */
-.pc-modal { width: min(460px, 92%); }
-.pc-modal .pc-cmd { margin: 0; padding: 10px 12px; border-radius: 6px; background: var(--bg); box-shadow: 0 0 0 1px var(--ring); font-size: 12px; white-space: pre-wrap; word-break: break-all; user-select: all; }
+.gate-modal.pc-modal { width: min(680px, 94%); } /* .gate-modal 의 320px 보다 넓게 (규칙이 뒤에 있어 둘을 겹쳐 쓴다) */
+.pc-modal .pc-cmd { margin: 0; padding: 10px 12px; border-radius: 6px; background: var(--bg); box-shadow: 0 0 0 1px var(--ring); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .pc-modal .pc-note { font-size: 12px; }
 .pc-modal .pc-title { color: var(--text); font-size: 13px; }
 .pc-modal .pc-row { display: flex; gap: 8px; align-items: stretch; }
@@ -435,7 +442,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 /* 층별 안내 */
 .room-tag.clickable { border: 0; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; pointer-events: auto; }
 .room-tag.clickable:hover { background: rgba(43, 91, 215, 0.88); }
-.dir-modal { width: min(420px, 92%); }
+.gate-modal.dir-modal { width: min(460px, 92%); }
 .dir-modal .dir-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
 .dir-modal .dir-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 6px; background: var(--bg); font-size: 13px; }
 .dir-modal .dir-owner { font-weight: 700; }
@@ -482,7 +489,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .news-empty { margin: 0; color: var(--sub); }
 
 /* 바로 이동 (M) — 전화 메뉴와 같은 모양, 무대 왼쪽 위 */
-.move-btn { height: 32px; white-space: nowrap; }
 /* 라이트 · 다크 — 대표 책상 탭 줄 오른쪽 아이콘 (다크면 해, 라이트면 달) */
 #restart-btn { margin-left: auto; }
 #restart-btn + .theme-btn { margin-left: 0; }
@@ -506,4 +512,4 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 :root[data-theme="light"] .theme-btn .i-sun, :root:not([data-theme="light"]) .theme-btn .i-moon { display: none; }
 /* 지나가는 사람들의 잡담 말풍선 — 조금 작게 */
 .bubble.chatter { font-size: 10px; padding: 4px 7px; max-width: 150px; }
-.move-menu { left: 12px; top: 12px; z-index: 15; min-width: 170px; }
+.settings-menu { position: fixed; z-index: 30; min-width: 220px; } /* 설정 (톱니) — 화면 기준으로 띄운다 */
