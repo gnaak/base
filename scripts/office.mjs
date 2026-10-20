@@ -54,17 +54,30 @@ const CHORES = [
   "와이파이 비밀번호를 붙이는 중",
 ];
 
+// 건물 화면의 '내 PC 연결' 창에도 같은 단계(key · pack · light · link)를 알린다 — connect 가 건물 주소 · 코드로 켠다 (그 밖에는 아무 일도 안 한다).
+// 차례대로 보낸다 (늦게 간 '하는 중' 이 '끝' 을 덮지 않게). 못 보내도 그대로 간다
+let tell = async () => {};
+let told = Promise.resolve();
+const report = (step, state, note = "") => (told = told.then(() => tell(step, state, note)).catch(() => {}));
+
 // 사무실 패키지는 300MB 쯤이다 (Agent SDK 가 Claude 실행 파일을 품고 있다) — 처음 PC 에서는 몇 분 걸려서,
 // 멈춘 줄 알고 창을 닫지 않게 15초마다 한 줄(하는 일 · 지난 시간)을 찍는다
 const npmCi = () =>
   new Promise((done) => {
     const started = Date.now();
     let n = 0;
-    const tick = setInterval(() => aside(`${CHORES[n++ % CHORES.length]}… (${took(Date.now() - started)})`), 15_000);
+    const tick = setInterval(() => {
+      const chore = `${CHORES[n++ % CHORES.length]}… (${took(Date.now() - started)})`;
+      aside(chore);
+      report("pack", "doing", chore);
+    }, 15_000);
     const child = spawn("npm --prefix tools/office ci --ignore-scripts --no-audit --no-fund", { cwd: ROOT, shell: true, stdio: ["ignore", "ignore", "inherit"] }); // 설치 스크립트가 필요한 패키지가 없다
     const end = (ok) => {
       clearInterval(tick);
-      if (ok) aside(`짐을 다 풀었어요 (${took(Date.now() - started)})`);
+      if (ok) {
+        aside(`짐을 다 풀었어요 (${took(Date.now() - started)})`);
+        report("pack", "done", `${took(Date.now() - started)} 걸렸어요`);
+      }
       done(ok);
     };
     child.on("error", () => end(false));
@@ -90,20 +103,25 @@ export const up = async ({ open = false, steps = false } = {}) => {
   const installed = existsSync(join(OFFICE, "node_modules", ".package-lock.json")) && deps.every((d) => existsSync(join(OFFICE, "node_modules", d, "package.json")));
   if (!installed) {
     say("사무실 짐 푸는 중 - 처음 한 번, 300MB 쯤이라 몇 분 걸려요. 창을 닫지 말아 주세요");
+    report("pack", "doing", "처음 한 번, 300MB 쯤이라 몇 분 걸려요");
     if (!(await npmCi())) {
       console.log("사무실 짐을 다 풀지 못했어요 (패키지 받기 실패) — 인터넷을 확인하고 같은 명령을 다시 실행해 주세요");
+      report("pack", "failed", "패키지를 다 받지 못했어요. 인터넷을 확인하고 같은 줄을 다시 붙여 넣어 주세요");
       return 1;
     }
-  }
+  } else report("pack", "done", "이미 받아 둔 짐이 있어요");
   if (steps) say("사무실 불 켜는 중");
+  report("light", "doing");
   const port = await freePort(8888);
   mkdirSync(DIR, { recursive: true });
   const pid = launch("node tools/office/server.mjs", { ...process.env, OFFICE_PORT: String(port) }, LOG);
   writeFileSync(STATE, JSON.stringify({ port, pid, startedAt: new Date().toISOString() }, null, 2) + "\n", "utf8");
   if (!(await waitFor(`http://127.0.0.1:${port}/`, 30))) {
     console.log(`사무실이 ${port} 에서 뜨지 않았다 — 마지막 로그:\n${tail(LOG)}\n로그: ${LOG}`);
+    report("light", "failed", `사무실이 켜지지 않았어요 — ${tail(LOG, 2).replace(/\s+/g, " ")}`);
     return 1;
   }
+  report("light", "done");
   if (steps) aside(`불 켰어요 — 이 PC 에서만 볼 때는 http://localhost:${port}`);
   else console.log(
     `사무실 http://localhost:${port}` +
@@ -147,29 +165,45 @@ export const connect = async (code, hub) => {
     return 1;
   }
   const base = hub.replace(/\/+$/, "");
+  tell = async (step, state, note) => {
+    await fetch(`${base}/i/${encodeURIComponent(code)}/progress`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step, state, note }), signal: AbortSignal.timeout(5000),
+    });
+  };
+  const result = await connectSteps(code, base);
+  await told; // 마지막 소식까지 건물에 보내고 끝낸다
+  return result;
+};
+async function connectSteps(code, base) {
   say("건물에서 출입증 받는 중");
+  report("key", "doing");
   let res;
   try {
     res = await fetch(`${base}/relay/claim`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
   } catch (err) {
     console.log(`건물에 닿지 못했어요 — ${base} (${err?.cause?.code ?? err?.message ?? err})`);
+    report("key", "failed", "건물에 닿지 못했어요");
     return 1;
   }
   if (!res.ok) {
-    console.log(`출입증을 못 받았어요 — ${await res.text()}`);
+    const why = await res.text();
+    console.log(`출입증을 못 받았어요 — ${why}`);
+    report("key", "failed", why);
     return 1;
   }
   const { runnerKey } = await res.json();
   mkdirSync(dirname(HUB_FILE), { recursive: true });
   writeFileSync(HUB_FILE, JSON.stringify({ hub: base, runnerKey, at: new Date().toISOString() }, null, 2) + "\n", "utf8");
   aside(`출입증 받았어요 — 이 PC 에서 켜는 다른 프로젝트 사무실도 이 건물(${base})에 저절로 붙어요`);
+  report("key", "done");
   await down({ quiet: true });
   const from = logSize();
   const started = await up({ steps: true });
   if (started !== 0) return started;
   say("건물과 내 사무실을 잇는 중");
+  report("link", "doing");
   return linked(from);
-};
+}
 
 // 사무실이 뜬 것과 건물에 붙은 것은 다르다 — 사무실 로그(server.mjs runRelay)에 이번에 새로 찍힌 줄로 건물과의 긴 연결이 걸렸는지 본다.
 // 여기서 확인하지 않으면 설치 줄은 "끝" 을 찍는데 건물 화면은 그대로라, 무엇이 막혔는지 아무도 모른다
@@ -184,15 +218,18 @@ export const linked = async (from, seconds = 30) => {
     }
     if (added.includes("건물에 붙었다")) {
       aside("건물에 붙었어요 — 건물 화면이 이 PC 사무실로 바뀌어요");
+      report("link", "done");
       return 0;
     }
     if (added.includes("건물 연결이 풀렸다")) {
       console.log("건물이 이 PC 출입증을 받지 않았어요 — 건물에서 새 코드를 받아 다시 붙여 넣어 주세요");
+      report("link", "failed", "건물이 이 PC 출입증을 받지 않았어요. 새 코드로 다시 붙여 넣어 주세요");
       return 1;
     }
     await new Promise((r) => setTimeout(r, 1000));
   }
   console.log(`사무실은 켜졌는데 건물에 붙지 못했어요 — 마지막 로그:\n${tail(LOG)}\n로그: ${LOG}`);
+  report("link", "failed", `사무실은 켜졌는데 건물에 붙지 못했어요 — ${tail(LOG, 1)}`);
   return 1;
 };
 

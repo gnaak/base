@@ -97,6 +97,7 @@ let hubRoom = null; // 건물: 보고 있는 방 { online(그 프로젝트 사�
 let myProject = store.get('office.project') ?? ''; // 건물: 보고 있는 내 프로젝트 id
 let myProjects = []; // 건물: 내 프로젝트 칩 [{ id, name, online, busy }]
 let directory = []; // 건물: 층별 안내 — 켜진 방들 [{ owner, project, busy, working }]
+let install = null; // 건물: 내 PC 에서 도는 설치 줄 { code, steps: { 단계: { state, note } }, at, dismissed(닫았다), closed(끝나 닫았다) }
 let adminKey = store.get('office.admin') ?? '';
 {
   const m = location.hash.match(/admin=([0-9a-f]{16,80})/i);
@@ -2562,7 +2563,7 @@ function openDeleteProject(p) {
     const res = await api('/project/delete', { confirm: input.value.trim() }, p.id).catch(() => null);
     if (res?.status === 202) {
       close();
-      addMessage({ type: 'system', text: `'${p.name}' 프로젝트를 지웠어요. 폴더는 몇 초 뒤에 사라져요` });
+      addMessage({ type: 'system', text: `'${p.name}' 프로젝트를 지웠어요. 폴더는 몇 초 뒤에 사라져요 (그 폴더를 연 VS Code · 터미널이 있으면 일부가 남아요 — 닫고 직접 지워 주세요)` });
     } else {
       msg.textContent = res ? await res.text() : '건물에 닿지 못했어요';
       go.disabled = false;
@@ -3948,8 +3949,9 @@ function handle(event) {
       buildPeople();
       applyMe();
       hub = Boolean(event.hub);
-      if (hub && !hubRoom?.online && event.room?.online) { // 방금 내 PC 가 붙었다
-        $('pc-modal')?.remove();
+      if (hub && !hubRoom?.online && event.room?.online) { // 방금 내 PC 가 붙었다 (설치 진행 중이면 "입주 완료" 를 보여 주고 닫는다)
+        if ($('pc-modal')?.classList.contains('installing')) finishInstall();
+        else $('pc-modal')?.remove();
         setTimeout(() => addMessage({ type: 'system', text: '내 PC 사무실이 연결됐어요. 대표 책상에서 맡긴 일은 내 PC 의 Claude Code 가 해요' }), 0);
       }
       hubRoom = event.room ?? null;
@@ -4010,6 +4012,15 @@ function handle(event) {
     case 'directory': // 건물: 층별 안내
       directory = event.list ?? [];
       if ($('dir-modal')) renderDirectory();
+      break;
+    case 'install': // 건물: 내 PC 에서 설치 줄이 도는 중 — '내 PC 연결' 창에 단계를 보여 준다 (닫았으면 그 설치 동안은 다시 띄우지 않는다)
+      if (install?.code !== event.code) install = { code: event.code, dismissed: false, steps: {} };
+      for (const [k, v] of Object.entries(event.steps ?? {})) { // 이미 끝으로 채운 단계(finishInstall)는 늦게 온 '하는 중' 으로 되돌리지 않는다
+        if (!(install.steps[k]?.state === 'done' && v?.state === 'doing')) install.steps[k] = v;
+      }
+      install.at = Date.now();
+      if ($('pc-modal')) renderInstall();
+      else if (!install.dismissed) openPcModal();
       break;
     case 'say': // 로비 채팅
       lobbyHeard(event);
@@ -4103,6 +4114,93 @@ async function connect() {
   };
 }
 
+// 설치 진행 — 설치 줄(install.ps1 · install.sh) · connect 가 단계마다 건물에 알린 것. 내 캐릭터가 상자를 들고 길을 따라 걷는다
+const INSTALL_STEPS = [
+  ['tools', '공구함 챙기기', 'git · Node.js'],
+  ['claude', 'Claude Code 모셔 오기', ''],
+  ['template', '사무실 도면 펼치기', ''],
+  ['key', '출입증 받기', ''],
+  ['pack', '짐 풀기', '처음엔 300MB 라 몇 분 걸려요'],
+  ['light', '사무실 불 켜기', ''],
+  ['link', '건물과 잇기', ''],
+];
+const installing = () => Boolean(install?.steps && !install.closed && Date.now() - install.at < 30 * 60_000);
+const ICON_X = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+// 상자를 든 내 캐릭터 (오른쪽으로 걷는다 · 끝나면 앞을 본다)
+function drawCarrier(canvas, step, facing) {
+  const walker = offscreen(16, 22);
+  drawWalker(walker.getContext('2d'), people.get('founder')?.look ?? lookOf(me?.id ?? '', me?.gender), facing, step);
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(walker, 0, 0);
+  if (facing !== 'right') return;
+  ctx.fillStyle = '#5a3d20'; ctx.fillRect(12, 9, 11, 9); // 상자 테두리
+  ctx.fillStyle = '#c8955a'; ctx.fillRect(13, 10, 9, 7); // 골판지
+  ctx.fillStyle = '#e8c48c'; ctx.fillRect(13, 12, 9, 1); // 테이프
+}
+function renderInstall() {
+  const box = $('pc-modal');
+  if (!box || !install?.steps) return;
+  box.classList.add('installing');
+  let panel = box.querySelector('.install');
+  if (!panel) {
+    for (const n of [...box.children]) if (!n.classList.contains('gate-head')) n.remove();
+    panel = el('div', 'install');
+    const walker = offscreen(24, 22);
+    walker.className = 'ins-walker';
+    const track = el('div', 'ins-track');
+    track.append(el('i', 'ins-rail'), el('i', 'ins-fill'), walker);
+    panel.append(el('p', 'ins-title'), el('p', 'ins-sub'), track, el('ol', 'ins-steps'), el('div', 'ins-acts'));
+    box.append(panel);
+    let frame = 0;
+    box.walkTimer = setInterval(() => { // 걷는 발 (하는 중일 때만)
+      const s = install?.steps ?? {};
+      const walking = INSTALL_STEPS.some(([k]) => s[k]?.state === 'doing') && s.link?.state !== 'done';
+      frame = walking ? (frame + 1) % 2 : -1;
+      drawCarrier(walker, frame, s.link?.state === 'done' ? 'down' : 'right');
+    }, 220);
+  }
+  const s = install.steps;
+  const done = INSTALL_STEPS.filter(([k]) => s[k]?.state === 'done').length;
+  const failed = INSTALL_STEPS.find(([k]) => s[k]?.state === 'failed');
+  const doing = INSTALL_STEPS.some(([k]) => s[k]?.state === 'doing');
+  const finishedAll = s.link?.state === 'done';
+  const pct = finishedAll ? 100 : Math.round(((done + (doing ? 0.5 : 0)) / INSTALL_STEPS.length) * 100);
+  panel.querySelector('.ins-title').textContent = finishedAll ? '입주 완료!' : failed ? '멈췄어요' : '입주하는 중이에요';
+  panel.querySelector('.ins-sub').textContent = finishedAll ? '내 PC 사무실이 건물에 붙었어요. 대표 책상에 /start 를 보내면 무엇을 만들지부터 시작해요'
+    : failed ? `'${failed[1]}' 에서 막혔어요. 아래 이유를 보고 새 코드로 다시 붙여 넣어 주세요`
+      : 'PowerShell(맥은 터미널) 창은 끝날 때까지 닫지 말아 주세요';
+  panel.querySelector('.ins-fill').style.width = `${pct}%`;
+  panel.querySelector('.ins-walker').style.left = `clamp(24px, ${pct}%, calc(100% - 24px))`;
+  panel.querySelector('.ins-steps').replaceChildren(...INSTALL_STEPS.map(([k, label, hint]) => {
+    const st = s[k]?.state ?? 'todo';
+    const li = el('li', `ins-step ${st}`);
+    const icon = el('span', 'ins-icon');
+    if (st === 'done') icon.innerHTML = ICON_GO;
+    if (st === 'failed') icon.innerHTML = ICON_X;
+    const note = s[k]?.note || (st === 'todo' || st === 'doing' ? hint : '');
+    li.append(icon, el('span', 'ins-label', label), ...(note ? [el('span', 'ins-note', note)] : []));
+    return li;
+  }));
+  const acts = panel.querySelector('.ins-acts');
+  acts.replaceChildren();
+  if (failed) {
+    const again = el('button', 'btn main', '새 코드 받기');
+    again.type = 'button';
+    again.onclick = () => { install.closed = true; clearInterval(box.walkTimer); box.remove(); openPcModal(); };
+    acts.append(again);
+  }
+  if (finishedAll && !box.closeTimer) {
+    box.closeTimer = setTimeout(() => { install.closed = true; clearInterval(box.walkTimer); box.remove(); $('scene').focus?.(); }, 3000);
+  }
+}
+// 내 PC 가 붙었다는 소식(hello)이 단계 소식보다 먼저 오거나, 예전 설치 도구라 뒤 단계를 안 알릴 때 — 남은 단계를 끝으로 채운다
+function finishInstall() {
+  if (!install?.steps) return;
+  for (const [k] of INSTALL_STEPS) if (install.steps[k]?.state !== 'done') install.steps[k] = { state: 'done', note: install.steps[k]?.note ?? '' };
+  renderInstall();
+}
+
 // 건물: 내 PC 사무실 연결 창 — 연결 코드와 PC 에서 붙여 넣을 명령. 연결되면 저절로 닫힌다
 async function openPcModal() {
   if ($('pc-modal')) return;
@@ -4112,12 +4210,18 @@ async function openPcModal() {
   const x = closeX();
   x.type = 'button';
   x.setAttribute('aria-label', '닫기');
-  const close = () => { box.remove(); $('scene').focus?.(); };
+  const close = () => {
+    if (install && box.classList.contains('installing')) install.dismissed = true;
+    clearInterval(box.walkTimer);
+    box.remove();
+    $('scene').focus?.();
+  };
   x.onclick = close;
   head.append(el('strong', '', '내 PC 사무실 연결'), x);
   box.append(head);
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   $('stage-wrap').append(box);
+  if (installing()) { renderInstall(); x.focus(); return; } // 설치 줄이 도는 중이면 새 코드 대신 진행
   if (hubRoom?.online) box.append(el('p', '', '연결돼 있어요. 게이트 안 사무실에서 내 PC 의 직원들이 일하고, 대표 책상에서 맡긴 일은 내 PC 의 Claude Code 가 해요.'));
   const res = await api('/pair', {}).catch(() => null);
   if (!res?.ok) {

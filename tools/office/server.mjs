@@ -4,7 +4,7 @@
 // 대표가 직원 이름으로 말을 걸면 실장을 거치지 않고 그 직원이 직접 답한다(직원마다 따로 대화).
 import http from 'node:http';
 import net from 'node:net';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -471,10 +471,34 @@ const useTicket = (t) => {
   tickets.delete(String(t ?? ''));
   return v && v.until > Date.now() ? v : null;
 };
+// 설치 진행 — 설치 줄(install.ps1 · install.sh)과 connect(scripts/office.mjs)가 단계마다 알리면 그 사람 화면의 '내 PC 연결' 창에 실시간으로 보인다.
+// 연결 코드로 받는다: 코드는 연결되면 지워지니, 처음 알린 때부터 30분은 설치(installs)로 기억한다. 코드를 아는 건 그 사람 PC 뿐이다
+const INSTALL_STEPS = ['tools', 'claude', 'template', 'key', 'pack', 'light', 'link'];
+const installs = new Map(); // 코드 -> { owner, steps: { 단계: { state, note } }, n, until }
+function installProgress(code, b) {
+  let ins = installs.get(code);
+  if (!ins) {
+    const c = pairCodes.get(code);
+    if (!c || c.until < Date.now()) return { status: 404, body: '없는 코드' };
+    ins = { owner: c.id, steps: {}, n: 0, until: Date.now() + 30 * 60_000 };
+    installs.set(code, ins);
+  }
+  ins.n += 1;
+  if (ins.until < Date.now() || ins.n > 300) return { status: 429, body: '그만' };
+  const step = String(b?.step ?? '');
+  if (!INSTALL_STEPS.includes(step)) return { status: 400, body: '모르는 단계' };
+  const state = ['doing', 'done', 'failed'].includes(b.state) ? b.state : 'doing';
+  ins.steps[step] = { state, note: String(b.note ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 200) };
+  const ev = { type: 'install', code, steps: ins.steps };
+  for (const v of ownerViewers.get(ins.owner) ?? []) writeSse(v, ev);
+  return { status: 200, body: 'ok' };
+}
+
 setInterval(() => {
   const now = Date.now();
   for (const [k, v] of pairCodes) if (v.until < now) pairCodes.delete(k);
   for (const [k, v] of tickets) if (v.until < now) tickets.delete(k);
+  for (const [k, v] of installs) if (v.until < now) installs.delete(k);
 }, 60_000);
 
 async function handleRelay(req, res, url) {
@@ -587,14 +611,33 @@ function deleteProject(body) {
     if (Array.isArray(list)) writeFileSync(PROJECTS_FILE, `${JSON.stringify(list.filter((x) => x?.id !== me.id), null, 2)}
 `);
   } catch { /* 목록이 없다 */ }
+  // 이 프로젝트의 개발 서버(백엔드 · 프론트)는 폴더 맨 위를 작업 폴더로 잡고 돈다 — 그대로면 Windows 가 하나도 못 지운다. 먼저 끈다
+  if (existsSync(path.join(REPO, 'scripts', 'dev.mjs'))) {
+    try { execFileSync(process.execPath, ['scripts/dev.mjs', 'stop'], { cwd: REPO, stdio: 'ignore', timeout: 20_000, windowsHide: true }); } catch { /* 안 떠 있다 */ }
+  }
+  // 청소 프로그램: 하나씩 지운다 — 잡힌 것(다른 프로그램이 연 파일 · 작업 폴더)은 건너뛰고 나머지는 다 (rmSync 한 번은 처음 막힌 데서 통째로 멈춘다).
+  // git 파일은 읽기 전용이라 풀고 지운다. 1초마다 60번까지 — 남은 게 있으면 그 폴더를 연 프로그램을 닫고 사람이 지운다
   const cleaner = `
-    const { rmSync, existsSync } = require('node:fs');
+    const { chmodSync, existsSync, lstatSync, readdirSync, rmdirSync, unlinkSync } = require('node:fs');
+    const { join } = require('node:path');
     const [pid, dir] = process.argv.slice(1);
     const alive = () => { try { process.kill(Number(pid), 0); return true; } catch { return false; } };
+    const wipe = (p) => {
+      let st;
+      try { st = lstatSync(p); } catch { return; }
+      if (st.isDirectory()) {
+        let names = [];
+        try { names = readdirSync(p); } catch { /* 못 읽는다 */ }
+        for (const n of names) wipe(join(p, n));
+        try { rmdirSync(p); } catch { /* 아직 잡혀 있다 */ }
+      } else {
+        try { unlinkSync(p); } catch { try { chmodSync(p, 0o666); unlinkSync(p); } catch { /* 아직 잡혀 있다 */ } }
+      }
+    };
     let tries = 0;
     const tick = () => {
       tries += 1;
-      if (!alive()) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* 아직 잡혀 있다 */ } }
+      if (!alive()) wipe(dir);
       if (existsSync(dir) && tries < 60) setTimeout(tick, 1000);
     };
     setTimeout(tick, 1000);`;
@@ -1753,6 +1796,8 @@ const server = http.createServer(async (req, res) => {
     if (HUB && url.pathname.startsWith('/relay/')) return await handleRelay(req, res, url); // 연결된 PC (토큰 대신 PC 열쇠)
     const inst = HUB && req.method === 'GET' ? url.pathname.match(/^\/([im])\/([0-9A-Z]{6})(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,39}))?$/i) : null;
     if (inst) return await serveInstaller(req, res, inst[2].toUpperCase(), inst[1] === 'm', inst[3]); // 설치 한 줄 (i: Windows · m: macOS, 끝에 폴더 이름)
+    const prog = HUB && req.method === 'POST' ? url.pathname.match(/^\/i\/([0-9A-Z]{6})\/progress$/i) : null;
+    if (prog) return send(res, installProgress(prog[1].toUpperCase(), await readJson(req, 4096))); // 설치 진행 (설치 줄 · connect 가 보낸다 — 토큰 대신 코드)
     if (HUB && req.method === 'GET' && /^\/t\/[0-9A-Z]{6}\.tar\.gz$/i.test(url.pathname)) return serveTemplate(res, url.pathname.slice(3, 9).toUpperCase()); // 템플릿 압축본
     if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile'].includes(url.pathname)) {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');

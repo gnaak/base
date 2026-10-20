@@ -11,22 +11,32 @@ HUB='__HUB__'
 CODE='__CODE__'
 TEMPLATE='__TEMPLATE__'
 NAME='__DIR__'
-case "$NAME" in /*) DIR="$NAME" ;; *) DIR="$HOME/Desktop/$NAME" ;; esac
+case "$NAME" in /*) DIR="$NAME"; WHERE="$NAME" ;; *) DIR="$HOME/Desktop/$NAME"; WHERE="바탕화면/$NAME" ;; esac # WHERE: 건물 화면에 보일 자리 (짧게)
 
 # 단계는 하늘색 "> ", 그 단계의 짧은 소식은 회색 — scripts/office.mjs 가 이어 찍는 단계와 같은 모양이다
 say() { printf '\n\033[36m> %s\033[0m\n' "$1"; }
 aside() { printf '\033[90m  %s\033[0m\n' "$1"; }
-fail() { printf '\n\033[31m멈췄어요 - %s\033[0m\n' "$1"; exit 1; }
+# 건물 화면의 '내 PC 연결' 창에도 같은 단계를 보낸다 (tools · claude · template — 나머지는 office.mjs). 못 보내도 설치는 그대로
+CUR='' # 지금 단계 — 막히면 fail 이 이 단계를 실패로 알린다
+report() {
+  [ "$2" = doing ] && CUR="$1"
+  note=$(printf '%s' "${3:-}" | tr '"\\\n' "' " | cut -c1-200)
+  curl -fsS -m 5 -X POST -H 'Content-Type: application/json' --data "{\"step\":\"$1\",\"state\":\"$2\",\"note\":\"$note\"}" "$HUB/i/$CODE/progress" >/dev/null 2>&1 || true
+}
+fail() { printf '\n\033[31m멈췄어요 - %s\033[0m\n' "$1"; [ -n "$CUR" ] && report "$CUR" failed "$1"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 export PATH="$HOME/.local/bin:$HOME/.local/node/bin:$PATH"
 
 printf '\n\033[33m  내 PC 사무실 입주를 시작해요\033[0m\n'
 aside '공구함 챙기기 > Claude Code 모셔 오기 > 사무실 도면 펼치기 > 짐 풀기 > 건물과 잇기'
 aside '처음 Mac 은 5~10분쯤 걸려요. 끝났다는 초록 글씨가 나올 때까지 이 창을 닫지 말아 주세요'
+aside "진행은 건물 화면의 '내 PC 연결' 창에서도 볼 수 있어요"
 
 say '공구함 챙기는 중 (git · Node.js)'
+report tools doing
 if ! xcode-select -p >/dev/null 2>&1; then
   aside '개발자 도구(git) 설치 창을 띄워요 - 창에서 "설치" 를 누르고, 끝나면 같은 줄을 다시 붙여 넣어 주세요'
+  report tools failed '개발자 도구(git) 설치 창을 띄웠어요. 설치가 끝나면 같은 줄을 다시 붙여 넣어 주세요'
   xcode-select --install >/dev/null 2>&1 || true
   exit 0
 fi
@@ -34,6 +44,7 @@ have git || fail 'git 을 찾지 못했어요. 개발자 도구 설치가 끝났
 
 if ! have node; then
   aside 'Node.js 들여놓는 중 (사용자 폴더, 처음 한 번)'
+  report tools doing 'Node.js 들여놓는 중 (처음 한 번)'
   case "$(uname -m)" in arm64) ARCH=arm64 ;; *) ARCH=x64 ;; esac
   FILE=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep -o "node-v[0-9.]*-darwin-$ARCH.tar.gz" | head -1)
   [ -n "$FILE" ] || fail 'Node.js 를 찾지 못했어요 (인터넷 연결을 확인해 주세요)'
@@ -47,15 +58,20 @@ if ! have node; then
 fi
 have node || fail 'Node.js 를 찾지 못했어요'
 aside '공구함 준비 끝'
+report tools done
 
 say 'Claude Code 모셔 오는 중'
+report claude doing
 if have claude; then
   aside '이미 와 계세요'
+  report claude done '이미 와 계세요'
 else
   curl -fsSL https://claude.ai/install.sh | bash || fail 'Claude Code 를 설치하지 못했어요'
+  report claude done
 fi
 
 say "사무실 도면 펼치는 중 -> $DIR"
+report template doing "$WHERE"
 # 건물 설치로 받았는데 짐(사무실 패키지)을 끝까지 못 푼 폴더 — 창을 닫았거나 끊겼다. 사무실이 한 번도 켜진 적 없으니
 # 도면을 새로 받아 덮는다 (고쳐진 설치 도구가 같이 온다 · 템플릿에 없는 파일은 그대로)
 BROKEN=''
@@ -78,8 +94,10 @@ if [ -f "$DIR/.claude/hooks/lock.json" ]; then
   rm -f "$DIR/.claude/hooks/lock.json"
   aside '출입문 잠금을 풀었어요 (대표님이 승인한 PC)'
 fi
+report template done "$WHERE"
 
-# 출입증 받기 > 짐 풀기 > 사무실 불 켜기 > 건물과 잇기 는 office.mjs 가 같은 모양으로 이어 찍는다
+# 출입증 받기 > 짐 풀기 > 사무실 불 켜기 > 건물과 잇기 는 office.mjs 가 같은 모양으로 이어 찍고 건물에도 알린다
+CUR=''
 (cd "$DIR" && node scripts/office.mjs connect "$CODE" --hub "$HUB") || fail '건물에 붙지 못했어요. 위 글을 대표님께 보여 주고, 건물에서 새 코드를 받아 다시 붙여 넣어 주세요'
 
 # Mac 은 로그인 정보를 키체인에 둔다 — ~/.claude.json 의 계정 줄로 로그인했는지 본다

@@ -14,6 +14,7 @@ $Code = '__CODE__'
 $Template = '__TEMPLATE__'
 $Name = '__DIR__'
 $Dir = if ([IO.Path]::IsPathRooted($Name)) { $Name } else { Join-Path ([Environment]::GetFolderPath('Desktop')) $Name }
+$Where = if ([IO.Path]::IsPathRooted($Name)) { $Name } else { "바탕화면\$Name" } # 건물 화면에 보일 자리 (짧게)
 
 # 단계는 하늘색 "> ", 그 단계의 짧은 소식은 회색 — scripts/office.mjs 가 이어 찍는 단계와 같은 모양이다
 function Say($text) { Write-Host "`n> $text" -ForegroundColor Cyan }
@@ -24,16 +25,28 @@ function Reload-Path {
 }
 function Install-Winget($id, $label) {
   Aside "$label 들여놓는 중 (처음 한 번, 몇 분 걸려요)"
+  Report 'tools' 'doing' "$label 들여놓는 중 (처음 한 번, 몇 분 걸려요)"
   winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements | Out-Host
   Reload-Path
+}
+# 건물 화면의 '내 PC 연결' 창에도 같은 단계를 보낸다 (tools · claude · template — 나머지는 office.mjs). 못 보내도 설치는 그대로
+$Current = '' # 지금 단계 — 막히면 catch 가 이 단계를 실패로 알린다
+function Report($step, $state, $note = '') {
+  if ($state -eq 'doing') { $script:Current = $step }
+  try {
+    $json = @{ step = $step; state = $state; note = $note } | ConvertTo-Json -Compress
+    Invoke-RestMethod -Method Post -Uri "$Hub/i/$Code/progress" -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 5 | Out-Null
+  } catch { }
 }
 
 try {
   Write-Host "`n  내 PC 사무실 입주를 시작해요" -ForegroundColor Yellow
   Write-Host '  공구함 챙기기 > Claude Code 모셔 오기 > 사무실 도면 펼치기 > 짐 풀기 > 건물과 잇기' -ForegroundColor DarkGray
   Write-Host '  처음 PC 는 5~10분쯤 걸려요. 끝났다는 초록 글씨가 나올 때까지 이 창을 닫지 말아 주세요' -ForegroundColor DarkGray
+  Write-Host "  진행은 건물 화면의 '내 PC 연결' 창에서도 볼 수 있어요" -ForegroundColor DarkGray
 
   Say '공구함 챙기는 중 (git · Node.js)'
+  Report 'tools' 'doing'
   if ((-not (Have git)) -or (-not (Have node))) {
     if (-not (Have winget)) { throw 'winget 이 없어요. Microsoft Store 에서 "앱 설치 관리자" 를 설치한 뒤 다시 붙여 넣어 주세요' }
     if (-not (Have git)) { Install-Winget 'Git.Git' 'git' }
@@ -42,16 +55,21 @@ try {
   if (-not (Have git)) { throw 'git 을 찾지 못했어요. PowerShell 을 새로 열고 다시 붙여 넣어 주세요' }
   if (-not (Have node)) { throw 'Node.js 를 찾지 못했어요. PowerShell 을 새로 열고 다시 붙여 넣어 주세요' }
   Aside '공구함 준비 끝'
+  Report 'tools' 'done'
 
   Say 'Claude Code 모셔 오는 중'
+  Report 'claude' 'doing'
   if (Have claude) {
     Aside '이미 와 계세요'
+    Report 'claude' 'done' '이미 와 계세요'
   } else {
     Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
     Reload-Path
+    Report 'claude' 'done'
   }
 
   Say "사무실 도면 펼치는 중 -> $Dir"
+  Report 'template' 'doing' $Where
   $have = Test-Path (Join-Path $Dir 'scripts\office.mjs')
   # 건물 설치로 받았는데 짐(사무실 패키지)을 끝까지 못 푼 폴더 — 창을 닫았거나 끊겼다. 사무실이 한 번도 켜진 적 없으니
   # 도면을 새로 받아 덮는다 (고쳐진 설치 도구가 같이 온다 · 템플릿에 없는 파일은 그대로)
@@ -84,8 +102,10 @@ try {
     Remove-Item $lock -Force
     Aside '출입문 잠금을 풀었어요 (대표님이 승인한 PC)'
   }
+  Report 'template' 'done' $Where
 
-  # 출입증 받기 > 짐 풀기 > 사무실 불 켜기 > 건물과 잇기 는 office.mjs 가 같은 모양으로 이어 찍는다
+  # 출입증 받기 > 짐 풀기 > 사무실 불 켜기 > 건물과 잇기 는 office.mjs 가 같은 모양으로 이어 찍고 건물에도 알린다
+  $Current = ''
   Push-Location $Dir
   try { node scripts/office.mjs connect $Code --hub $Hub } finally { Pop-Location }
   if ($LASTEXITCODE -ne 0) { throw '건물에 붙지 못했어요. 위 글을 대표님께 보여 주고, 건물에서 새 코드를 받아 다시 붙여 넣어 주세요' }
@@ -98,4 +118,5 @@ try {
   Write-Host "내 PC 사무실 폴더: $Dir" -ForegroundColor Green
 } catch {
   Write-Host "`n멈췄어요 - $($_.Exception.Message)" -ForegroundColor Red
+  if ($Current) { Report $Current 'failed' $_.Exception.Message } # connect 단계의 실패는 office.mjs 가 이미 알렸다
 }

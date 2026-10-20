@@ -444,6 +444,29 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .pc-modal .pc-row .pc-cmd { flex: 1; }
 .pc-modal .pc-row .btn { flex: none; min-width: 56px; display: grid; place-items: center; }
 .pc-modal .pc-row .btn.copied { background: #2e9b55; border-color: #2e9b55; color: #fff; } /* 복사됐다 — 초록 체크 */
+/* 설치 진행 — 상자를 든 내 캐릭터가 길을 따라 걷고, 아래에 단계 (끝 ✓ · 하는 중 돌아가는 고리 · 막힘 ×) */
+.gate-modal.pc-modal.installing { width: min(520px, 94%); }
+.pc-modal .install { display: flex; flex-direction: column; gap: 12px; }
+.pc-modal .ins-title { color: var(--text); font-size: 16px; font-weight: 700; }
+.pc-modal .ins-sub { font-size: 13px; line-height: 1.5; }
+.pc-modal .ins-track { position: relative; height: 58px; margin: 4px 0 2px; }
+.pc-modal .ins-rail, .pc-modal .ins-fill { position: absolute; left: 0; bottom: 4px; height: 6px; border-radius: 3px; }
+.pc-modal .ins-rail { right: 0; background: var(--bg); box-shadow: inset 0 0 0 1px var(--ring); }
+.pc-modal .ins-fill { width: 0; background: var(--ok); transition: width 0.8s ease; }
+.pc-modal .ins-walker { position: absolute; bottom: 8px; left: 24px; width: 48px; height: 44px; transform: translateX(-50%); image-rendering: pixelated; transition: left 0.8s ease; }
+.pc-modal .ins-steps { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pc-modal .ins-step { display: grid; grid-template-columns: 18px 1fr; column-gap: 10px; row-gap: 2px; align-items: center; font-size: 13px; color: var(--faint); }
+.pc-modal .ins-step.done, .pc-modal .ins-step.doing { color: var(--text); }
+.pc-modal .ins-step.doing { font-weight: 600; }
+.pc-modal .ins-step.failed { color: var(--bad); font-weight: 600; }
+.pc-modal .ins-icon { display: grid; place-items: center; width: 18px; height: 18px; }
+.pc-modal .ins-step.done .ins-icon { color: var(--ok); }
+.pc-modal .ins-step.todo .ins-icon::before { content: ""; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ring-2); }
+.pc-modal .ins-step.doing .ins-icon::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--work); border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+.pc-modal .ins-note { grid-column: 2; font-size: 12px; font-weight: 400; color: var(--sub); overflow-wrap: anywhere; }
+.pc-modal .ins-step.failed .ins-note { color: var(--bad); }
+.pc-modal .ins-acts:empty { display: none; }
+.pc-modal .ins-acts .btn { width: 100%; }
 #pc-btn.on { box-shadow: inset 0 -2px 0 var(--good, #3f9d5a); }
 
 /* 건물: 내 프로젝트 칩 (고르면 그 프로젝트의 사무실 · 현황표 · 데이터) */
