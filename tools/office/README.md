@@ -152,9 +152,9 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 - **로비 채팅** — 건물의 로비 · 밖에서 쓴 말은 Claude 세션으로 가지 않고 같이 있는 사람에게만 간다. 남에게는 `[이름] 말`, 내 채팅창엔 말만, 머리 위 말풍선 5초.
   사무실 안에 있으면 받지 않는다 (최근 50개 · 한 사람 10초에 5번)
 - **설치 한 줄 (처음 쓰는 PC)** — 같은 창의 Windows `irm <건물>/i/<코드> | iex`(PowerShell, `install.ps1`) · Mac `curl -fsSL <건물>/m/<코드> | bash`(터미널, `install.sh`).
-  git · Node.js · Claude Code 를 없을 때만 깔고(Windows 는 winget · Mac 은 개발자 도구 + 사용자 폴더 Node) → 템플릿을 받고(`OFFICE_TEMPLATE`, 바탕화면 아래 `OFFICE_INSTALL_DIR`) →
+  git · Node.js · Claude Code 를 없을 때만 깔고(Windows 는 winget · Mac 은 개발자 도구 + 사용자 폴더 Node) → 템플릿을 받고(건물이 내려주는 압축본 `/t/<코드>.tar.gz` — 저장소가 프라이빗이어도, `OFFICE_TEMPLATE` 에 git 주소를 주면 clone · 받을 곳은 바탕화면 아래 `OFFICE_INSTALL_DIR`) →
   받은 폴더 잠금을 빼고(대표가 승인한 사람의 PC) → 사무실을 켜 건물에 붙이고 → Claude Code 로그인이 안 돼 있으면 새 창에서 로그인시킨다.
-  템플릿은 `connect` 가 있는 버전이어야 한다 (건물이 받게 하는 저장소에 올라가 있어야)
+  템플릿 압축본은 대표가 올린다: base 에서 `git archive --format=tar.gz -o template.tar.gz HEAD` → 건물의 `tools/office/template.tar.gz` (`OFFICE_TEMPLATE_FILE`). base 를 고치면 다시 올린다
 - **앞단(nginx)** — `/events` 와 `/relay/pull` 은 버퍼 없이 오래 연다(서버가 25초마다 ping), `/relay/push` 는 PC 의 지금 화면이 실리니 본문 한도를 넉넉히(8MB)
 
 | 환경 변수 | 뜻 |
@@ -162,7 +162,8 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 | `OFFICE_HUB=1` | 건물 모드 |
 | `OFFICE_PUBLIC` | 받을 주소, 쉼표로 여럿 (예: `office.example.com`) — 이 주소로 온 요청 · 이 주소의 화면만 받는다 |
 | `OFFICE_LISTEN` | 들을 주소 (기본 `127.0.0.1` — nginx 같은 앞단 뒤에 둔다) |
-| `OFFICE_TEMPLATE` | 설치 한 줄이 받을 템플릿 저장소 주소 (git clone 주소) |
+| `OFFICE_TEMPLATE_FILE` | 설치 줄이 받을 템플릿 압축본 (기본 `tools/office/template.tar.gz`) |
+| `OFFICE_TEMPLATE` | 압축본 대신 git clone 할 저장소 주소 (공개 저장소일 때만) |
 | `OFFICE_INSTALL_DIR` | 받을 폴더 — 바탕화면 아래 이름 또는 전체 경로 (기본 `my-office`) |
 | `OFFICE_ADMIN_KEY` | 대표 열쇠 (없으면 처음 켤 때 만든다) |
 
