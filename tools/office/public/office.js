@@ -2598,7 +2598,7 @@ function pickProject(id) {
 
 const hubEmptyText = () => (myProjects.length
   ? '보고 있는 프로젝트 사무실이 꺼져 있어요. 위 칩에서 켜진 프로젝트를 고르거나, 그 폴더에서 node scripts/office.mjs 로 사무실을 켜 주세요'
-  : '내 PC 를 연결하면 프로젝트별 현황 · 데이터가 보여요 (출입 게이트에서 E 또는 설정 톱니의 "내 PC 연결")');
+  : '내 PC 를 연결하면 프로젝트별 현황 · 데이터가 보여요\n(출입 게이트에서 E 또는 설정 톱니의 "내 PC 연결")');
 
 // 층별 안내 — 건물에 켜진 사무실들: 누구의 어떤 프로젝트가 일하는 중인지 (로비의 안내판에서 E, 또는 "층별 안내" 이름표를 누른다)
 function openDirectory() {
