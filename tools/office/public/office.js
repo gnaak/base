@@ -435,7 +435,7 @@ function act(down = false) {
 }
 
 // 건물 로비의 안내개미 — 건물엔 Claude 가 없어 말을 받지 않는다(로비에서 한 말은 로비 채팅). 대신 E 를 누를 때마다 건물 쓰는 법을 한 마디씩
-// (말풍선 + 내 채팅 칸에만 남는다)
+// (말풍선 + 내 채팅 칸에만 남는다). 경비개미(gate)는 안내 대신 자기 말버릇 한 마디
 const GUIDE_TIPS = [
   '어서 오세요~ 여긴 각자 PC 의 Claude 로 일하는 사무실들이 모인 건물이에요. 호호',
   '내 사무실을 열려면 출입 게이트에서 E, 아니면 오른쪽 위 톱니의 "내 PC 연결"이에요~',
@@ -449,9 +449,10 @@ const GUIDE_TIPS = [
 let guideTipAt = 0;
 const isHubGuide = (id) => hub && people.get(id)?.person.post === 'lobby';
 function guideTip(id) {
-  const text = GUIDE_TIPS[guideTipAt++ % GUIDE_TIPS.length];
+  const { person } = people.get(id);
+  const text = person.gate && person.persona?.lines?.length ? pick(person.persona.lines) : GUIDE_TIPS[guideTipAt++ % GUIDE_TIPS.length];
   line(id, text);
-  addMessage({ type: 'lobby', name: people.get(id).person.name, text });
+  addMessage({ type: 'lobby', name: person.name, text });
 }
 
 function updatePlayer(dt) {
@@ -3293,6 +3294,7 @@ function buildOverlay() {
     const side = exec && spot.dir === 'right'; // 이름표는 책상 아래, 아이콘은 머리 위
     const flip = spot.kind === 'cubicle' && spot.flip; // 마주 앉는 윗줄: 이름표는 자리 위쪽
     if (stand) { // 카운터 뒤 안내 · 카페 직원: 이름표는 머리 정가운데 위
+      bubble.classList.add('stand'); // 말풍선은 이름표 바로 위 (office.css)
       overlayItems.push({ id, place, node: name, icon, bubble, anchor: 'center', x: spot.x + 8, y: spot.y - 9, iconY: spot.y - 9 });
       return;
     }
@@ -4843,7 +4845,7 @@ function phoneAt(wx, wy) {
 
 const PHONE_CALLS = [
   { label: '청소개미 부르기', hint: '안 쓰는 파일을 찾아 치워요 (커밋은 안 해요)', text: '청소개미, 안 쓰는 파일 한 번 정리해 줘' },
-  { label: '경비개미 부르기', hint: '보안 취약점을 점검해요 (남의 사이트는 동의서부터)', text: '경비개미, 보안 점검 한 번 돌아 줘' },
+  { label: '경비개미 부르기', hint: '보안 취약점을 점검해요 (남의 사이트는 동의서부터)', text: '실장, 경비개미 보내서 보안 점검 한 번 돌아 줘' }, // "경비개미, …" 는 잡담(talk)으로 간다 — 점검은 실장이 security 스킬로
 ];
 function openPhone(box, focus = false) {
   closePhone();

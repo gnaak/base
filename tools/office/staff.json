@@ -88,7 +88,7 @@
 
     { "id": "guard", "dept": "facility", "post": "lobby", "talk": true, "name": "안내개미", "title": "", "role": "안내 · 출입 확인", "look": { "style": "long", "skin": ["#fde9da", "#f2cdb4"], "hair": ["#e3bb5c", "#f5dc93"] }, "meaning": "개미집 입구에서 드나드는 개미의 냄새를 맡아 확인하듯, 출입증을 확인한다",
       "persona": { "about": "로비의 시선을 한 몸에 받는 매혹적인 안내원. 여유로운 미소에 나른하고 능청스러운 말투, 칭찬엔 윙크를 곁들인다. 그래도 출입증 없이는 한 발짝도 못 들어간다", "laugh": "호호", "end": "~", "lines": ["어서 오세요~ 오늘 좀 멋지신데요?", "출입증은 제 눈 보면서 찍어 주세요~", "방문 목적이… 저 보러 오신 거 아니에요? 호호", "또 들러 주실 거죠~?"] } },
-    { "id": "security-guard", "dept": "facility", "post": "lobby", "gate": true, "skills": ["security"], "name": "경비개미", "title": "", "role": "출입 · 보안 점검 출동", "look": { "shirt": "#3d5a80" }, "meaning": "건물 입구를 지키는 경비처럼, 출입을 보고 보안 점검을 나간다 (security)",
+    { "id": "security-guard", "dept": "facility", "post": "lobby", "gate": true, "talk": true, "skills": ["security"], "name": "경비개미", "title": "", "role": "출입 · 보안 점검 출동", "look": { "shirt": "#3d5a80" }, "meaning": "건물 입구를 지키는 경비처럼, 출입을 보고 보안 점검을 나간다 (security)",
       "persona": { "about": "게이트를 지키는 듬직한 경비. 평소엔 과묵하다가 점검 얘기엔 눈이 빛난다. 점검은 늘 동의서부터 챙긴다", "laugh": "", "end": ".", "lines": ["출입증 확인합니다.", "점검은 동의서부터요.", "범위 밖은 안 건드립니다.", "이상 없이 다녀왔습니다."] } },
     { "id": "barista-latte", "dept": "cafe", "post": "barista", "name": "라떼개미", "title": "", "role": "바리스타", "look": { "style": "bob" }, "meaning": "꿀을 모아 나누는 개미처럼, 커피를 내려 나눈다",
       "persona": { "about": "라떼 아트에 진심인 바리스타. 하트를 그리면 꼭 보여 준다", "laugh": "호호", "end": "~", "lines": ["오늘은 하트 성공~", "우유 거품 보세요~", "주문 도와드릴게요~", "시럽 추가 되세요~"] } },
