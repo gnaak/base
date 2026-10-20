@@ -2102,12 +2102,11 @@ function sceneBg(no) {
   if (d?.from !== bg) {
     const canvas = offscreen(bg.width, bg.height);
     const c = canvas.getContext('2d');
-    const lobby = no === LOBBY; // 로비(대리석)는 사람들이 모이는 곳이라 덜 어둡게
-    c.filter = lobby ? 'brightness(0.85) saturate(0.9)' : 'brightness(0.62) saturate(0.85)';
+    c.filter = 'brightness(0.85) saturate(0.9)'; // 살짝만 — 더 어둡게(0.62) 했더니 로비 · 사무실이 칙칙했다
     c.drawImage(bg, 0, 0);
     c.filter = 'none';
     c.globalCompositeOperation = 'source-atop'; // 그림 있는 곳에만 푸른 밤빛
-    c.fillStyle = lobby ? 'rgba(30, 40, 90, 0.08)' : 'rgba(30, 40, 90, 0.18)';
+    c.fillStyle = 'rgba(30, 40, 90, 0.08)';
     c.fillRect(0, 0, canvas.width, canvas.height);
     d = { from: bg, canvas };
     darkBgs.set(no, d);
