@@ -8,7 +8,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { readFile, writeFile } from 'node:fs/promises';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { query } from '@anthropic-ai/claude-agent-sdk';
@@ -250,13 +250,15 @@ setInterval(() => {
 }, 4000);
 
 // ── 건물 입장 (건물 모드) ───────────────────────────────
-// 캐릭터를 고르면 입장 요청이 된다(/join). 로비 · 밖은 누구나 걷지만, 출입 게이트 안(사무실)은 대표가 승인한 사람만 들어간다.
-// 사람마다 브라우저가 만든 비밀 열쇠(key)를 같이 보낸다 — id 는 같이 있는 사람에게 보이니 id 만으로는 남의 자리를 쓸 수 있다.
-// 대표는 건물 주소 끝에 #admin=<대표 열쇠> 를 붙여 한 번 열면 그 브라우저가 대표 — 입장 요청을 보고 승인 · 거절한다.
-// 대표 열쇠는 OFFICE_ADMIN_KEY, 없으면 처음 켤 때 만들어 .hub.json 에 두고 로그에 한 번 찍는다
+// 아이디 · 비밀번호로 가입하면 입장 요청이 된다(/signup). 로비 · 밖은 누구나 걷지만, 출입 게이트 안(사무실)은 대표가 승인한 사람만 들어간다.
+// 로그인하면 그 기기의 세션 열쇠(key)를 준다 — 화면은 id 와 같이 머리(X-Office-Me · X-Office-Key)로 보낸다. 기기마다 하나, 사람마다 10개까지.
+// 아이디가 생기기 전에 만든 계정(브라우저가 만든 열쇠)은 그 열쇠가 세션 하나로 남고, 화면이 아이디 · 비밀번호를 정하라고 한 번 묻는다.
+// 대표: 건물 주소 끝에 #admin=<대표 열쇠> 를 붙여 한 번 열면 그때 로그인한 계정이 대표가 된다 — 그 뒤로는 어느 기기에서 로그인해도 대표.
+// 대표 열쇠는 OFFICE_ADMIN_KEY, 없으면 처음 켤 때 만들어 .hub.json 에 두고 로그에 한 번 찍는다 (대표 계정을 잃었을 때 되찾는 길)
 const HUB_FILE = path.join(DATA, '.hub.json');
 const hubState = { adminKey: '', accounts: {} };
 const saveHub = () => writeFile(HUB_FILE, JSON.stringify(hubState)).catch(() => {});
+const keyHash = (k) => createHash('sha256').update(String(k)).digest('hex');
 if (HUB) {
   try { Object.assign(hubState, JSON.parse(await readFile(HUB_FILE, 'utf8'))); } catch { /* 처음 켰다 */ }
   if (process.env.OFFICE_ADMIN_KEY) hubState.adminKey = process.env.OFFICE_ADMIN_KEY;
@@ -265,36 +267,133 @@ if (HUB) {
     saveHub();
     console.log(`대표 열쇠 — 건물 주소 끝에 #admin=${hubState.adminKey} 를 붙여 한 번 연다`);
   }
+  for (const a of Object.values(hubState.accounts)) { // 아이디 전 계정: 브라우저 열쇠 하나를 세션으로
+    if (!a.sessions) a.sessions = a.keyHash ? [{ h: a.keyHash, at: a.at }] : [];
+    delete a.keyHash;
+  }
 }
-const keyHash = (k) => createHash('sha256').update(String(k)).digest('hex');
-const isAdmin = (req) => HUB && Boolean(hubState.adminKey) && req?.headers['x-office-admin'] === hubState.adminKey;
+const adminKeyOk = (req) => Boolean(hubState.adminKey) && req?.headers['x-office-admin'] === hubState.adminKey;
 const accountOf = (req) => {
   const a = hubState.accounts[String(req?.headers['x-office-me'] ?? '')];
-  return a && a.keyHash === keyHash(req.headers['x-office-key'] ?? '') ? a : null;
+  const h = keyHash(req?.headers['x-office-key'] ?? '');
+  return a?.sessions?.some((s) => s.h === h) ? a : null;
 };
-const publicAccount = (a) => ({ id: a.id, name: a.name, gender: a.gender, status: a.status, at: a.at });
+const isAdmin = (req) => HUB && (adminKeyOk(req) || accountOf(req)?.admin === true);
+const publicAccount = (a) => ({ id: a.id, name: a.name, gender: a.gender, status: a.status, at: a.at }); // 같이 있는 사람 모두에게 가는 모양 (아이디는 빼고)
+const myAccount = (a) => ({ ...publicAccount(a), loginId: a.loginId ?? null, admin: Boolean(a.admin) }); // 나에게만
 const asJson = (data, status = 200) => ({ status, type: 'application/json; charset=utf-8', body: JSON.stringify(data) });
 
-function joinHub(req, b) {
-  const id = String(b.id ?? '');
-  const key = String(b.key ?? '');
-  if (!/^[0-9a-f-]{8,40}$/i.test(id) || key.length < 16 || key.length > 80) return { status: 400, body: '잘못된 요청' };
-  let a = hubState.accounts[id];
-  if (a && a.keyHash !== keyHash(key)) return { status: 403, body: '다른 사람의 자리예요' };
-  const name = cleanName(b.name) || '손님';
-  const gender = b.gender === 'f' ? 'f' : 'm';
-  if (!a) {
-    if (Object.values(hubState.accounts).filter((v) => v.status === 'pending').length >= 100) return { status: 429, body: '입장 요청이 너무 많아요. 나중에 다시 와 주세요' };
-    a = { id, keyHash: keyHash(key), name, gender, status: 'pending', at: Date.now() };
-    hubState.accounts[id] = a;
-  } else {
-    a.name = name;
-    a.gender = gender;
-  }
-  if (isAdmin(req)) a.status = 'approved'; // 대표 자신
+// 비밀번호: scrypt (소금 16바이트) — "scrypt$소금$값"
+const hashPassword = (pw) => {
+  const salt = randomBytes(16);
+  return `scrypt$${salt.toString('hex')}$${scryptSync(pw, salt, 32).toString('hex')}`;
+};
+const passwordOk = (pw, stored) => {
+  const [kind, salt, want] = String(stored ?? '').split('$');
+  if (kind !== 'scrypt' || !salt || !want) return false;
+  const got = scryptSync(String(pw), Buffer.from(salt, 'hex'), 32);
+  return timingSafeEqual(got, Buffer.from(want, 'hex'));
+};
+const LOGIN_ID = /^[a-z0-9_]{4,20}$/;
+const cleanLoginId = (v) => String(v ?? '').trim().toLowerCase();
+const passwordProblem = (pw) => (typeof pw !== 'string' || pw.length < 8 ? '비밀번호는 8자 이상으로 정해 주세요' : pw.length > 72 ? '비밀번호가 너무 길어요 (72자까지)' : '');
+const byLoginId = (id) => Object.values(hubState.accounts).find((a) => a.loginId === id) ?? null;
+// 이 기기의 세션을 새로 연다 — 열쇠는 이때 한 번만 화면에 간다 (건물엔 해시만). 오래된 것부터 10개까지
+function openSession(a) {
+  const key = randomBytes(24).toString('hex');
+  a.sessions = [...(a.sessions ?? []), { h: keyHash(key), at: Date.now() }].slice(-10);
+  return key;
+}
+// 로그인 실패 한도 — 아이디마다 10분에 5번, 접속 주소마다 10분에 20번 (Cloudflare 뒤라 CF-Connecting-IP 를 먼저 본다)
+const loginFails = new Map(); // "id:아이디" · "ip:주소" -> 실패 시각들
+const clientIp = (req) => String(req?.headers['cf-connecting-ip'] ?? req?.headers['x-forwarded-for'] ?? req?.socket?.remoteAddress ?? '').split(',')[0].trim();
+const recentFails = (k) => (loginFails.get(k) ?? []).filter((t) => Date.now() - t < 10 * 60_000);
+function failLogin(...keys) { for (const k of keys) loginFails.set(k, [...recentFails(k), Date.now()]); }
+
+function signup(req, b) {
+  const loginId = cleanLoginId(b.loginId);
+  if (!LOGIN_ID.test(loginId)) return { status: 400, body: '아이디는 영문 소문자 · 숫자 · _ 로 4~20자' };
+  const bad = passwordProblem(b.password);
+  if (bad) return { status: 400, body: bad };
+  const name = cleanName(b.name);
+  if (!name) return { status: 400, body: '이름을 적어 주세요' };
+  if (byLoginId(loginId)) return { status: 409, body: '이미 있는 아이디예요' };
+  if (Object.values(hubState.accounts).filter((v) => v.status === 'pending').length >= 100) return { status: 429, body: '입장 요청이 너무 많아요. 나중에 다시 와 주세요' };
+  // id 는 화면이 고른 것 (가입 창의 캐릭터 미리보기가 id 로 그려진다) — 모양이 이상하거나 이미 있으면 새로
+  const asked = String(b.id ?? '').toLowerCase();
+  const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(asked) && !hubState.accounts[asked] ? asked : randomUUID();
+  const a = { id, loginId, pw: hashPassword(b.password), name, gender: b.gender === 'f' ? 'f' : 'm', status: 'pending', at: Date.now(), sessions: [] };
+  if (adminKeyOk(req)) Object.assign(a, { status: 'approved', admin: true }); // 대표 열쇠로 연 브라우저에서 가입 — 대표 자신
+  const key = openSession(a);
+  hubState.accounts[a.id] = a;
   saveHub();
   emit({ type: 'join', ...publicAccount(a) });
-  return asJson(publicAccount(a));
+  return asJson({ ...myAccount(a), key });
+}
+
+function login(req, b) {
+  const loginId = cleanLoginId(b.loginId);
+  const ip = `ip:${clientIp(req)}`;
+  if (recentFails(`id:${loginId}`).length >= 5 || recentFails(ip).length >= 20) return { status: 429, body: '여러 번 틀려서 잠시 막혔어요. 10분 뒤에 다시 해 주세요' };
+  const a = byLoginId(loginId);
+  if (!a || !passwordOk(b.password, a.pw)) {
+    failLogin(`id:${loginId}`, ip);
+    return { status: 401, body: '아이디나 비밀번호가 달라요' };
+  }
+  if (a.status === 'denied') return { status: 403, body: '입장이 거절된 계정이에요' };
+  loginFails.delete(`id:${loginId}`);
+  if (adminKeyOk(req)) a.admin = true;
+  const key = openSession(a);
+  saveHub();
+  return asJson({ ...myAccount(a), key });
+}
+
+function logout(req) {
+  const a = accountOf(req);
+  if (a) {
+    const h = keyHash(req.headers['x-office-key'] ?? '');
+    a.sessions = a.sessions.filter((s) => s.h !== h);
+    saveHub();
+  }
+  return { status: 200, body: 'ok' };
+}
+
+// 내 계정 — 화면이 열릴 때마다 (입장 상태 · 대표인지 · 아이디가 있는지). 대표 열쇠로 연 브라우저면 이 계정을 대표로
+function aboutMe(req) {
+  const a = accountOf(req);
+  if (!a) return { status: 401, body: '다시 로그인해 주세요' };
+  if (adminKeyOk(req) && !a.admin) { a.admin = true; a.status = 'approved'; saveHub(); }
+  a.seen = Date.now();
+  return asJson(myAccount(a));
+}
+
+// 내 계정 바꾸기 — 이름 · 남녀, 아이디 전 계정이면 아이디 · 비밀번호 정하기, 비밀번호 바꾸기(지금 비밀번호가 맞아야)
+function updateAccount(req, b) {
+  const a = accountOf(req);
+  if (!a) return { status: 401, body: '다시 로그인해 주세요' };
+  if (b.name !== undefined) {
+    const name = cleanName(b.name);
+    if (!name) return { status: 400, body: '이름을 적어 주세요' };
+    a.name = name;
+  }
+  if (b.gender !== undefined) a.gender = b.gender === 'f' ? 'f' : 'm';
+  if (b.loginId !== undefined) { // 아이디는 한 번 정하면 그대로
+    if (a.loginId) return { status: 409, body: '아이디는 이미 정했어요' };
+    const loginId = cleanLoginId(b.loginId);
+    if (!LOGIN_ID.test(loginId)) return { status: 400, body: '아이디는 영문 소문자 · 숫자 · _ 로 4~20자' };
+    if (byLoginId(loginId)) return { status: 409, body: '이미 있는 아이디예요' };
+    const bad = passwordProblem(b.password);
+    if (bad) return { status: 400, body: bad };
+    Object.assign(a, { loginId, pw: hashPassword(b.password) });
+  } else if (b.password !== undefined) {
+    if (!passwordOk(b.current, a.pw)) return { status: 403, body: '지금 비밀번호가 달라요' };
+    const bad = passwordProblem(b.password);
+    if (bad) return { status: 400, body: bad };
+    a.pw = hashPassword(b.password);
+  }
+  saveHub();
+  emit({ type: 'join', ...publicAccount(a) });
+  return asJson(myAccount(a));
 }
 
 function decideJoin(b) {
@@ -313,7 +412,7 @@ const lobbyChat = [];
 const sayTimes = new Map(); // 사람 id -> 최근에 말한 시각들
 function lobbySay(req, b) {
   const a = accountOf(req);
-  if (!a) return { status: 403, body: '캐릭터를 먼저 골라 주세요' };
+  if (!a) return { status: 403, body: '먼저 로그인해 주세요' };
   if (a.status === 'denied') return { status: 403, body: '입장이 거절됐어요' };
   const text = String(b.text ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 300);
   if (!text) return { status: 400, body: '빈 말' };
@@ -1746,7 +1845,7 @@ function fromHook(h) {
   }
 }
 
-const HUB_POSTS = new Set(['/move', '/say', '/gate', '/join', '/pair', '/ticket', '/admin/list', '/admin/decide']);
+const HUB_POSTS = new Set(['/move', '/say', '/gate', '/signup', '/login', '/logout', '/me', '/account', '/pair', '/ticket', '/admin/list', '/admin/decide']);
 const send = (res, r) => reply(res, r.status, r.body, r.type);
 
 async function handlePost(pathname, body, res, req = null) {
@@ -1754,15 +1853,27 @@ async function handlePost(pathname, body, res, req = null) {
   if (HUB && pathname === '/gate') { // 출입 게이트: 대표가 승인한 사람만 (비밀번호 없음)
     const a = accountOf(req);
     if (isAdmin(req) || a?.status === 'approved') return send(res, asJson({ ok: true, message: '들어가세요~' }));
-    const message = a?.status === 'denied' ? '입장이 거절됐어요' : a ? '대표님 승인을 기다리는 중이에요' : '캐릭터를 먼저 골라 주세요';
+    const message = a?.status === 'denied' ? '입장이 거절됐어요' : a ? '대표님 승인을 기다리는 중이에요' : '먼저 로그인해 주세요';
     return send(res, asJson({ ok: false, pending: a?.status === 'pending', message }, 403));
   }
   if (pathname.startsWith('/admin/') && !isAdmin(req)) return reply(res, 403, '대표만 할 수 있어요');
   switch (pathname) {
-    case '/move':
-      return movePlayer(body) ? reply(res, 200, 'ok') : reply(res, 400, '잘못된 자리');
-    case '/join':
-      return send(res, joinHub(req, body));
+    case '/move': {
+      if (!HUB) return movePlayer(body) ? reply(res, 200, 'ok') : reply(res, 400, '잘못된 자리');
+      const a = accountOf(req); // 건물: 로그인한 사람의 자리만 (이름 · 남녀도 계정 것)
+      if (!a) return reply(res, 403, '먼저 로그인해 주세요');
+      return movePlayer({ ...body, id: a.id, name: a.name, gender: a.gender }) ? reply(res, 200, 'ok') : reply(res, 400, '잘못된 자리');
+    }
+    case '/signup':
+      return send(res, signup(req, body));
+    case '/login':
+      return send(res, login(req, body));
+    case '/logout':
+      return send(res, logout(req));
+    case '/me':
+      return send(res, aboutMe(req));
+    case '/account':
+      return send(res, updateAccount(req, body));
     case '/say':
       return send(res, lobbySay(req, body));
     case '/pair':

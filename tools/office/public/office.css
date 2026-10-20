@@ -498,7 +498,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .dir-modal .dir-act.go { color: var(--ok); }
 .dir-modal .dir-act.del { color: var(--bad); }
 .gate-modal.del-modal { width: min(440px, 92%); } /* 프로젝트 지우기 — 안내 글이 세 줄로 꺾이지 않게 */
-.del-modal .gate-msg:empty { display: none; } /* 이유가 없을 땐 자리를 차지하지 않게 */
+.gate-modal .gate-msg:empty { display: none; } /* 안내 · 이유가 없을 땐 자리를 차지하지 않게 */
 .del-modal .del-db { display: flex; align-items: center; gap: 8px; width: max-content; font-size: 12px; color: var(--text); cursor: pointer; }
 /* 체크 상자 — 빨간 바탕에 흰 체크 (끄면 빈 테두리) */
 .gate-modal.del-modal .del-db input {
@@ -520,6 +520,17 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .me-modal .me-pick canvas { width: 48px; height: 66px; image-rendering: pixelated; }
 .me-modal .me-pick.on { color: var(--text); box-shadow: 0 0 0 2px var(--focus); }
 .me-modal .btn.main { align-self: stretch; }
+/* 건물 로그인 · 가입 — 위에 두 칸짜리 탭 */
+.gate-modal.auth-modal { width: min(360px, 92%); }
+.auth-modal .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 8px; background: var(--bg); }
+.auth-modal .auth-tab { padding: 7px 0; border: 0; border-radius: 6px; background: transparent; color: var(--sub); font: inherit; font-size: 13px; cursor: pointer; }
+.auth-modal .auth-tab.on { background: var(--btn-2); color: var(--text); font-weight: 600; }
+.me-modal .acct-id { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sub); }
+.me-modal .acct-id .btn { padding: 4px 10px; font-size: 12px; }
+.me-modal .acct-pw { display: flex; flex-direction: column; gap: 8px; }
+.me-modal .acct-pw[open] { padding-left: 10px; border-left: 2px solid var(--line); }
+.me-modal .acct-pw summary { cursor: pointer; font-size: 12px; color: var(--sub); width: max-content; }
+.me-modal .acct-pw > input { margin-top: 8px; width: 100%; } /* 접히는 칸 안은 flex 간격이 안 먹는다 */
 
 /* 로비 출입 게이트 비밀번호 창 */
 .gate-modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; flex-direction: column; gap: 10px; width: min(320px, 90%); padding: 16px 18px 12px; border-radius: 10px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--ring), 0 10px 30px rgba(0, 0, 0, 0.3); }

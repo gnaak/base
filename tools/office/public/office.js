@@ -2401,8 +2401,195 @@ function applyMe(rebuild = false) {
   if (rebuild) buildOverlay();
 }
 
-// 처음 들어올 때(first — 닫을 수 없다) · 위 막대의 내 이름을 누를 때: 남/여와 이름을 고른다
+// 남/여 고르기 (캐릭터 미리보기) — 내 캐릭터 · 가입 · 내 계정 창이 같이 쓴다
+function genderPicks(id, gender, onPick) {
+  const picks = el('div', 'me-picks');
+  let g = gender;
+  const paint = () => {
+    for (const b of picks.children) {
+      b.classList.toggle('on', b.dataset.g === g);
+      b.setAttribute('aria-pressed', String(b.dataset.g === g));
+      drawWalker(b.querySelector('canvas').getContext('2d'), lookOf(id, b.dataset.g), 'down', -1);
+    }
+  };
+  for (const [v, text] of [['m', '남'], ['f', '여']]) {
+    const b = el('button', 'me-pick');
+    b.type = 'button';
+    b.dataset.g = v;
+    b.append(offscreen(16, 22), el('span', '', text));
+    b.onclick = () => { g = v; paint(); onPick(v); };
+    picks.append(b);
+  }
+  paint();
+  return picks;
+}
+const field = (placeholder, max, type = 'text', autocomplete = 'off') => {
+  const input = el('input');
+  Object.assign(input, { placeholder, maxLength: max, type, autocomplete, spellcheck: false });
+  return input;
+};
+function modalHead(box, title, closable) {
+  const head = el('div', 'gate-head');
+  head.append(el('strong', '', title));
+  const close = () => { box.remove(); $('scene').focus?.(); };
+  if (closable) {
+    const x = closeX();
+    x.type = 'button';
+    x.setAttribute('aria-label', '닫기');
+    x.onclick = close;
+    head.append(x);
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  }
+  return { head, close };
+}
+
+// ── 건물 로그인 ─────────────────────────────────────
+// 아이디 · 비밀번호로 가입(입장 요청) · 로그인 — 기기마다 세션 열쇠를 받아 이 브라우저에 둔다(office.me). 처음 들어오면 닫을 수 없다
+let amAdmin = Boolean(adminKey); // 대표 — 대표 열쇠로 연 브라우저, 또는 대표가 된 계정으로 로그인 (/me 가 알려 준다)
+let myLoginId = null; // 내 아이디 (아이디 전 계정이면 null)
+function openAuthModal() {
+  if ($('auth-modal')) return;
+  const box = el('form', 'gate-modal me-modal auth-modal');
+  box.id = 'auth-modal';
+  const { head } = modalHead(box, '건물에 들어가기', false);
+  let mode = 'login';
+  const tabs = el('div', 'auth-tabs');
+  const tab = (m, text) => {
+    const b = el('button', 'auth-tab', text);
+    b.type = 'button';
+    b.onclick = () => { mode = m; render(); };
+    tabs.append(b);
+    return b;
+  };
+  const tLogin = tab('login', '로그인');
+  const tSignup = tab('signup', '가입하기');
+  const id = crypto.randomUUID(); // 가입할 때 이 id 로 — 미리보기 캐릭터가 그대로 내 캐릭터
+  let gender = 'm';
+  const picks = genderPicks(id, gender, (g) => { gender = g; });
+  const name = field('이름 (캐릭터 · 12자까지)', 12);
+  const loginId = field('아이디', 20, 'text', 'username');
+  const pw = field('비밀번호', 72, 'password', 'current-password');
+  const msg = el('p', 'gate-msg', '');
+  const go = el('button', 'btn main', '');
+  go.type = 'submit';
+  const note = el('p', 'pc-note', '');
+  const render = () => {
+    const up = mode === 'signup';
+    tLogin.classList.toggle('on', !up);
+    tSignup.classList.toggle('on', up);
+    picks.hidden = !up;
+    name.hidden = !up;
+    loginId.placeholder = up ? '아이디 (영문 소문자 · 숫자 · _ 4~20자)' : '아이디';
+    pw.placeholder = up ? '비밀번호 (8자 이상)' : '비밀번호';
+    pw.autocomplete = up ? 'new-password' : 'current-password';
+    go.textContent = up ? '가입하고 들어가기' : '들어가기';
+    note.textContent = up ? '로비에서 같이 있는 사람에게 이름이 보여요. 대표님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요'
+      : '처음이면 가입하기 - 대표님이 승인하면 사무실에 들어갈 수 있어요';
+    msg.textContent = '';
+    (up ? name : loginId).focus();
+  };
+  box.append(head, tabs, picks, name, loginId, pw, msg, go, note);
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const up = mode === 'signup';
+    const body = { loginId: loginId.value.trim(), password: pw.value, ...(up ? { id, name: name.value.trim(), gender } : {}) };
+    go.disabled = true;
+    const res = await api(up ? '/signup' : '/login', body).catch(() => null);
+    go.disabled = false;
+    if (!res?.ok) { msg.textContent = res ? await res.text() : '건물에 닿지 못했어요'; return; }
+    box.remove();
+    signedIn(await res.json());
+  });
+  $('stage-wrap').append(box);
+  render();
+}
+// 로그인 · 가입이 됐다 — 이 브라우저에 세션을 두고 내 방 화면을 새 표로 다시 연다
+function signedIn(a) {
+  me = { id: a.id, key: a.key, name: a.name, gender: a.gender };
+  store.set('office.me', JSON.stringify(me));
+  amAdmin = Boolean(a.admin);
+  myLoginId = a.loginId;
+  applyMe(true);
+  connect(); // 입장 상태 · 안내는 새 화면(hello)을 받은 뒤 refreshMe 가 (먼저 찍으면 새 화면이 채팅 칸을 비운다)
+}
+// 아이디가 생기기 전에 만든 계정 — 아이디 · 비밀번호를 정하면 다른 PC · 휴대폰에서도 같은 사람으로 들어온다 (나중에 해도 된다)
+function openClaimModal() {
+  if ($('claim-modal')) return;
+  const box = el('form', 'gate-modal me-modal');
+  box.id = 'claim-modal';
+  const { head, close } = modalHead(box, '아이디 만들기', true);
+  const loginId = field('아이디 (영문 소문자 · 숫자 · _ 4~20자)', 20, 'text', 'username');
+  const pw = field('비밀번호 (8자 이상)', 72, 'password', 'new-password');
+  const msg = el('p', 'gate-msg', '');
+  const go = el('button', 'btn main', '정하기');
+  go.type = 'submit';
+  box.append(head, el('p', '', '다른 PC · 휴대폰에서도 같은 사람으로 들어오려면 아이디와 비밀번호를 정해 주세요. 이 브라우저는 그대로 써요'), loginId, pw, msg, go);
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    go.disabled = true;
+    const res = await api('/account', { loginId: loginId.value.trim(), password: pw.value }).catch(() => null);
+    go.disabled = false;
+    if (!res?.ok) { msg.textContent = res ? await res.text() : '건물에 닿지 못했어요'; return; }
+    myLoginId = (await res.json().catch(() => ({}))).loginId ?? null;
+    close();
+    addMessage({ type: 'system', text: '아이디를 정했어요. 다른 기기에서는 아이디 · 비밀번호로 로그인하세요' });
+  });
+  $('stage-wrap').append(box);
+  loginId.focus();
+}
+// 건물: 내 계정 — 이름 · 남녀, 아이디(보기만), 비밀번호 바꾸기
+function openAccountModal() {
+  if ($('me-modal') || !me) return;
+  let gender = me.gender;
+  const box = el('form', 'gate-modal me-modal');
+  box.id = 'me-modal';
+  const { head, close } = modalHead(box, '내 계정', true);
+  const picks = genderPicks(me.id, gender, (g) => { gender = g; });
+  const name = field('이름 (12자까지)', 12);
+  name.value = me.name;
+  const change = el('details', 'acct-pw');
+  const current = field('지금 비밀번호', 72, 'password', 'current-password');
+  const next = field('새 비밀번호 (8자 이상)', 72, 'password', 'new-password');
+  change.append(el('summary', '', '비밀번호 바꾸기'), current, next);
+  const msg = el('p', 'gate-msg', '');
+  const go = el('button', 'btn main', '저장');
+  go.type = 'submit';
+  const idRow = el('p', 'acct-id');
+  if (myLoginId) idRow.append(`아이디 · ${myLoginId}`);
+  else { // 아이디 전 계정 — 여기서도 만들 수 있게
+    const make = el('button', 'btn', '아이디 만들기');
+    make.type = 'button';
+    make.onclick = () => { close(); openClaimModal(); };
+    idRow.append('아이디가 아직 없어요 ', make);
+  }
+  box.append(head, idRow, picks, name, ...(myLoginId ? [change] : []), msg, go);
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { name: name.value.trim(), gender, ...(next.value ? { current: current.value, password: next.value } : {}) };
+    go.disabled = true;
+    const res = await api('/account', body).catch(() => null);
+    go.disabled = false;
+    if (!res?.ok) { msg.textContent = res ? await res.text() : '건물에 닿지 못했어요'; return; }
+    const a = await res.json();
+    me = { ...me, name: a.name, gender: a.gender };
+    store.set('office.me', JSON.stringify(me));
+    close();
+    applyMe(true);
+    sendPresence(true);
+    if (next.value) addMessage({ type: 'system', text: '비밀번호를 바꿨어요' });
+  });
+  $('stage-wrap').append(box);
+  name.focus();
+}
+async function logout() {
+  await api('/logout', {}).catch(() => {});
+  for (const k of ['office.me', 'office.admin', 'office.project']) store.set(k, '');
+  location.replace(location.pathname); // 이 브라우저의 세션 · 대표 열쇠를 지웠다 — 처음 화면(로그인)부터
+}
+
+// 집 사무실: 처음 들어올 때(first — 닫을 수 없다) · 설정의 내 캐릭터: 남/여와 이름을 고른다 (건물이면 내 계정 창)
 function openMeModal(first = false) {
+  if (hub) { openAccountModal(); return; }
   if ($('me-modal')) return;
   const id = me?.id ?? crypto.randomUUID();
   let gender = me?.gender ?? 'm';
@@ -2418,22 +2605,7 @@ function openMeModal(first = false) {
     x.onclick = close;
     head.append(x);
   }
-  const picks = el('div', 'me-picks');
-  const paint = () => {
-    for (const b of picks.children) {
-      b.classList.toggle('on', b.dataset.g === gender);
-      b.setAttribute('aria-pressed', String(b.dataset.g === gender));
-      drawWalker(b.querySelector('canvas').getContext('2d'), lookOf(id, b.dataset.g), 'down', -1);
-    }
-  };
-  for (const [g, text] of [['m', '남'], ['f', '여']]) {
-    const b = el('button', 'me-pick');
-    b.type = 'button';
-    b.dataset.g = g;
-    b.append(offscreen(16, 22), el('span', '', text));
-    b.onclick = () => { gender = g; paint(); };
-    picks.append(b);
-  }
+  const picks = genderPicks(id, gender, (g) => { gender = g; });
   const input = el('input');
   input.maxLength = 12;
   input.autocomplete = 'off';
@@ -2443,8 +2615,7 @@ function openMeModal(first = false) {
   const msg = el('p', 'gate-msg', '');
   const go = el('button', 'btn main', first ? '들어가기' : '바꾸기');
   go.type = 'submit';
-  const note = hub ? '로비에서 같이 있는 사람에게 이 이름이 보여요. 대표님이 승인하면 사무실에 들어갈 수 있어요' : '로비에서 같이 있는 사람에게 이 이름이 보여요';
-  box.append(head, el('p', '', note), picks, input, msg, go);
+  box.append(head, el('p', '', '로비에서 같이 있는 사람에게 이 이름이 보여요'), picks, input, msg, go);
   box.addEventListener('submit', (e) => {
     e.preventDefault();
     const name = input.value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
@@ -2454,10 +2625,8 @@ function openMeModal(first = false) {
     close();
     applyMe(true);
     sendPresence(true);
-    joinHub();
   });
   $('stage-wrap').append(box);
-  paint();
   input.focus();
 }
 
@@ -2471,17 +2640,35 @@ function applyHub() {
   document.querySelector('.tab[data-tab="data"]').hidden = false;
   if (!hub) return;
   $('ceo-sub').textContent = on ? '내 PC 사무실에 연결됨 - 여기서 맡긴 일은 내 PC 의 Claude Code 가 해요'
-    : adminKey ? '건물 서버 · 대표 - 입장 요청을 승인해요' : '건물 서버 - 일을 맡기려면 출입 게이트에서 E (또는 설정 톱니의 "내 PC 연결")';
+    : amAdmin ? '건물 서버 · 대표 - 입장 요청을 승인해요' : '건물 서버 - 일을 맡기려면 출입 게이트에서 E (또는 설정 톱니의 "내 PC 연결")';
 }
 
-// 건물 입장 요청 — 캐릭터를 고르면 보낸다. 승인되면 출입 게이트가 열린다
-async function joinHub() {
+// 건물: 내 계정을 다시 본다 (화면이 열릴 때마다) — 입장 상태 · 대표인지 · 아이디가 있는지. 세션이 없으면(로그아웃 · 대표가 내보냄) 로그인부터
+let claimAsked = false; // 아이디 만들기는 이 창에서 한 번만 묻는다
+async function refreshMe() {
   if (!hub || !me) return;
-  const res = await api('/join', { id: me.id, key: me.key, name: me.name, gender: me.gender }).catch(() => null);
+  const res = await api('/me', {}).catch(() => null);
+  if (res?.status === 401) {
+    me = null;
+    store.set('office.me', '');
+    setMyStatus('');
+    openAuthModal();
+    return;
+  }
   const a = res?.ok ? await res.json().catch(() => null) : null;
-  if (a) setMyStatus(a.status);
-  if (a && !ticketed) connect(); // 처음 들어와 이제 막 내 자리가 생겼다 — 표를 받아 내 방 화면으로 다시 연다
-  else if (res?.status === 403) addMessage({ type: 'system', text: '이 캐릭터는 다른 브라우저의 것이에요. 위 막대의 이름을 눌러 새로 골라 주세요' });
+  if (!a) return;
+  amAdmin = Boolean(a.admin);
+  myLoginId = a.loginId;
+  if (a.name !== me.name || a.gender !== me.gender) { // 다른 기기에서 바꿨다
+    me = { ...me, name: a.name, gender: a.gender };
+    store.set('office.me', JSON.stringify(me));
+    applyMe(true);
+  }
+  setMyStatus(a.status);
+  applyHub();
+  renderAdmin();
+  if (!a.loginId && !claimAsked) { claimAsked = true; openClaimModal(); }
+  if (!ticketed) connect(); // 표 없이 열린 화면 — 내 방 화면으로 다시 연다
 }
 
 function setMyStatus(status) {
@@ -2516,10 +2703,12 @@ function openSettings() {
     b.onclick = () => { closeSettings(); run(); };
     menu.append(b);
   };
-  item(`내 캐릭터 · 이름 바꾸기${me ? ` (${me.name})` : ''}`, () => openMeModal(false));
+  if (!hub) item(`내 캐릭터 · 이름 바꾸기${me ? ` (${me.name})` : ''}`, () => openMeModal(false));
+  else if (me) item(`내 계정 · 이름 · 비밀번호 (${me.name})`, () => openAccountModal());
   if (hub) item('내 PC 연결 · 프로젝트 추가', () => openPcModal());
   const cur = hub && hubRoom?.online ? myProjects.find((p) => p.id === myProject) : null;
   if (cur) item(`'${cur.name}' 프로젝트 지우기`, () => openDeleteProject(cur));
+  if (hub && me) item('로그아웃', () => logout());
   const r = $('settings-btn').getBoundingClientRect();
   menu.style.top = `${r.bottom + 6}px`;
   menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
@@ -2684,7 +2873,7 @@ function renderDirectory() {
 
 // 대표: 입장 요청 목록 — 기다리는 사람마다 승인 · 거절, 아래에 승인된 사람 수
 async function renderAdmin() {
-  if (!hub || !adminKey) return;
+  if (!hub || !amAdmin) return;
   const res = await api('/admin/list', {}).catch(() => null);
   if (!res?.ok) return;
   const { accounts } = await res.json();
@@ -3980,8 +4169,7 @@ function handle(event) {
       applyHub();
       if (hub) { // 출입은 비밀번호가 아니라 대표 승인 — 내 입장 상태로
         gatePass = myStatus === 'approved';
-        joinHub();
-        renderAdmin();
+        refreshMe();
       }
       for (const id of [...others.keys()]) removeOther(id);
       for (const p of event.players ?? []) upsertOther(p);
@@ -4010,7 +4198,7 @@ function handle(event) {
       setBusy(event.busy, event.queued, event.since);
       refreshAll();
       if (first) setTimeout(() => { restTick(true); restTick(true); }, 1200);
-      if (first && !me) openMeModal(true);
+      if (first && !me) { if (hub) openAuthModal(); else openMeModal(true); }
       sendPresence(true);
       break;
     }
@@ -4043,7 +4231,7 @@ function handle(event) {
       break;
     case 'join': // 건물 입장 요청 · 승인
       if (event.id === me?.id) setMyStatus(event.status);
-      if (adminKey) renderAdmin();
+      if (amAdmin) renderAdmin();
       break;
     case 'chat':
     case 'system':
