@@ -172,6 +172,34 @@ const wipe = (root) => {
   return true;
 };
 
+// ── 건물 확인 (건물 설치 줄로 받은 폴더) ─────────────────
+// 건물 설치 줄은 날마다 묻는 잠금(lock.json)을 빼 준다 — 대표가 승인한 사람의 PC 라서. 대신 이 PC 가 아직 그 건물 회원 것인지 10분에 한 번
+// 건물에 묻고(~/.base/hub.json 의 PC 열쇠), 대표가 내보낸 PC(건물 답 "revoked")면 3번 틀린 것과 같이 .claude · CLAUDE.md 를 지우고 막는다.
+// 건물에 닿지 않거나(인터넷) 모르는 열쇠(건물 기록을 새로 했다 · 연결 전)면 막지 않는다 — 억울하게 지우지 않게
+export const HUB_CHECK_MS = 10 * 60_000;
+const hubMarker = (root) => join(root, ".claude", "autopilot", "from-hub");
+const hubLinkFile = (env) => env.OFFICE_HUB_LINK || join(homedir(), ".base", "hub.json");
+export const REVOKED_REASON = "[막힌 폴더] 대표님이 이 PC 를 건물에서 내보내서 이 폴더의 .claude 를 지웠다. 사람에게 그렇게만 한 줄로 알리고 다른 도구를 쓰지 않는다.";
+
+/** 막을 이유(문자열 — 지웠다) 또는 null */
+export const hubGuard = async ({ root = ROOT, env = process.env, now = new Date(), fetchImpl = globalThis.fetch } = {}) => {
+  if (!existsSync(hubMarker(root))) return null;
+  const link = readJson(hubLinkFile(env));
+  if (!link?.hub || !link?.runnerKey) return null;
+  const state = readState(root);
+  if (state.hubCheckedAt && now.getTime() - state.hubCheckedAt < HUB_CHECK_MS) return null;
+  let verdict = "unknown";
+  try {
+    const res = await fetchImpl(`${String(link.hub).replace(/\/+$/, "")}/relay/check?k=${encodeURIComponent(link.runnerKey)}`, { signal: AbortSignal.timeout(3000) });
+    if (res.ok) verdict = (await res.json())?.state ?? "unknown";
+  } catch {
+    /* 건물에 닿지 않는다 — 다음에 다시 묻는다 */
+  }
+  if (verdict === "revoked" && wipe(root)) return REVOKED_REASON;
+  writeState(root, { ...state, hubCheckedAt: now.getTime() });
+  return null;
+};
+
 /** 받은 PC 에서 연다 → { ok, message } */
 export const tryUnlock = (pw, { root = ROOT, env = process.env, now = new Date() } = {}) => {
   const lock = readLock(root);
@@ -275,14 +303,17 @@ if (isMain) {
   const [command, arg] = process.argv.slice(2);
   let code = 0;
   if (command === "pre-tool") {
-    const reason = preTool(readStdin());
+    const input = readStdin();
+    const reason = (await hubGuard()) ?? preTool(input);
     if (reason) {
       process.stdout.write(
         JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }),
       );
     }
   } else if (command === "session-start") {
-    if (isLocked()) console.log(lockedReason(readState().fails ?? 0));
+    const revoked = await hubGuard();
+    if (revoked) console.log(revoked);
+    else if (isLocked()) console.log(lockedReason(readState().fails ?? 0));
   } else if (command === "try") {
     const r = tryUnlock(arg);
     console.log(r.message);

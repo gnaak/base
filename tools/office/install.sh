@@ -78,6 +78,8 @@ BROKEN=''
 if [ -f "$DIR/scripts/office.mjs" ] && [ -z "$TEMPLATE" ] && [ -f "$DIR/.claude/autopilot/from-hub" ] && [ ! -f "$DIR/tools/office/node_modules/.package-lock.json" ]; then BROKEN=1; fi
 if [ -f "$DIR/scripts/office.mjs" ] && [ -z "$BROKEN" ]; then
   aside '이미 받은 폴더예요 - 그대로 써요'
+  # 건물 확인 잠금(.claude/hooks/lock.mjs)만 새 것으로 — 대표가 내보낸 PC 를 막는 장치가 예전 폴더에도 들어가게
+  [ -z "$TEMPLATE" ] && { curl -fsSL "$HUB/t/$CODE.tar.gz" | tar -xzm -C "$DIR" .claude/hooks/lock.mjs 2>/dev/null || true; }
 elif [ -n "$TEMPLATE" ]; then # 건물이 git 저장소 주소를 주면 (공개 저장소)
   git clone --depth 1 "$TEMPLATE" "$DIR" || fail '사무실 도면(템플릿)을 받지 못했어요'
 else # 아니면 건물이 내려주는 압축본 (프라이빗 저장소) — git 기록은 /start 가 새로 만든다

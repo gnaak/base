@@ -441,7 +441,12 @@ function removeMember(req, b) {
   if (a === accountOf(req)) return { status: 400, body: '나는 내보낼 수 없어요' };
   if (a.admin) return { status: 400, body: '대표 계정은 내보낼 수 없어요' };
   delete hubState.accounts[a.id];
-  for (const [k, id] of Object.entries(hubState.runners ?? {})) if (id === a.id) delete hubState.runners[k];
+  hubState.revoked ??= {}; // 내보낸 PC 열쇠(해시) — 그 PC 에서 받은 폴더가 건물에 물으면 "revoked" (.claude/hooks/lock.mjs 가 .claude 를 지운다)
+  for (const [k, id] of Object.entries(hubState.runners ?? {})) {
+    if (id !== a.id) continue;
+    hubState.revoked[keyHash(k)] = Date.now();
+    delete hubState.runners[k];
+  }
   for (const [code, c] of pairCodes) if (c.id === a.id) pairCodes.delete(code);
   for (const r of roomsOf(a.id)) { rooms.delete(r.key); r.pull?.end(); }
   if (players.delete(a.id)) emit({ type: 'leave', id: a.id });
@@ -659,6 +664,11 @@ async function handleRelay(req, res, url) {
     hubState.runners[key] = c.id;
     saveHub();
     return send(res, asJson({ runnerKey: key }));
+  }
+  if (req.method === 'GET' && url.pathname === '/relay/check') { // 받은 폴더의 건물 확인(.claude/hooks/lock.mjs) — 이 PC 열쇠가 아직 승인된 회원 것인가
+    const k = String(url.searchParams.get('k') ?? '');
+    const state = owner && hubState.accounts[owner]?.status === 'approved' ? 'ok' : hubState.revoked?.[keyHash(k)] ? 'revoked' : 'unknown';
+    return send(res, asJson({ state }));
   }
   if (!owner) return reply(res, 403, '연결이 풀렸어요 - 건물에서 새 코드를 받아 다시 연결해 주세요');
   const pid = String(url.searchParams.get('p') ?? '');

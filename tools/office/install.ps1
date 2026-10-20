@@ -76,6 +76,13 @@ try {
   $broken = $have -and -not $Template -and (Test-Path (Join-Path $Dir '.claude\autopilot\from-hub')) -and -not (Test-Path (Join-Path $Dir 'tools\office\node_modules\.package-lock.json'))
   if ($have -and -not $broken) {
     Aside '이미 받은 폴더예요 - 그대로 써요'
+    if (-not $Template) { # 건물 확인 잠금(.claude/hooks/lock.mjs)만 새 것으로 — 대표가 내보낸 PC 를 막는 장치가 예전 폴더에도 들어가게
+      $tgz = Join-Path $env:TEMP "office-template-$Code.tar.gz"
+      try {
+        Invoke-WebRequest "$Hub/t/$Code.tar.gz" -OutFile $tgz -UseBasicParsing
+        tar -xzmf $tgz -C $Dir .claude/hooks/lock.mjs 2>$null
+      } catch { } finally { Remove-Item $tgz -Force -ErrorAction SilentlyContinue }
+    }
   } elseif ($Template) { # 건물이 git 저장소 주소를 주면 (공개 저장소)
     git clone --depth 1 $Template $Dir
     if ($LASTEXITCODE -ne 0) { throw '사무실 도면(템플릿)을 받지 못했어요' }

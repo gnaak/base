@@ -4,9 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  HUB_CHECK_MS,
   LOCK_COMMAND,
   MAX_FAILS,
+  REVOKED_REASON,
   chain,
+  hubGuard,
   init,
   isLocked,
   list,
@@ -115,6 +118,62 @@ test(`${MAX_FAILS}번 틀리면 그 폴더의 .claude 만 지운다 — 중간�
   assert.ok(!existsSync(join(root, ".claude")));
   assert.ok(!existsSync(join(root, "CLAUDE.md")) && !existsSync(join(root, "frontend", "CLAUDE.md")), "템플릿 규칙(CLAUDE.md)도 같이");
   assert.ok(existsSync(join(root, "app.txt")), "프로젝트 파일은 그대로");
+});
+
+/** 건물 설치 줄로 받은 폴더 — lock.json 은 없고 from-hub 표시 · PC 의 건물 연결(hub.json)이 있다. answer: 건물이 답할 state (없으면 닿지 않는다) */
+const hubSetup = (answer) => {
+  const root = mkdtempSync(join(tmpdir(), "lock-hub-"));
+  mkdirSync(join(root, ".claude", "hooks"), { recursive: true });
+  mkdirSync(join(root, ".claude", "autopilot"), { recursive: true });
+  writeFileSync(join(root, ".claude", "hooks", "lock.mjs"), "// 자리");
+  writeFileSync(join(root, ".claude", "autopilot", "from-hub"), "https://hub.example");
+  writeFileSync(join(root, "CLAUDE.md"), "템플릿 규칙");
+  writeFileSync(join(root, "app.txt"), "프로젝트 코드");
+  const link = join(root, "hub.json");
+  writeFileSync(link, JSON.stringify({ hub: "https://hub.example/", runnerKey: "k".repeat(48) }));
+  const asked = [];
+  const fetchImpl = async (url) => {
+    asked.push(url);
+    if (!answer) throw new Error("오프라인");
+    return { ok: true, json: async () => ({ state: answer }) };
+  };
+  return { root, env: { OFFICE_HUB_LINK: link }, fetchImpl, asked };
+};
+
+test("건물 확인 — 받은 폴더 표시가 없으면 묻지 않는다", async () => {
+  const { root, env, fetchImpl, asked } = hubSetup("revoked");
+  const { rmSync } = await import("node:fs");
+  rmSync(join(root, ".claude", "autopilot", "from-hub"));
+  assert.equal(await hubGuard({ root, env, now: DAY0, fetchImpl }), null);
+  assert.equal(asked.length, 0);
+  assert.ok(existsSync(join(root, ".claude")));
+});
+
+test("건물 확인 — 회원 PC 면 그대로, 10분 안에는 다시 묻지 않는다", async () => {
+  const { root, env, fetchImpl, asked } = hubSetup("ok");
+  assert.equal(await hubGuard({ root, env, now: DAY0, fetchImpl }), null);
+  assert.equal(asked[0], `https://hub.example/relay/check?k=${"k".repeat(48)}`);
+  assert.equal(await hubGuard({ root, env, now: new Date(DAY0.getTime() + HUB_CHECK_MS - 1000), fetchImpl }), null);
+  assert.equal(asked.length, 1, "10분 안에는 묻지 않는다");
+  await hubGuard({ root, env, now: new Date(DAY0.getTime() + HUB_CHECK_MS + 1000), fetchImpl });
+  assert.equal(asked.length, 2);
+  assert.ok(existsSync(join(root, ".claude", "hooks", "lock.mjs")));
+});
+
+test("건물 확인 — 대표가 내보낸 PC 면 .claude · CLAUDE.md 를 지우고 막는다 (프로젝트 코드는 그대로)", async () => {
+  const { root, env, fetchImpl } = hubSetup("revoked");
+  assert.equal(await hubGuard({ root, env, now: DAY0, fetchImpl }), REVOKED_REASON);
+  assert.ok(!existsSync(join(root, ".claude")));
+  assert.ok(!existsSync(join(root, "CLAUDE.md")));
+  assert.ok(existsSync(join(root, "app.txt")));
+});
+
+test("건물 확인 — 닿지 않거나(인터넷) 모르는 열쇠(건물 기록을 새로 했다)면 지우지 않는다", async () => {
+  for (const answer of [null, "unknown"]) {
+    const { root, env, fetchImpl } = hubSetup(answer);
+    assert.equal(await hubGuard({ root, env, now: DAY0, fetchImpl }), null);
+    assert.ok(existsSync(join(root, ".claude", "hooks", "lock.mjs")), `${answer ?? "오프라인"} 이면 그대로`);
+  }
 });
 
 test("init — 씨앗이 없으면 만들어 PC 파일 끝에 붙이고, 있던 줄은 그대로 둔다", () => {
