@@ -48,6 +48,7 @@ const officeHeaders = () => ({
   'X-Office-Token': token,
   ...(me ? { 'X-Office-Me': me.id, 'X-Office-Key': me.key } : {}),
   ...(adminKey ? { 'X-Office-Admin': adminKey } : {}),
+  ...(myProject ? { 'X-Office-Project': myProject } : {}),
 });
 const api = (path, body) =>
   fetch(path, {
@@ -91,7 +92,10 @@ let hub = false; // 건물 서버 — 일 맡기기 · 결재 같은 주인 기�
 const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
 if (me && !me.key) { me.key = randomKey(); store.set('office.me', JSON.stringify(me)); }
 let myStatus = '';
-let hubRoom = null; // 건물: 내 방 { online(내 PC 사무실이 붙어 있나), paired }
+let hubRoom = null; // 건물: 보고 있는 방 { online(그 프로젝트 사무실이 붙어 있나), project }
+let myProject = store.get('office.project') ?? ''; // 건물: 보고 있는 내 프로젝트 id
+let myProjects = []; // 건물: 내 프로젝트 칩 [{ id, name, online, busy }]
+let directory = []; // 건물: 층별 안내 — 켜진 방들 [{ owner, project, busy, working }]
 let adminKey = store.get('office.admin') ?? '';
 {
   const m = location.hash.match(/admin=([0-9a-f]{16,80})/i);
@@ -292,6 +296,8 @@ function findTarget() {
   for (const t of L.tenants ?? []) if (inside(player.x, player.y, t.zone)) return { kind: 'tenant', tenant: t };
   if (!L.lobby && inside(player.x, player.y, L.stairs)) return { kind: 'stairs' };
   if (L.smokeArea && inside(player.x, player.y, L.smokeArea)) return { kind: 'smoke' };
+  const board = player.floor === LOBBY ? L.furniture.find((f) => f.type === 'directory') : null; // 로비의 층별 안내판 앞
+  if (board && Math.hypot(player.x - (board.x + board.w / 2), player.y - (board.y + board.h + 14)) < 28) return { kind: 'directory' };
   const phone = phoneBox(player.floor);
   if (phone && Math.hypot(player.x - (phone.x + 5), player.y - (phone.y + 5)) < 18) return { kind: 'phone' };
   for (const d of L.doors ?? []) { // 문 칸 앞뒤 14 안
@@ -403,6 +409,7 @@ function act(down = false) {
     updateHint();
     return;
   }
+  if (target.kind === 'directory') { openDirectory(); return; }
   if (target.kind === 'smoke') { // 흡연 부스 안: E 로 담배를 켜고 끈다
     player.smoking = !player.smoking;
     if (player.smoking) player.dir = 'down';
@@ -2421,7 +2428,7 @@ function applyHub() {
   composerMode = '';
   syncComposer(); // 채팅 칸은 서 있는 곳에 따라 (로비 채팅 · 일 맡기기)
   $('restart-btn').hidden = hub && !on;
-  document.querySelector('.tab[data-tab="data"]').hidden = hub && !on;
+  document.querySelector('.tab[data-tab="data"]').hidden = false;
   $('pc-btn').hidden = !hub;
   $('pc-btn').textContent = on ? '내 PC ●' : '내 PC 연결';
   $('pc-btn').classList.toggle('on', on);
@@ -2448,6 +2455,67 @@ function setMyStatus(status) {
   if (status === 'pending' && was !== 'pending') addMessage({ type: 'system', text: '입장 요청을 보냈어요. 대표님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요 (로비 · 밖은 그냥 다녀도 돼요)' });
   if (status === 'denied') addMessage({ type: 'system', text: '입장이 거절됐어요' });
   updateHint();
+}
+
+// 건물: 내 프로젝트 칩 — 이 PC(들)에서 켠 프로젝트 사무실. 고르면 그 프로젝트의 사무실 · 현황표 · 데이터를 본다 (꺼진 것은 흐리게)
+function renderProjectBar() {
+  const bar = $('project-bar');
+  bar.hidden = !hub || !myProjects.length;
+  bar.replaceChildren(el('span', 'pb-label', '내 프로젝트'));
+  for (const p of myProjects) {
+    const b = el('button', `chip${p.id === myProject && hubRoom?.online ? ' active' : ''}${p.online ? '' : ' off'}`, p.name);
+    b.type = 'button';
+    if (p.busy) b.append(el('i', 'pb-dot'));
+    b.title = p.online ? (p.busy ? '일하는 중' : '켜져 있어요') : '꺼져 있어요 - 그 프로젝트 폴더에서 node scripts/office.mjs 로 사무실을 켜면 붙어요';
+    b.onclick = () => {
+      if (p.online) pickProject(p.id);
+      else addMessage({ type: 'system', text: `${p.name} 사무실이 꺼져 있어요. 그 프로젝트 폴더에서 node scripts/office.mjs 를 실행하면 붙어요` });
+    };
+    bar.append(b);
+  }
+}
+
+function pickProject(id) {
+  if (id === myProject && hubRoom?.online) return;
+  myProject = id;
+  store.set('office.project', id);
+  connect(); // 새 표로 그 프로젝트 방을 연다
+}
+
+const hubEmptyText = () => (myProjects.length
+  ? '보고 있는 프로젝트 사무실이 꺼져 있어요. 위 칩에서 켜진 프로젝트를 고르거나, 그 폴더에서 node scripts/office.mjs 로 사무실을 켜 주세요'
+  : '내 PC 를 연결하면 프로젝트별 현황 · 데이터가 보여요 (위 막대의 "내 PC 연결")');
+
+// 층별 안내 — 건물에 켜진 사무실들: 누구의 어떤 프로젝트가 일하는 중인지 (로비의 안내판에서 E, 또는 "층별 안내" 이름표를 누른다)
+function openDirectory() {
+  if ($('dir-modal')) return;
+  const box = el('div', 'gate-modal dir-modal');
+  box.id = 'dir-modal';
+  const head = el('div', 'gate-head');
+  const x = el('button', 'gate-x', '×');
+  x.type = 'button';
+  x.setAttribute('aria-label', '닫기');
+  const close = () => { box.remove(); $('scene').focus?.(); };
+  x.onclick = close;
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  head.append(el('strong', '', '층별 안내'), x);
+  box.append(head, el('div', 'dir-list'));
+  $('stage-wrap').append(box);
+  renderDirectory();
+  x.focus();
+}
+
+function renderDirectory() {
+  const list = $('dir-modal')?.querySelector('.dir-list');
+  if (!list) return;
+  if (!hub) { list.replaceChildren(el('p', 'pc-note', '건물에 연결하면 다른 사람들의 프로젝트가 여기 보여요')); return; }
+  if (!directory.length) { list.replaceChildren(el('p', 'pc-note', '지금 켜진 사무실이 없어요')); return; }
+  list.replaceChildren(...directory.map((d) => {
+    const row = el('div', 'dir-row');
+    const state = d.working ? `일하는 중 · 직원 ${d.working}명` : d.busy ? '일하는 중' : '쉬는 중';
+    row.append(el('span', 'dir-owner', d.owner), el('span', 'dir-project', d.project), el('span', `dir-state${d.working || d.busy ? ' on' : ''}`, state));
+    return row;
+  }));
 }
 
 // 대표: 입장 요청 목록 — 기다리는 사람마다 승인 · 거절, 아래에 승인된 사람 수
@@ -2754,8 +2822,9 @@ function buildOverlay() {
   };
   for (const pod of L.pods) if (pod.desks.length || pod.lead) deptTag(pod.name, pod.color, pod.x, pod.y - 13); // 빈 팀 구역엔 이름표도 없다 (직원 없는 사무실)
   for (const g of L.groups) deptTag(g.name, g.color, g.x, g.y);
-  for (const t of L.labels ?? []) { // 밖: 흡연 구역 · 간판
-    const tag = el('div', 'room-tag', t.name);
+  for (const t of L.labels ?? []) { // 밖: 흡연 구역 · 간판 (action 이 있으면 누를 수 있다 — 층별 안내)
+    const tag = el(t.action ? 'button' : 'div', `room-tag${t.action ? ' clickable' : ''}`, t.name);
+    if (t.action === 'directory') { tag.type = 'button'; tag.onclick = openDirectory; tag.title = '누가 어떤 프로젝트를 하고 있나'; }
     overlay.append(tag);
     overlayItems.push({ node: tag, x: t.x, y: t.y, anchor: t.anchor ?? 'left' });
   }
@@ -2844,6 +2913,8 @@ function updateHint() {
     text = 'E 끄기 · 부스 밖으로 나가면 꺼져요';
   } else if (t?.kind === 'smoke') {
     text = 'E 담배 피우기';
+  } else if (t?.kind === 'directory') {
+    text = 'E 층별 안내 보기';
   } else if (t?.kind === 'tenant') {
     text = `E ${t.tenant.name} 새 소식 보기`;
   } else if (t?.kind === 'gate') {
@@ -3153,6 +3224,7 @@ function scheduleStats() {
 function renderStats() {
   const box = $('stats');
   if (!org || box.hidden) return;
+  if (hub && !hubRoom?.online) { box.replaceChildren(el('p', 'data-empty', hubEmptyText())); return; }
   const bucket = usage[usageRange] ?? {};
   const rows = org.staff.filter((s) => !s.human).map((s, order) => ({ s, order, row: bucket[s.id] ?? { tokens: 0, calls: 0 } }));
   rows.sort((a, b) => b.row.tokens - a.row.tokens || b.row.calls - a.row.calls || a.order - b.order);
@@ -3228,6 +3300,7 @@ let dataGit = null;
 async function loadData() {
   clearTimeout(dataTimer);
   if ($('data').hidden) return;
+  if (hub && !hubRoom?.online) { $('data').replaceChildren(el('p', 'data-empty', hubEmptyText())); return; }
   const git = dataView === 'git';
   try {
     const res = await fetch(git ? '/git' : '/stats', { headers: officeHeaders() });
@@ -3732,6 +3805,12 @@ function handle(event) {
         setTimeout(() => addMessage({ type: 'system', text: '내 PC 사무실이 연결됐어요. 대표 책상에서 맡긴 일은 내 PC 의 Claude Code 가 해요' }), 0);
       }
       hubRoom = event.room ?? null;
+      if (hub) {
+        myProjects = event.myProjects ?? myProjects;
+        directory = event.directory ?? directory;
+        if (hubRoom?.online && hubRoom.project?.id) { myProject = hubRoom.project.id; store.set('office.project', myProject); }
+        renderProjectBar();
+      }
       applyHub();
       if (hub) { // 출입은 비밀번호가 아니라 대표 승인 — 내 입장 상태로
         gatePass = myStatus === 'approved';
@@ -3774,6 +3853,15 @@ function handle(event) {
       break;
     case 'leave':
       removeOther(event.id);
+      break;
+    case 'projects': // 건물: 내 프로젝트 칩 (켜짐 · 꺼짐 · 일하는 중). 보고 있는 방이 꺼졌는데 켜진 게 있으면 그리로
+      myProjects = event.list ?? [];
+      renderProjectBar();
+      if (!hubRoom?.online) { const on = myProjects.find((p) => p.online); if (on) pickProject(on.id); }
+      break;
+    case 'directory': // 건물: 층별 안내
+      directory = event.list ?? [];
+      if ($('dir-modal')) renderDirectory();
       break;
     case 'say': // 로비 채팅
       lobbyHeard(event);
@@ -3854,7 +3942,7 @@ async function connect() {
   source?.close();
   let ticket = '';
   if (me) {
-    const res = await api('/ticket', {}).catch(() => null);
+    const res = await api('/ticket', { project: myProject }).catch(() => null);
     if (res?.ok) ticket = (await res.json().catch(() => ({}))).ticket ?? '';
   }
   ticketed = Boolean(ticket);

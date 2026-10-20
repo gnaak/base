@@ -140,13 +140,19 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 - **대표** — 건물 주소 끝에 `#admin=<대표 열쇠>` 를 붙여 한 번 열면 그 브라우저가 대표가 된다 (열쇠는 주소창에서 지운다). 오른쪽에 입장 요청과 승인 · 거절.
   대표 열쇠는 `OFFICE_ADMIN_KEY`, 없으면 처음 켤 때 만들어 `.hub.json` 에 두고 서버 로그에 한 번 찍는다. 입장 기록도 `.hub.json`
 
-- **내 PC 연결** — 승인된 사람은 위 막대의 "내 PC 연결" 에서 코드와 명령을 받아, 자기 PC 의 템플릿 폴더에서
-  `node scripts/office.mjs connect <코드> --hub <건물 주소>` (코드는 10분). 그러면 PC 사무실이 건물에 긴 연결을 걸고(밖으로 나가는 연결이라 공유기 · 방화벽 설정 없음),
-  건물 화면이 그 PC 사무실 화면이 된다 — 직원 · 채팅 · 결재 · 직원 카드 · 데이터가 PC 에서 오고, 맡긴 글 · 결재 · 멈춤은 PC 로 넘어가 그 PC 의 Claude Code 가 한다.
-  PC 를 끄면 방이 쉬고(로비 화면), 사무실을 다시 켜면 저절로 다시 붙는다. 끊기: `node scripts/office.mjs disconnect`.
-  PC 쪽 연결 정보는 `.claude/autopilot/hub.json`, 건물 쪽은 `.hub.json` (PC 열쇠). 화면의 실시간 소식은 한 번 쓰는 표(`/ticket`)로 연다
-- **설치 한 줄 (처음 쓰는 PC, Windows)** — 같은 창의 `irm <건물>/i/<코드> | iex` 를 PowerShell 에 붙여 넣으면 `install.ps1` 이
-  git · Node.js(winget) · Claude Code(공식 설치기)를 없을 때만 깔고 → 템플릿을 받고(`OFFICE_TEMPLATE`, 바탕화면 아래 `OFFICE_INSTALL_DIR`) →
+- **내 PC 연결 (PC 에 한 번)** — 승인된 사람은 위 막대의 "내 PC 연결" 에서 코드(10분)와 명령을 받아 PC 에서
+  `node scripts/office.mjs connect <코드> --hub <건물 주소>`. 건물이 준 PC 열쇠를 `~/.base/hub.json` 에 두고, 그 PC 에서 켜는 사무실(프로젝트 폴더)은
+  다 그 열쇠로 건물에 긴 연결을 걸어 자기 프로젝트를 알린다 (밖으로 나가는 연결이라 공유기 · 방화벽 설정 없음 · 나중에 켠 사무실도 15초 안에 붙는다).
+  끊기: `node scripts/office.mjs disconnect`. 한 사람이 PC 여러 대여도 된다 (PC 열쇠 5개까지)
+- **프로젝트 = 방** — 건물의 방은 사람 × 프로젝트. 프로젝트 이름은 `PROJECT.md` 맨 위 제목(`# …`), 기획 전이면 폴더 이름.
+  오른쪽 위 **내 프로젝트 칩**에서 고르면 그 프로젝트의 사무실 · 채팅 · 결재 · 현황표 · 데이터가 보이고, 맡긴 일은 그 프로젝트 폴더의 Claude Code 가 한다.
+  켰던 적 있는 프로젝트는 `~/.base/projects.json` 에 적혀 꺼진 것도 흐린 칩으로 보인다 (그 폴더에서 `node scripts/office.mjs` 로 켜면 붙는다).
+  보고 있던 프로젝트가 꺼지면 켜진 다른 프로젝트로 넘어간다. 화면의 실시간 소식은 한 번 쓰는 표(`/ticket`, 볼 프로젝트도 같이)로 연다
+- **층별 안내** — 로비의 안내판 앞에서 E 또는 "층별 안내" 이름표를 누르면 건물에 켜진 사무실들(누구의 어떤 프로젝트 · 일하는 중인지)
+- **로비 채팅** — 건물의 로비 · 밖에서 쓴 말은 Claude 세션으로 가지 않고 같이 있는 사람에게만 간다. 남에게는 `[이름] 말`, 내 채팅창엔 말만, 머리 위 말풍선 5초.
+  사무실 안에 있으면 받지 않는다 (최근 50개 · 한 사람 10초에 5번)
+- **설치 한 줄 (처음 쓰는 PC)** — 같은 창의 Windows `irm <건물>/i/<코드> | iex`(PowerShell, `install.ps1`) · Mac `curl -fsSL <건물>/m/<코드> | bash`(터미널, `install.sh`).
+  git · Node.js · Claude Code 를 없을 때만 깔고(Windows 는 winget · Mac 은 개발자 도구 + 사용자 폴더 Node) → 템플릿을 받고(`OFFICE_TEMPLATE`, 바탕화면 아래 `OFFICE_INSTALL_DIR`) →
   받은 폴더 잠금을 빼고(대표가 승인한 사람의 PC) → 사무실을 켜 건물에 붙이고 → Claude Code 로그인이 안 돼 있으면 새 창에서 로그인시킨다.
   템플릿은 `connect` 가 있는 버전이어야 한다 (건물이 받게 하는 저장소에 올라가 있어야)
 - **앞단(nginx)** — `/events` 와 `/relay/pull` 은 버퍼 없이 오래 연다(서버가 25초마다 ping), `/relay/push` 는 PC 의 지금 화면이 실리니 본문 한도를 넉넉히(8MB)

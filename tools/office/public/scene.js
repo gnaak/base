@@ -1088,7 +1088,7 @@ export function makeLobby(org, inside, outsideNo = -1) {
   f('elevator', cx + 8, top, 36, 12);
   f('directory', cx - 104, top, 44, 10);
   f('lobbysign', cx + 62, top, 96, 10);
-  L.labels.push({ name: '층별 안내', x: cx - 104, y: top + 12 }, { name: org.company?.name ?? '', x: cx + 70, y: top + 12 });
+  L.labels.push({ name: '층별 안내', x: cx - 104, y: top + 12, action: 'directory' }, { name: org.company?.name ?? '', x: cx + 70, y: top + 12 }); // 층별 안내: 누르면 켜진 사무실들 (office.js)
   L.links = {
     1: { x: cx - 50, y: top + 14, w: 100, h: 22 }, // 엘리베이터 앞
     [outsideNo]: { x: door.x, y: bottom - 26, w: door.w, h: 22 }, // 정문 안쪽
