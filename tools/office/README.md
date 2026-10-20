@@ -145,6 +145,10 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
   건물 화면이 그 PC 사무실 화면이 된다 — 직원 · 채팅 · 결재 · 직원 카드 · 데이터가 PC 에서 오고, 맡긴 글 · 결재 · 멈춤은 PC 로 넘어가 그 PC 의 Claude Code 가 한다.
   PC 를 끄면 방이 쉬고(로비 화면), 사무실을 다시 켜면 저절로 다시 붙는다. 끊기: `node scripts/office.mjs disconnect`.
   PC 쪽 연결 정보는 `.claude/autopilot/hub.json`, 건물 쪽은 `.hub.json` (PC 열쇠). 화면의 실시간 소식은 한 번 쓰는 표(`/ticket`)로 연다
+- **설치 한 줄 (처음 쓰는 PC, Windows)** — 같은 창의 `irm <건물>/i/<코드> | iex` 를 PowerShell 에 붙여 넣으면 `install.ps1` 이
+  git · Node.js(winget) · Claude Code(공식 설치기)를 없을 때만 깔고 → 템플릿을 받고(`OFFICE_TEMPLATE`, 바탕화면 아래 `OFFICE_INSTALL_DIR`) →
+  받은 폴더 잠금을 빼고(대표가 승인한 사람의 PC) → 사무실을 켜 건물에 붙이고 → Claude Code 로그인이 안 돼 있으면 새 창에서 로그인시킨다.
+  템플릿은 `connect` 가 있는 버전이어야 한다 (건물이 받게 하는 저장소에 올라가 있어야)
 - **앞단(nginx)** — `/events` 와 `/relay/pull` 은 버퍼 없이 오래 연다(서버가 25초마다 ping), `/relay/push` 는 PC 의 지금 화면이 실리니 본문 한도를 넉넉히(8MB)
 
 | 환경 변수 | 뜻 |
@@ -152,6 +156,9 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 | `OFFICE_HUB=1` | 건물 모드 |
 | `OFFICE_PUBLIC` | 받을 주소, 쉼표로 여럿 (예: `office.example.com`) — 이 주소로 온 요청 · 이 주소의 화면만 받는다 |
 | `OFFICE_LISTEN` | 들을 주소 (기본 `127.0.0.1` — nginx 같은 앞단 뒤에 둔다) |
+| `OFFICE_TEMPLATE` | 설치 한 줄이 받을 템플릿 저장소 주소 (git clone 주소) |
+| `OFFICE_INSTALL_DIR` | 받을 폴더 — 바탕화면 아래 이름 또는 전체 경로 (기본 `my-office`) |
+| `OFFICE_ADMIN_KEY` | 대표 열쇠 (없으면 처음 켤 때 만든다) |
 
 ## VS Code 에서 시킨 일도 보이게 (선택)
 
