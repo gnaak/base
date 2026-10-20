@@ -43,10 +43,16 @@ const putt = { on: false, phase: '', t: 0, aim: 0, power: 0, ball: null, mat: nu
 try { putt.best = Number(localStorage.getItem('office-putt-best')) || 0; } catch { /* 기억 못 하면 0 부터 */ }
 const keys = new Set();
 
+// 요청 머리: 토큰 + (건물 서버면) 나 · 내 열쇠 · 대표 열쇠
+const officeHeaders = () => ({
+  'X-Office-Token': token,
+  ...(me ? { 'X-Office-Me': me.id, 'X-Office-Key': me.key } : {}),
+  ...(adminKey ? { 'X-Office-Admin': adminKey } : {}),
+});
 const api = (path, body) =>
   fetch(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Office-Token': token },
+    headers: { 'Content-Type': 'application/json', ...officeHeaders() },
     body: JSON.stringify(body ?? {}),
   });
 
@@ -81,6 +87,19 @@ let me = (() => {
 })();
 const others = new Map(); // 같이 있는 사람 id -> 서버가 보낸 자리 + { dx, dy(그리는 자리), look, canvas, drawn, walk, tag }
 let hub = false; // 건물 서버 — 일 맡기기 · 결재 같은 주인 기능이 없다
+// 건물 입장: 내 비밀 열쇠(key — id 는 남에게 보이니 따로), 입장 상태(pending · approved · denied), 대표 열쇠(#admin=… 로 한 번 연 브라우저)
+const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
+if (me && !me.key) { me.key = randomKey(); store.set('office.me', JSON.stringify(me)); }
+let myStatus = '';
+let adminKey = store.get('office.admin') ?? '';
+{
+  const m = location.hash.match(/admin=([0-9a-f]{16,80})/i);
+  if (m) {
+    adminKey = m[1];
+    store.set('office.admin', adminKey);
+    history.replaceState(null, '', location.pathname + location.search); // 열쇠를 주소창에 남기지 않는다
+  }
+}
 const lookOf = (id, gender) => lookFor({ id }, gender === 'f' ? '#b0476a' : '#2f3340', gender === 'f' ? { style: 'long', tie: false } : { style: 'short', tie: true });
 
 const deptOf = (person) => org.depts.find((d) => d.id === person.dept);
@@ -1792,8 +1811,21 @@ function greetAtGate(text) {
   if (id) line(id, text);
 }
 
+// 건물 서버의 출입 게이트 — 비밀번호 대신 대표가 승인했는지 서버에 묻는다
+async function hubGate() {
+  const res = await api('/gate', {});
+  const r = await res.json().catch(() => ({ ok: false, message: '확인하지 못했어요' }));
+  if (r.ok) {
+    gatePass = true;
+    gateOpenUntil = performance.now() + 3000;
+    greetAtGate(r.message);
+  } else greetAtGate(r.message);
+  updateHint();
+}
+
 // 비밀번호 창 — 오늘 비밀번호(8자리)를 서버가 확인한다
 function openGatePrompt() {
+  if (hub) { hubGate(); return; }
   if ($('gate-modal')) return;
   const box = el('form', 'gate-modal');
   box.id = 'gate-modal';
@@ -2320,16 +2352,18 @@ function openMeModal(first = false) {
   const msg = el('p', 'gate-msg', '');
   const go = el('button', 'btn main', first ? '들어가기' : '바꾸기');
   go.type = 'submit';
-  box.append(head, el('p', '', '로비에서 같이 있는 사람에게 이 이름이 보여요'), picks, input, msg, go);
+  const note = hub ? '로비에서 같이 있는 사람에게 이 이름이 보여요. 대표님이 승인하면 사무실에 들어갈 수 있어요' : '로비에서 같이 있는 사람에게 이 이름이 보여요';
+  box.append(head, el('p', '', note), picks, input, msg, go);
   box.addEventListener('submit', (e) => {
     e.preventDefault();
     const name = input.value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
     if (!name) { msg.textContent = '이름을 적어 주세요'; input.focus(); return; }
-    me = { id, name, gender };
+    me = { id, key: me?.key ?? randomKey(), name, gender };
     store.set('office.me', JSON.stringify(me));
     close();
     applyMe(true);
     sendPresence(true);
+    joinHub();
   });
   $('stage-wrap').append(box);
   paint();
@@ -2342,9 +2376,56 @@ function applyHub() {
   $('restart-btn').hidden = hub;
   document.querySelector('.tab[data-tab="data"]').hidden = hub;
   if (hub) {
-    $('ceo-sub').textContent = '건물 서버 - 로비 · 밖에서 같이 있는 사람이 보여요. 일 맡기기는 각자 PC 의 사무실에서';
+    $('ceo-sub').textContent = adminKey ? '건물 서버 · 대표 - 입장 요청을 승인해요' : '건물 서버 - 로비 · 밖에서 같이 있는 사람이 보여요. 일 맡기기는 각자 PC 의 사무실에서';
     $('input').placeholder = '건물 서버에서는 일을 맡길 수 없어요';
   }
+}
+
+// 건물 입장 요청 — 캐릭터를 고르면 보낸다. 승인되면 출입 게이트가 열린다
+async function joinHub() {
+  if (!hub || !me) return;
+  const res = await api('/join', { id: me.id, key: me.key, name: me.name, gender: me.gender }).catch(() => null);
+  const a = res?.ok ? await res.json().catch(() => null) : null;
+  if (a) setMyStatus(a.status);
+  else if (res?.status === 403) addMessage({ type: 'system', text: '이 캐릭터는 다른 브라우저의 것이에요. 위 막대의 이름을 눌러 새로 골라 주세요' });
+}
+
+function setMyStatus(status) {
+  const was = myStatus;
+  myStatus = status;
+  gatePass = status === 'approved';
+  if (status === 'approved' && was === 'pending') greetAtGate(`${me?.name ?? ''}님, 승인됐어요! 들어가세요~`);
+  if (status === 'pending' && was !== 'pending') addMessage({ type: 'system', text: '입장 요청을 보냈어요. 대표님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요 (로비 · 밖은 그냥 다녀도 돼요)' });
+  if (status === 'denied') addMessage({ type: 'system', text: '입장이 거절됐어요' });
+  updateHint();
+}
+
+// 대표: 입장 요청 목록 — 기다리는 사람마다 승인 · 거절, 아래에 승인된 사람 수
+async function renderAdmin() {
+  if (!hub || !adminKey) return;
+  const res = await api('/admin/list', {}).catch(() => null);
+  if (!res?.ok) return;
+  const { accounts } = await res.json();
+  $('join-list')?.remove();
+  const box = el('div', 'join-list');
+  box.id = 'join-list';
+  const waiting = accounts.filter((a) => a.status === 'pending');
+  for (const a of waiting) {
+    const card = el('div', 'approval');
+    card.append(el('div', 'approval-title', `입장 요청 · ${a.name}`), el('div', 'approval-text', `${a.gender === 'f' ? '여' : '남'} · ${new Date(a.at).toLocaleString('ko-KR')}`));
+    const row = el('div', 'row');
+    for (const [label, cls, allow] of [['거절', 'btn bad', false], ['승인', 'btn main', true]]) {
+      const b = el('button', cls, label);
+      b.type = 'button';
+      b.onclick = async () => { b.disabled = true; await api('/admin/decide', { id: a.id, allow }); renderAdmin(); };
+      row.append(b);
+    }
+    card.append(row);
+    box.append(card);
+  }
+  const ok = accounts.filter((a) => a.status === 'approved').length;
+  box.append(el('div', 'join-sum', `승인된 사람 ${ok}명${waiting.length ? ` · 기다리는 사람 ${waiting.length}명` : ''}`));
+  $('approvals').prepend(box);
 }
 
 // 흡연 부스에서 담배를 피운다(나 · 같이 있는 사람): 손에 담배(끝이 깜빡인다), 서 있으면 가끔 입으로 가져가 후— 하고 내뿜고, 연기가 오른다
@@ -2715,7 +2796,9 @@ function updateHint() {
   } else if (t?.kind === 'tenant') {
     text = `E ${t.tenant.name} 새 소식 보기`;
   } else if (t?.kind === 'gate') {
-    text = gatePass ? 'E 출입증 찍기' : 'E 출입증 찍기 · 오늘 비밀번호가 필요해요';
+    text = gatePass ? 'E 출입증 찍기'
+      : !hub ? 'E 출입증 찍기 · 오늘 비밀번호가 필요해요'
+        : myStatus === 'denied' ? '입장이 거절됐어요' : '대표님이 승인하면 들어갈 수 있어요';
   } else if (t?.kind === 'link') {
     text = t.to === OUT ? 'E 밖으로 나가기 · 흡연 구역' : `E 엘리베이터 · ${floorName(t.to)} 사무실로`;
   } else if (t?.kind === 'stairs' && player.floor === OUT) {
@@ -2767,7 +2850,7 @@ function refreshPerson(id) {
   const state = people.get(id);
   if (!state) return;
   const now = performance.now();
-  const approvals = $('approvals').children.length;
+  const approvals = $('approvals').querySelectorAll(':scope > .approval').length;
   const trip = trips.get(id);
   for (const item of overlayItems) {
     if (item.id !== id) continue;
@@ -2861,7 +2944,7 @@ function setMeeting(on) {
 
 function updateHud() {
   const working = [...people.values()].filter((s) => s.working && !s.person.human).length;
-  const approvals = $('approvals').children.length;
+  const approvals = $('approvals').querySelectorAll(':scope > .approval').length;
   $('hud-conn').textContent = connected ? '연결됨' : '연결 끊김';
   $('hud').classList.toggle('off', !connected);
   $('hud-work').textContent = busy ? `일하는 중 ${working}명${queued ? ` · 대기 ${queued}건` : ''}` : '쉬는 중';
@@ -3591,6 +3674,11 @@ function handle(event) {
       applyMe();
       hub = Boolean(event.hub);
       applyHub();
+      if (hub) { // 출입은 비밀번호가 아니라 대표 승인 — 내 입장 상태로
+        gatePass = myStatus === 'approved';
+        joinHub();
+        renderAdmin();
+      }
       for (const id of [...others.keys()]) removeOther(id);
       for (const p of event.players ?? []) upsertOther(p);
       buildTabs();
@@ -3626,6 +3714,10 @@ function handle(event) {
       break;
     case 'leave':
       removeOther(event.id);
+      break;
+    case 'join': // 건물 입장 요청 · 승인
+      if (event.id === me?.id) setMyStatus(event.status);
+      if (adminKey) renderAdmin();
       break;
     case 'chat':
     case 'system':

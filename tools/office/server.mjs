@@ -7,7 +7,7 @@ import net from 'node:net';
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { query } from '@anthropic-ai/claude-agent-sdk';
@@ -244,6 +244,63 @@ setInterval(() => {
   const old = Date.now() - 12_000;
   for (const [id, p] of players) if (p.at < old) { players.delete(id); emit({ type: 'leave', id }); }
 }, 4000);
+
+// ── 건물 입장 (건물 모드) ───────────────────────────────
+// 캐릭터를 고르면 입장 요청이 된다(/join). 로비 · 밖은 누구나 걷지만, 출입 게이트 안(사무실)은 대표가 승인한 사람만 들어간다.
+// 사람마다 브라우저가 만든 비밀 열쇠(key)를 같이 보낸다 — id 는 같이 있는 사람에게 보이니 id 만으로는 남의 자리를 쓸 수 있다.
+// 대표는 건물 주소 끝에 #admin=<대표 열쇠> 를 붙여 한 번 열면 그 브라우저가 대표 — 입장 요청을 보고 승인 · 거절한다.
+// 대표 열쇠는 OFFICE_ADMIN_KEY, 없으면 처음 켤 때 만들어 .hub.json 에 두고 로그에 한 번 찍는다
+const HUB_FILE = path.join(DATA, '.hub.json');
+const hubState = { adminKey: '', accounts: {} };
+const saveHub = () => writeFile(HUB_FILE, JSON.stringify(hubState)).catch(() => {});
+if (HUB) {
+  try { Object.assign(hubState, JSON.parse(await readFile(HUB_FILE, 'utf8'))); } catch { /* 처음 켰다 */ }
+  if (process.env.OFFICE_ADMIN_KEY) hubState.adminKey = process.env.OFFICE_ADMIN_KEY;
+  if (!hubState.adminKey) {
+    hubState.adminKey = randomBytes(18).toString('hex');
+    saveHub();
+    console.log(`대표 열쇠 — 건물 주소 끝에 #admin=${hubState.adminKey} 를 붙여 한 번 연다`);
+  }
+}
+const keyHash = (k) => createHash('sha256').update(String(k)).digest('hex');
+const isAdmin = (req) => HUB && Boolean(hubState.adminKey) && req?.headers['x-office-admin'] === hubState.adminKey;
+const accountOf = (req) => {
+  const a = hubState.accounts[String(req?.headers['x-office-me'] ?? '')];
+  return a && a.keyHash === keyHash(req.headers['x-office-key'] ?? '') ? a : null;
+};
+const publicAccount = (a) => ({ id: a.id, name: a.name, gender: a.gender, status: a.status, at: a.at });
+const asJson = (data, status = 200) => ({ status, type: 'application/json; charset=utf-8', body: JSON.stringify(data) });
+
+function joinHub(req, b) {
+  const id = String(b.id ?? '');
+  const key = String(b.key ?? '');
+  if (!/^[0-9a-f-]{8,40}$/i.test(id) || key.length < 16 || key.length > 80) return { status: 400, body: '잘못된 요청' };
+  let a = hubState.accounts[id];
+  if (a && a.keyHash !== keyHash(key)) return { status: 403, body: '다른 사람의 자리예요' };
+  const name = cleanName(b.name) || '손님';
+  const gender = b.gender === 'f' ? 'f' : 'm';
+  if (!a) {
+    if (Object.values(hubState.accounts).filter((v) => v.status === 'pending').length >= 100) return { status: 429, body: '입장 요청이 너무 많아요. 나중에 다시 와 주세요' };
+    a = { id, keyHash: keyHash(key), name, gender, status: 'pending', at: Date.now() };
+    hubState.accounts[id] = a;
+  } else {
+    a.name = name;
+    a.gender = gender;
+  }
+  if (isAdmin(req)) a.status = 'approved'; // 대표 자신
+  saveHub();
+  emit({ type: 'join', ...publicAccount(a) });
+  return asJson(publicAccount(a));
+}
+
+function decideJoin(b) {
+  const a = hubState.accounts[String(b.id ?? '')];
+  if (!a) return { status: 404, body: '없는 요청' };
+  a.status = b.allow ? 'approved' : 'denied';
+  saveHub();
+  emit({ type: 'join', ...publicAccount(a) });
+  return asJson(publicAccount(a));
+}
 
 function step(id, kind, text) {
   const flat = String(text ?? '').trim();
@@ -1162,11 +1219,27 @@ function fromHook(h) {
   }
 }
 
-async function handlePost(pathname, body, res) {
-  if (HUB && pathname !== '/move' && pathname !== '/gate') return reply(res, 403, '건물 서버에서는 못 해요 - 일 맡기기 · 결재는 각자 PC 의 사무실에서');
+const HUB_POSTS = new Set(['/move', '/gate', '/join', '/admin/list', '/admin/decide']);
+const send = (res, r) => reply(res, r.status, r.body, r.type);
+
+async function handlePost(pathname, body, res, req = null) {
+  if (HUB && !HUB_POSTS.has(pathname)) return reply(res, 403, '건물 서버에서는 못 해요 - 일 맡기기 · 결재는 각자 PC 의 사무실에서');
+  if (HUB && pathname === '/gate') { // 출입 게이트: 대표가 승인한 사람만 (비밀번호 없음)
+    const a = accountOf(req);
+    if (isAdmin(req) || a?.status === 'approved') return send(res, asJson({ ok: true, message: '들어가세요~' }));
+    const message = a?.status === 'denied' ? '입장이 거절됐어요' : a ? '대표님 승인을 기다리는 중이에요' : '캐릭터를 먼저 골라 주세요';
+    return send(res, asJson({ ok: false, pending: a?.status === 'pending', message }, 403));
+  }
+  if (pathname.startsWith('/admin/') && !isAdmin(req)) return reply(res, 403, '대표만 할 수 있어요');
   switch (pathname) {
     case '/move':
       return movePlayer(body) ? reply(res, 200, 'ok') : reply(res, 400, '잘못된 자리');
+    case '/join':
+      return send(res, joinHub(req, body));
+    case '/admin/list':
+      return send(res, asJson({ accounts: Object.values(hubState.accounts).map(publicAccount).sort((a, b) => b.at - a.at) }));
+    case '/admin/decide':
+      return send(res, decideJoin(body));
     case '/chat': {
       if (NO_STAFF) return reply(res, 403, '직원이 없는 사무실이에요. 이 폴더의 .claude 가 지워져서 일을 맡길 수 없어요');
       const text = String(body.text ?? '').trim().slice(0, 8000);
@@ -1253,7 +1326,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST') {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
       if (req.headers.origin && !ORIGINS.has(req.headers.origin)) return reply(res, 403, '다른 사이트에서 온 요청');
-      return await handlePost(url.pathname, await readJson(req), res);
+      return await handlePost(url.pathname, await readJson(req), res, req);
     }
     return reply(res, 404, 'not found');
   } catch (err) {
