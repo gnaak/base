@@ -62,7 +62,15 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(lifespan=lifespan)
+    # 운영에서는 API 설명서(/docs · /redoc · /openapi.json)를 닫는다 —
+    # 공격자에게 전체 API 지도를 보여줄 이유가 없다. 로컬·테스트에서는 그대로 연다.
+    docs_disabled = settings.env == "prod"
+    app = FastAPI(
+        lifespan=lifespan,
+        docs_url=None if docs_disabled else "/docs",
+        redoc_url=None if docs_disabled else "/redoc",
+        openapi_url=None if docs_disabled else "/openapi.json",
+    )
 
     # 1. 예외 핸들러 등록 (가장 먼저 혹은 미들웨어 직후에 등록 권장)
     setup_exceptions(app)

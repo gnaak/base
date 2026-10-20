@@ -102,7 +102,8 @@ class RawEnv(BaseSettings):
     # `user_info` 쿠키를 직접 읽는 구조라 원래 same-site를 전제하므로, 대부분 lax 로 충분하다.
     #
     # ⚠️ `none` 은 `Secure` 가 함께 있어야 브라우저가 받아준다(= HTTPS 필수).
-    #    그리고 켜는 순간 CSRF 토큰이나 Origin 검증을 따로 붙여야 한다.
+    #    그리고 켜는 순간 CSRF 방어(Origin 검증 등)를 **직접** 붙여야 한다 — 템플릿엔 자동으로
+    #    안 붙고, CORS 설정만으로는 막히지 않는다.
     cookie_samesite: str = "lax"
 
     # 팀즈 웹후크 — 운영에서 처리 못 한 에러(500)를 팀즈로 보낸다 (core/utils/teams.py). 비우면 안 보낸다.
@@ -354,7 +355,9 @@ class Settings:
             warnings.append(
                 "cookie_samesite=none 입니다. 브라우저의 CSRF 기본 방어가 꺼집니다 — "
                 "악성 사이트가 사용자의 브라우저를 시켜 이 API를 호출하면 쿠키가 그대로 실립니다. "
-                "프론트·백엔드가 정말 다른 사이트인지 확인하고, 맞다면 CSRF 토큰이나 Origin 검증을 붙이세요."
+                "CORS 설정만으로는 막히지 않습니다 — "
+                "프론트·백엔드가 정말 다른 사이트인지 확인하고, 맞다면 "
+                "CSRF 토큰이나 Origin 검증을 붙이세요."
             )
             if not self.cookie_secure:
                 warnings.append(
