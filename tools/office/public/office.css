@@ -194,7 +194,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .admin-item .btn { padding: 4px 9px; font-size: 12px; }
 .admin-more { margin: 0 8px 8px; padding: 6px 4px; border: 0; background: transparent; color: var(--sub); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 /* 회원 관리 창 */
-.gate-modal.members-modal { width: max(60%, min(380px, 94%)); }
+.gate-modal.members-modal { width: min(560px, 94%); }
 .members-modal .mem-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }
 .members-modal .mem-group { margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--sub); }
 .members-modal .mem-group:first-child { margin-top: 0; }
