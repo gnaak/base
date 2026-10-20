@@ -359,10 +359,22 @@ function projectsOf(owner) {
   for (const r of roomsOf(owner)) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, deletable: Boolean(r.deletable) });
   return [...list.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
 }
+// PC 가 알려 준 프로젝트 정보(hello · project 소식) — 이름 · 지우기 가능 · 단계. 다른 사람 화면에도 가니 글자 · 숫자를 다듬는다
+function applyProject(room, p) {
+  if (!p || typeof p !== 'object') return;
+  room.project.name = cleanProject(p.name) || room.project.name;
+  room.deletable = Boolean(p.deletable);
+  const s = p.stage;
+  const int = (v) => Math.max(0, Math.min(99, Math.trunc(Number(v)) || 0));
+  room.project.stage = s && typeof s === 'object' ? {
+    done: int(s.done), total: int(s.total),
+    now: s.now ? { n: int(s.now.n), name: cleanProject(s.now.name), state: ['doing', 'failed', 'todo'].includes(s.now.state) ? s.now.state : 'todo' } : null,
+  } : null;
+}
 // 층별 안내: 켜진 방들
 function directoryList() {
   return [...rooms.values()].filter((r) => r.pull).map((r) => ({
-    owner: hubState.accounts[r.owner]?.name ?? '손님', project: r.project.name, busy: r.busy, working: r.working.size,
+    owner: hubState.accounts[r.owner]?.name ?? '손님', project: r.project.name, busy: r.busy, working: r.working.size, stage: r.project.stage ?? null,
   })).sort((a, b) => b.working - a.working || a.owner.localeCompare(b.owner));
 }
 let directoryTimer = null;
@@ -509,8 +521,11 @@ async function handleRelay(req, res, url) {
         if (Array.isArray(ev.projects)) room.known = ev.projects.slice(0, 30).map((p) => ({ id: String(p?.id ?? '').slice(0, 40), name: cleanProject(p?.name) })).filter((p) => p.id);
         room.working = new Set(Array.isArray(ev.working) ? ev.working : []);
         room.busy = Boolean(ev.busy);
-        room.deletable = Boolean(ev.project?.deletable);
+        applyProject(room, ev.project);
         for (const v of room.viewers) writeSse(v, viewHello(room));
+        projectsChanged(owner);
+      } else if (ev?.type === 'project') { // 이름 · 단계가 바뀌었다
+        applyProject(room, ev.project);
         projectsChanged(owner);
       } else if (ev?.type && !['move', 'leave', 'say', 'join', 'directory', 'projects'].includes(ev.type)) {
         if (ev.type === 'work') { if (ev.working && !ev.talk) room.working.add(ev.id); else room.working.delete(ev.id); directoryChanged(); }
@@ -531,15 +546,29 @@ async function handleRelay(req, res, url) {
 const BASE_HOME = path.join(homedir(), '.base');
 const HUB_LINK = process.env.OFFICE_HUB_LINK || path.join(BASE_HOME, 'hub.json'); // 시험용 서버는 따로
 const PROJECTS_FILE = process.env.OFFICE_PROJECTS_FILE || path.join(BASE_HOME, 'projects.json');
-// 이 사무실의 프로젝트: id 는 폴더 경로로, 이름은 PROJECT.md 맨 위 제목(# …) — 기획 전이면 폴더 이름
+// 이 사무실의 프로젝트: id 는 폴더 경로로, 이름은 PROJECT.md 맨 위 제목(# PROJECT: …) — 기획 전이면 폴더 이름. stage 는 PROGRESS.md 의 phase 진행
 function projectInfo() {
   const id = createHash('sha1').update(REPO.toLowerCase()).digest('hex').slice(0, 12);
   let name = path.basename(REPO);
   try {
-    const m = readFileSync(path.join(REPO, 'PROJECT.md'), 'utf8').match(/^#\s+(.+?)\s*$/m);
+    const m = readFileSync(path.join(REPO, 'PROJECT.md'), 'utf8').match(/^#\s+(?:PROJECT\s*:\s*)?(.+?)\s*$/im);
     if (m) name = m[1].slice(0, 40);
   } catch { /* 기획 전 */ }
-  return { id, name, deletable: existsSync(FROM_HUB) };
+  return { id, name, deletable: existsSync(FROM_HUB), stage: stageOf() };
+}
+// PROGRESS.md (plan 스킬 양식): "## phase N: 이름" 아래 "- 상태: ⬜ 대기 / 🔄 진행중 / ✅ 완료 / ❌ 실패".
+// 몇 개 끝났는지와 지금 phase — 진행중 > 실패 > 첫 대기 순 (다 끝났으면 now 없음). 기획 전이면 null
+function stageOf() {
+  let text = '';
+  try { text = readFileSync(path.join(REPO, 'PROGRESS.md'), 'utf8'); } catch { return null; }
+  const phases = [...text.matchAll(/^##\s*phase\s*(\d+)\s*[:：]\s*(.+?)\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/gim)].map(([, n, title, body]) => {
+    const s = body.match(/상태\s*:\s*(.+)/)?.[1] ?? '';
+    const state = /✅|완료/.test(s) ? 'done' : /🔄|진행/.test(s) ? 'doing' : /❌|실패/.test(s) ? 'failed' : 'todo';
+    return { n: Number(n), name: title.slice(0, 40), state };
+  });
+  if (!phases.length) return null;
+  const now = phases.find((p) => p.state === 'doing') ?? phases.find((p) => p.state === 'failed') ?? phases.find((p) => p.state === 'todo') ?? null;
+  return { done: phases.filter((p) => p.state === 'done').length, total: phases.length, now };
 }
 // 건물 설치 줄(install.ps1 · install.sh)이 받은 폴더에 남기는 표시 — 건물 화면의 "프로젝트 지우기" 는 이 폴더만 지운다
 const FROM_HUB = path.join(REPO, '.claude', 'autopilot', 'from-hub');
@@ -549,7 +578,9 @@ const FROM_HUB = path.join(REPO, '.claude', 'autopilot', 'from-hub');
 function deleteProject(body) {
   const me = projectInfo();
   if (!me.deletable) return { status: 403, body: '건물 설치로 받은 폴더만 지울 수 있어요. 이 폴더는 사무실을 끄고(node scripts/office.mjs stop) 직접 지워 주세요' };
-  if (String(body?.confirm ?? '').trim() !== me.name) return { status: 400, body: '프로젝트 이름이 달라요' };
+  // 이름은 기획(PROJECT.md) 중에 바뀐다 — 지금 이름 · 건물에 마지막으로 알린 이름 · 폴더 이름 중 하나면 된다
+  const names = [me.name, link?.project?.name, path.basename(REPO)];
+  if (!names.includes(String(body?.confirm ?? '').trim())) return { status: 400, body: '프로젝트 이름이 달라요' };
   try { // 이 PC 의 프로젝트 목록에서 빼기
     const list = JSON.parse(readFileSync(PROJECTS_FILE, 'utf8'));
     if (Array.isArray(list)) writeFileSync(PROJECTS_FILE, `${JSON.stringify(list.filter((x) => x?.id !== me.id), null, 2)}
@@ -616,6 +647,18 @@ async function relayCommand(cmd) {
   return relayPush([{ type: 'reply', rid: cmd.rid, status: out.status, ctype: out.type, body: out.body }]);
 }
 
+// 이름(기획하면 PROJECT.md 제목)과 단계(PROGRESS.md)는 일하는 중에 바뀐다 — 10초마다 보고 달라졌으면 건물에 다시 알린다 (층별 안내 · 내 프로젝트 칩)
+let sentProject = '';
+setInterval(() => {
+  if (!link) return;
+  const project = projectInfo();
+  const now = JSON.stringify(project);
+  if (now === sentProject) return;
+  sentProject = now;
+  link.project = project;
+  relayQueue({ type: 'project', project });
+}, 10_000).unref();
+
 async function runRelay() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let wait = 1000;
@@ -628,6 +671,7 @@ async function runRelay() {
     const project = projectInfo();
     knownProjects(true);
     link = { hub: saved.hub, runnerKey: saved.runnerKey, project };
+    sentProject = JSON.stringify(project); // 붙을 때 hello 가 싣고 간다
     try {
       const res = await fetch(`${link.hub}/relay/pull?${linkQuery()}&n=${encodeURIComponent(project.name)}`, { headers: { Accept: 'text/event-stream' } });
       if (res.status === 403) { // 건물이 이 PC 열쇠를 모른다 — 새 코드로 connect 할 때까지 기다린다
