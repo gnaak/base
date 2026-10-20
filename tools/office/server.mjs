@@ -41,7 +41,7 @@ const STAFF = new Map(ORG.staff.map((s) => [s.id, s]));
 // .claude 가 지워진 폴더(받은 폴더 잠금에서 3번 틀림) — 에이전트 · 훅 · 스킬 · 설정이 하나도 없다 (기록만 남은 autopilot/ 은 찌꺼기).
 // 그러면 직원이 없는 사무실: 화면엔 대표만, 일은 못 맡긴다. 직원 명부(staff.json)는 저장소에 남아 있지만 보여 주지 않는다
 const claudeGone = () => !['agents', 'hooks', 'skills', 'commands', 'settings.json'].some((n) => existsSync(path.join(REPO, '.claude', n)));
-const NO_STAFF = claudeGone();
+const NO_STAFF = !HUB && claudeGone(); // 건물 서버엔 .claude 가 없다 — 일은 안 맡지만 명부의 직원은 그대로 보인다
 const ORG_VIEW = NO_STAFF ? { ...ORG, staff: ORG.staff.filter((s) => s.human), noStaff: true } : ORG;
 if (NO_STAFF && existsSync(path.join(REPO, '.claude'))) { // 지울 때 켜져 있던 사무실이 잡고 있던 기록 폴더 — 그 서버가 꺼지면 풀린다. 몇 번 다시 지워 본다
   let tries = 0;
