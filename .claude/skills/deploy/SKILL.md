@@ -35,6 +35,7 @@ deploy.sh: 새 릴리스 → 마이그레이션 → 인증서 · real IP → 전
 | 처음 올린다 · 앞단을 고른다 · 바꾼다 | 아래 "배포해줘" + `edge`(`infra/terraform.tfvars`, 없으면 cloudflare) 에 따라 `references/cloudflare.md` / `references/aws.md` |
 | CI deploy 잡 실패 · 사이트 에러 코드 · 세션 · 429 · 업로드 | `references/troubleshoot.md` |
 | 되돌리고 싶다 · 마이그레이션이 이전 코드와 맞나 | `references/rollback.md` |
+| 사무실(`tools/office`)을 건물 서버에 올린다 | `tools/office/README.md` "건물 서버에 올리기" — 이 스킬의 CI 배포와 별개 |
 
 ## "배포해줘" — 처음 올리기를 진행한다
 

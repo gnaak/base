@@ -170,7 +170,7 @@ AWS 키 · 도메인 · 앞단 고르기처럼 사람이 할 일에서만 멈추
 키는 내 PC 의 `infra/.env` 에만 있고 운영 `.env` 는 SSM 에서 만들어진다.
 
 **건물** — 사무실 서버를 `OFFICE_HUB=1` 로 nginx 뒤에 띄운다 (Docker 없이 systemd). 템플릿 압축본(`git archive`)을 건물에 올려 두면
-설치 한 줄이 그걸 받아 간다 — base 를 고치면 다시 올린다. 절차는 [`tools/office/README.md`](tools/office/README.md) "같이 쓰기".
+설치 한 줄이 그걸 받아 간다 — base 를 고치면 다시 올린다. 서버 위치 · 올리는 순서는 [`tools/office/README.md`](tools/office/README.md) "건물 서버에 올리기".
 
 ## 8. 트러블슈팅
 

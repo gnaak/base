@@ -175,6 +175,30 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 | `OFFICE_ADMIN_KEY` | 여왕개미 열쇠 (없으면 처음 켤 때 만든다) |
 | `OFFICE_GOOGLE_VERIFY` · `OFFICE_NAVER_VERIFY` | 검색 등록 확인 값 (구글 서치 콘솔 · 네이버 서치어드바이저가 주는 메타 태그의 content) — 첫 화면 · 소개 페이지에 메타로 |
 
+### 건물 서버에 올리기
+
+템플릿의 "배포해줘"(CI → AWS)와 별개다 — 건물 서버엔 git 도 CI 도 없다. 바뀐 파일을 올리고 서비스를 다시 켠다.
+우리 건물은 **ant.chatbase.kr** — chatbase EC2 에 세 번째 앱으로 같이 산다 (Cloudflare 프록시 뒤 · nginx 는 80 만).
+
+| 무엇 | 어디 |
+| --- | --- |
+| 접속 | `ssh -i <키> ubuntu@<서버 IP>` — 키는 대표 PC 의 `Downloads\chatbase.pem`. IP 는 AWS 콘솔 EC2 의 chatbase 인스턴스 (접속해 본 PC 는 `~/.ssh/known_hosts`). Cloudflare 뒤 원래 주소라 여기 적지 않는다 |
+| 코드 | `/srv/ant/tools/office` · `/srv/ant/scripts/office.mjs` — git clone 이 아니다 |
+| 서비스 | `ant-office.service` (`node server.mjs` · `127.0.0.1:8888` · 환경 변수는 유닛 파일에) · 로그 `sudo journalctl -u ant-office -f` |
+| nginx | `/etc/nginx/sites-available/ant` — 고치면 `reload` 만 (`restart` 는 chatbase 를 잠깐 끊는다) |
+| 건드리지 않는 것 | `.hub.json`(계정 · 승인 · PC 열쇠) · 같은 서버의 `fastapi`(chatbase) · `toss` |
+
+Claude 에게 "사무실 건물에 배포해줘" 하면 이 순서로 한다.
+
+1. 커밋한 뒤 `git archive --format=tar.gz -o tools/office/template.tar.gz HEAD` — 설치 줄이 받아 갈 압축본
+2. 서버 파일과 로컬 작업 폴더 파일의 `sha1sum` 을 비교해 바뀐 것만 고른다 (작업 폴더 그대로 · Windows 줄바꿈으로 올라가 있다). 저장소에서 지운 파일은 서버에서도 지운다
+3. 바뀐 파일 + `template.tar.gz` 를 tgz 로 묶어 `scp` → 서버 `/tmp`
+4. 서버에서 지금 파일을 `~/ant-backups/ant-<시각>.tgz` 로 백업하고 `/srv/ant` 에 푼다
+5. `package-lock.json` 이 바뀌었으면 `cd /srv/ant/tools/office && npm ci --omit=dev`
+6. `sudo systemctl restart ant-office` → `https://ant.chatbase.kr/about` 200 · 로그에 `개미AI 사무실: http://localhost:8888`. 접속 중인 사람은 몇 초 끊겼다가 다시 붙는다
+
+되돌리기는 `~/ant-backups/` 의 묶음을 `/srv/ant` 에 풀고 다시 켠다.
+
 ## VS Code 에서 시킨 일도 보이게 (선택)
 
 `.claude/settings.local.json` 에 아래 훅을 더하면 VS Code 의 Claude Code 가 직원을 부를 때도 사무실의 직원이 움직인다.
