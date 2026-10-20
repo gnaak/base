@@ -356,7 +356,7 @@ const roomState = (room) => ({ online: Boolean(room?.pull), project: room?.proje
 function projectsOf(owner) {
   const list = new Map();
   for (const r of roomsOf(owner)) for (const p of r.known) if (!list.has(p.id)) list.set(p.id, { id: p.id, name: p.name, online: false, busy: false });
-  for (const r of roomsOf(owner)) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, deletable: Boolean(r.deletable) });
+  for (const r of roomsOf(owner)) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, deletable: Boolean(r.deletable), dbs: r.project.dbs ?? [] });
   return [...list.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
 }
 // PC 가 알려 준 프로젝트 정보(hello · project 소식) — 이름 · 지우기 가능 · 단계. 다른 사람 화면에도 가니 글자 · 숫자를 다듬는다
@@ -364,6 +364,7 @@ function applyProject(room, p) {
   if (!p || typeof p !== 'object') return;
   room.project.name = cleanProject(p.name) || room.project.name;
   room.deletable = Boolean(p.deletable);
+  room.project.dbs = Array.isArray(p.dbs) ? p.dbs.filter((n) => typeof n === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(n)).slice(0, 5) : []; // 지우기 창에만 (주인 화면)
   const s = p.stage;
   const int = (v) => Math.max(0, Math.min(99, Math.trunc(Number(v)) || 0));
   room.project.stage = s && typeof s === 'object' ? {
@@ -579,7 +580,45 @@ function projectInfo() {
     const m = readFileSync(path.join(REPO, 'PROJECT.md'), 'utf8').match(/^#\s+(?:PROJECT\s*:\s*)?(.+?)\s*$/im);
     if (m) name = m[1].slice(0, 40);
   } catch { /* 기획 전 */ }
-  return { id, name, deletable: existsSync(FROM_HUB), stage: stageOf() };
+  return { id, name, deletable: existsSync(FROM_HUB), stage: stageOf(), dbs: dbNamesOf(REPO) };
+}
+// 그 프로젝트의 로컬 MySQL DB 이름 (/start 가 만든 셋) — backend/.env 의 local_mysql_db · test_mysql_db 와 frontend/e2e/env.ts 의 e2e DB.
+// 그 두 줄만 본다 (다른 값 · 비밀값은 꺼내지 않는다). 템플릿 기본 이름은 여러 프로젝트가 같이 쓰니 뺀다 — prepare_local 의 KEEP_DBS 와 같다
+const TEMPLATE_DBS = new Set(['db_example', 'db_base', 'db_base_test', 'db_base_e2e']);
+function dbNamesOf(dir) {
+  const names = [];
+  try {
+    for (const m of readFileSync(path.join(dir, 'backend', '.env'), 'utf8').matchAll(/^(?:local_mysql_db|test_mysql_db)=([A-Za-z0-9_]{1,64})\s*$/gm)) names.push(m[1]);
+  } catch { /* 아직 /start 전 */ }
+  try {
+    const m = readFileSync(path.join(dir, 'frontend', 'e2e', 'env.ts'), 'utf8').match(/E2E_MYSQL_DB\s*\?\?\s*["']([A-Za-z0-9_]{1,64})["']/);
+    if (m) names.push(m[1]);
+  } catch { /* e2e 를 뺀 프로젝트 */ }
+  return [...new Set(names)].filter((n) => !TEMPLATE_DBS.has(n.toLowerCase()));
+}
+// 프로젝트 지우기의 "DB 도 지우기" — 이 PC 의 다른 프로젝트(~/.base/projects.json)가 같은 이름을 쓰면 남긴다. 지우기는 그 프로젝트의 backend 로 (prepare_local)
+function dropDatabases(names) {
+  const others = new Set();
+  try {
+    for (const p of JSON.parse(readFileSync(PROJECTS_FILE, 'utf8'))) {
+      if (p?.path && path.resolve(p.path).toLowerCase() !== REPO.toLowerCase()) for (const n of dbNamesOf(p.path)) others.add(n);
+    }
+  } catch { /* 목록이 없다 */ }
+  const kept = names.filter((n) => others.has(n));
+  const drop = names.filter((n) => !others.has(n));
+  if (!drop.length) return { dropped: [], kept, failed: '' };
+  try {
+    const out = execFileSync('uv', ['--directory', 'backend', 'run', 'python', '-m', 'scripts.prepare_local', 'drop-databases', ...drop], {
+      cwd: REPO, encoding: 'utf8', timeout: 90_000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { dropped: [...out.matchAll(/^DB 지움 (\S+)/gm)].map((m) => m[1]), kept, failed: '' };
+  } catch (err) {
+    const out = String(err?.stdout || err?.stderr || err?.message || err).trim();
+    const why = err?.code === 'ENOENT' ? 'uv 를 찾지 못했어요'
+      : /invalid choice: 'drop-databases'/.test(out) ? '이 프로젝트의 backend/scripts/prepare_local.py 가 DB 지우기를 모르는 옛 버전이에요'
+        : out.split('\n').pop();
+    return { dropped: [], kept, failed: why.slice(0, 200) };
+  }
 }
 // PROGRESS.md (plan 스킬 양식): "## phase N: 이름" 아래 "- 상태: ⬜ 대기 / 🔄 진행중 / ✅ 완료 / ❌ 실패".
 // 몇 개 끝났는지와 지금 phase — 진행중 > 실패 > 첫 대기 순 (다 끝났으면 now 없음). 기획 전이면 null
@@ -606,15 +645,19 @@ function deleteProject(body) {
   // 이름은 기획(PROJECT.md) 중에 바뀐다 — 지금 이름 · 건물에 마지막으로 알린 이름 · 폴더 이름 중 하나면 된다
   const names = [me.name, link?.project?.name, path.basename(REPO)];
   if (!names.includes(String(body?.confirm ?? '').trim())) return { status: 400, body: '프로젝트 이름이 달라요' };
+  // 이 프로젝트의 개발 서버(백엔드 · 프론트)는 폴더 맨 위를 작업 폴더로 잡고 돈다 — 그대로면 Windows 가 하나도 못 지운다. 먼저 끈다
+  // (DB 에 붙은 연결도 같이 끊긴다)
+  if (existsSync(path.join(REPO, 'scripts', 'dev.mjs'))) {
+    try { execFileSync(process.execPath, ['scripts/dev.mjs', 'stop'], { cwd: REPO, stdio: 'ignore', timeout: 20_000, windowsHide: true }); } catch { /* 안 떠 있다 */ }
+  }
+  // DB 는 폴더를 지우기 전에 — 지우는 데 그 프로젝트의 backend 가 필요하다. 못 지우면 폴더도 그대로 두고 멈춘다 (폴더가 없으면 DB 를 지울 길이 없다)
+  const db = body?.dropDb && me.dbs.length ? dropDatabases(me.dbs) : { dropped: [], kept: [], failed: '' };
+  if (db.failed) return { status: 409, body: `DB 를 못 지워서 멈췄어요 (${db.failed}). 폴더만 지우려면 'MySQL DB 도 지우기' 를 끄고 다시 눌러 주세요` };
   try { // 이 PC 의 프로젝트 목록에서 빼기
     const list = JSON.parse(readFileSync(PROJECTS_FILE, 'utf8'));
     if (Array.isArray(list)) writeFileSync(PROJECTS_FILE, `${JSON.stringify(list.filter((x) => x?.id !== me.id), null, 2)}
 `);
   } catch { /* 목록이 없다 */ }
-  // 이 프로젝트의 개발 서버(백엔드 · 프론트)는 폴더 맨 위를 작업 폴더로 잡고 돈다 — 그대로면 Windows 가 하나도 못 지운다. 먼저 끈다
-  if (existsSync(path.join(REPO, 'scripts', 'dev.mjs'))) {
-    try { execFileSync(process.execPath, ['scripts/dev.mjs', 'stop'], { cwd: REPO, stdio: 'ignore', timeout: 20_000, windowsHide: true }); } catch { /* 안 떠 있다 */ }
-  }
   // 청소 프로그램: 하나씩 지운다 — 잡힌 것(다른 프로그램이 연 파일 · 작업 폴더)은 건너뛰고 나머지는 다 (rmSync 한 번은 처음 막힌 데서 통째로 멈춘다).
   // git 파일은 읽기 전용이라 풀고 지운다. 1초마다 60번까지 — 남은 게 있으면 그 폴더를 연 프로그램을 닫고 사람이 지운다
   const cleaner = `
@@ -648,7 +691,7 @@ function deleteProject(body) {
     for (const ctx of runs) ctx.abort.abort();
     process.exit(0);
   }, 1500);
-  return { status: 202, body: 'ok' };
+  return { status: 202, type: 'application/json; charset=utf-8', body: JSON.stringify(db) };
 }
 // 이 PC 에서 켜졌던 프로젝트들 (add: 지금 이 사무실을 맨 앞에 적는다 — 없어진 폴더는 뺀다)
 function knownProjects(add = false) {

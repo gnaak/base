@@ -22,6 +22,8 @@
     line local_mysql_password  그 키의 줄 번호
     check                    MySQL · Redis 에 붙는지
     databases db_x db_x_test db_x_e2e
+    drop-databases db_x db_x_test db_x_e2e   이 프로젝트 DB 지우기 — 사무실의 "프로젝트 지우기" 가 부른다
+                             (템플릿 기본 · MySQL 시스템 DB 는 거부)
     redis-db                 비어 있는 번호 (1~14) 하나
 
 접속 정보는 backend/.env 의 local_* 를 쓴다 (APP_ENV 와 무관하게 로컬).
@@ -55,6 +57,12 @@ PC_KEYS = (
     "teams_webhook_url",
 )
 DB_NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
+# 지우지 않는 DB — MySQL 자체 것과 템플릿 기본 이름
+# (.env.example · e2e/env.ts 그대로면 여러 프로젝트가 같이 쓴다)
+KEEP_DBS = {
+    "mysql", "information_schema", "performance_schema", "sys",
+    "db_example", "db_base", "db_base_test", "db_base_e2e",
+}
 
 
 def _raw():
@@ -308,6 +316,30 @@ def create_databases(names: list[str]) -> int:
     return 2 if taken else 0
 
 
+def drop_databases(names: list[str]) -> int:
+    """이 프로젝트의 DB 를 지운다 — 사람이 사무실에서 프로젝트 이름을 똑같이 적고
+    "DB 도 지우기" 를 골랐을 때만 불린다.
+
+    이상한 이름 · 지우지 않는 DB(KEEP_DBS)가 하나라도 있으면 접속하기 전에 멈춘다. 없는 DB 는 건너뛴다.
+    """
+    for name in names:
+        if not DB_NAME.match(name):
+            print(f"DB 이름이 이상합니다: {name!r} (영문 · 숫자 · _ 만)")
+            return 1
+        if name.lower() in KEEP_DBS:
+            print(f"지우지 않는 DB: {name} (MySQL 것이거나 템플릿 기본 이름)")
+            return 1
+    with _mysql() as conn, conn.cursor() as cur:
+        for name in names:
+            cur.execute("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = %s", (name,))
+            if not cur.fetchone()[0]:
+                print(f"DB 없음 {name}")
+                continue
+            cur.execute(f"DROP DATABASE `{name}`")
+            print(f"DB 지움 {name}")
+    return 0
+
+
 def free_redis_db() -> int:
     """키가 하나도 없는 번호 중 가장 작은 것을 출력한다. 없으면 1."""
     if _in_memory(_raw()):
@@ -345,6 +377,8 @@ def main() -> None:
     sub.add_parser("check", help="MySQL · Redis 접속 확인")
     db = sub.add_parser("databases", help="DB 만들기 (이미 있으면 그대로)")
     db.add_argument("names", nargs="+")
+    drop = sub.add_parser("drop-databases", help="이 프로젝트 DB 지우기 (템플릿 기본 · 시스템 DB 는 거부)")
+    drop.add_argument("names", nargs="+")
     sub.add_parser("redis-db", help="비어 있는 Redis 번호")
     args = parser.parse_args()
 
@@ -366,6 +400,8 @@ def main() -> None:
         sys.exit(check())
     if args.command == "databases":
         sys.exit(create_databases(args.names))
+    if args.command == "drop-databases":
+        sys.exit(drop_databases(args.names))
     sys.exit(free_redis_db())
 
 

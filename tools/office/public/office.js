@@ -2555,16 +2555,31 @@ function openDeleteProject(p) {
   go.type = 'submit';
   go.disabled = true;
   input.addEventListener('input', () => { go.disabled = input.value.trim() !== p.name; });
-  box.append(el('p', '', `내 PC 의 '${p.name}' 프로젝트 폴더를 통째로 지워요. 되돌릴 수 없어요. 지우려면 프로젝트 이름을 똑같이 적어 주세요`), input, msg, go);
+  // 그 프로젝트의 로컬 MySQL DB (/start 가 만든 것) — 고르면 같이 지운다. 이 PC 의 다른 프로젝트가 같은 이름을 쓰면 PC 가 남긴다
+  const dbs = p.dbs ?? [];
+  const dropDb = el('input');
+  dropDb.type = 'checkbox';
+  dropDb.checked = true;
+  const dbRow = el('label', 'del-db');
+  dbRow.append(dropDb, el('span', '', `MySQL DB 도 지우기 - ${dbs.join(' · ')}`));
+  box.append(el('p', '', `내 PC 의 '${p.name}' 프로젝트 폴더를 통째로 지워요. 되돌릴 수 없어요. 지우려면 프로젝트 이름을 똑같이 적어 주세요`), input, msg,
+    ...(dbs.length ? [dbRow] : []), el('p', 'pc-note', '배포한 서버 · GitHub 저장소는 그대로 남아요'), go);
   box.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (go.disabled) return;
     go.disabled = true;
-    const res = await api('/project/delete', { confirm: input.value.trim() }, p.id).catch(() => null);
+    go.textContent = '지우는 중…';
+    const res = await api('/project/delete', { confirm: input.value.trim(), dropDb: dbs.length > 0 && dropDb.checked }, p.id).catch(() => null);
     if (res?.status === 202) {
+      const r = await res.json().catch(() => ({}));
       close();
-      addMessage({ type: 'system', text: `'${p.name}' 프로젝트를 지웠어요. 폴더는 몇 초 뒤에 사라져요 (그 폴더를 연 VS Code · 터미널이 있으면 일부가 남아요 — 닫고 직접 지워 주세요)` });
+      const db = [
+        r.dropped?.length ? `DB ${r.dropped.join(' · ')} 도 지웠어요` : '',
+        r.kept?.length ? `DB ${r.kept.join(' · ')} 는 이 PC 의 다른 프로젝트도 써서 남겼어요` : '',
+      ].filter(Boolean).join(' · ');
+      addMessage({ type: 'system', text: `'${p.name}' 프로젝트를 지웠어요. ${db ? `${db}. ` : ''}폴더는 몇 초 뒤에 사라져요 (그 폴더를 연 VS Code · 터미널이 있으면 일부가 남아요 — 닫고 직접 지워 주세요)` });
     } else {
+      go.textContent = '지우기';
       msg.textContent = res ? await res.text() : '건물에 닿지 못했어요';
       go.disabled = false;
     }
@@ -2659,7 +2674,7 @@ function renderDirectory() {
         document.querySelector(`.floor-tab[data-floor="${org.floors[0]?.no}"]`)?.click(); // 위 '사무실' 탭과 같이 (게이트를 거친다)
         pickProject(d.projectId);
       }));
-      if (d.deletable) acts.append(dirAct('del', ICON_TRASH, '이 프로젝트 지우기', () => openDeleteProject({ id: d.projectId, name: d.project, deletable: true })));
+      if (d.deletable) acts.append(dirAct('del', ICON_TRASH, '이 프로젝트 지우기', () => openDeleteProject(myProjects.find((p) => p.id === d.projectId) ?? { id: d.projectId, name: d.project, deletable: true })));
     }
     row.append(el('span', 'dir-owner', d.owner), main, el('span', `dir-state${d.working || d.busy ? ' on' : ''}`, state), acts);
     return row;

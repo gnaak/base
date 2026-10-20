@@ -112,6 +112,39 @@ def test_테이블이_있는_DB는_만들지도_지우지도_않고_알린다(mo
     assert not any("CREATE DATABASE IF NOT EXISTS `db_haenuri`" in s for s in executed)
 
 
+def test_DB_지우기는_템플릿_기본이나_시스템_DB가_섞이면_접속하기_전에_멈춘다(monkeypatch, capsys):
+    connected = []
+    monkeypatch.setattr(prepare_local, "_mysql", lambda: connected.append(True))
+    assert prepare_local.drop_databases(["db_dongne", "db_base_test"]) == 1
+    assert prepare_local.drop_databases(["MySQL"]) == 1
+    assert prepare_local.drop_databases(["db`; DROP DATABASE mysql; --"]) == 1
+    assert connected == []
+    assert "지우지 않는 DB: db_base_test" in capsys.readouterr().out
+
+
+def test_DB_지우기는_있는_것만_지우고_없는_것은_건너뛴다(monkeypatch, capsys):
+    executed: list[str] = []
+    existing = {"db_dongne", "db_dongne_test"}
+
+    class _Cursor(_FakeMySQL):
+        def execute(self, sql, args=None):
+            executed.append(sql)
+            self._last = int(args[0] in existing) if args else None
+
+        def fetchone(self):
+            return (self._last,)
+
+    monkeypatch.setattr(prepare_local, "_mysql", _Cursor)
+
+    assert prepare_local.drop_databases(["db_dongne", "db_dongne_test", "db_dongne_e2e"]) == 0
+
+    out = capsys.readouterr().out
+    assert "DB 지움 db_dongne\n" in out and "DB 지움 db_dongne_test" in out
+    assert "DB 없음 db_dongne_e2e" in out
+    dropped = [s for s in executed if s.startswith("DROP")]
+    assert dropped == ["DROP DATABASE `db_dongne`", "DROP DATABASE `db_dongne_test`"]
+
+
 def test_빈_시크릿만_채우고_값은_출력하지_않는다(tmp_path, capsys):
     env = tmp_path / ".env"
     env.write_text("jwt_secret=\nhash_key=keep-this-value\nother=1\n", encoding="utf-8")
