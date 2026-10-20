@@ -91,7 +91,7 @@ export const status = async () => {
 
 // 건물에 연결 — 건물(여러 사람이 같이 쓰는 사무실 서버)에서 받은 코드로 이 PC 를 붙인다. PC 에 한 번이면 된다:
 // 건물이 PC 열쇠를 주면 ~/.base/hub.json 에 두고 이 사무실을 다시 켠다. 이 PC 에서 켜는 다른 프로젝트 사무실도 그 파일을 보고 저절로 붙는다
-const HUB_FILE = join(homedir(), ".base", "hub.json");
+const HUB_FILE = process.env.OFFICE_HUB_LINK || join(homedir(), ".base", "hub.json"); // 시험은 따로 (사무실 서버와 같은 변수)
 export const connect = async (code, hub) => {
   if (!code || !/^https?:\/\/[^\s/]+/.test(hub ?? "")) {
     console.log("사용법: node scripts/office.mjs connect <코드> --hub <건물 주소>  (건물의 '내 PC' 창에 그대로 나온다)");

@@ -4,7 +4,7 @@
 #   curl -fsSL <건물 주소>/m/<코드> | bash
 # 1) git: Xcode 명령줄 도구 (없으면 설치 창을 띄우고, 끝나면 같은 줄을 다시 붙여 넣게 한다)
 # 2) Node.js: 관리자 비밀번호 없이 공식 압축본을 ~/.local/node 에 (Homebrew 는 비밀번호를 묻는다)
-# 3) Claude Code: 공식 설치기  4) 템플릿 받기  5) 받은 폴더 잠금 빼기 — 건물에서 대표가 승인한 사람의 PC 다
+# 3) Claude Code: 공식 설치기  4) 템플릿 받기 (건물 압축본 · 또는 git 주소)  5) 받은 폴더 잠금 빼기 — 건물에서 대표가 승인한 사람의 PC 다
 # 6) 이 PC 사무실을 켜고 건물에 붙인다  7) Claude Code 로그인이 안 돼 있으면 터미널 새 창에서 로그인
 set -u
 HUB='__HUB__'
@@ -47,10 +47,13 @@ fi
 
 if [ -f "$DIR/scripts/office.mjs" ]; then
   say "이미 받은 폴더 - $DIR"
-else
-  [ -n "$TEMPLATE" ] || fail '건물에 템플릿 주소가 없어요 (건물 관리자에게 알려 주세요)'
+elif [ -n "$TEMPLATE" ]; then # 건물이 git 저장소 주소를 주면 (공개 저장소)
   say "템플릿 받기 -> $DIR"
   git clone --depth 1 "$TEMPLATE" "$DIR" || fail '템플릿을 받지 못했어요'
+else # 아니면 건물이 내려주는 압축본 (프라이빗 저장소) — git 기록은 /start 가 새로 만든다
+  say "템플릿 받기 -> $DIR"
+  mkdir -p "$DIR"
+  curl -fsSL "$HUB/t/$CODE.tar.gz" | tar -xzm -C "$DIR" || fail '템플릿을 받지 못했어요'
 fi
 
 if [ -f "$DIR/.claude/hooks/lock.json" ]; then

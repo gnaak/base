@@ -39,6 +39,7 @@ tools/office/.state.json
 tools/office/.usage.json
 tools/office/.stats.json
 tools/office/.hub.json
+tools/office/template.tar.gz
 
 # Playwright (E2E 결과물)
 frontend/test-results/

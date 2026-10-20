@@ -2,7 +2,7 @@
 # 건물(같이 쓰는 사무실 서버)이 '내 PC 연결' 창의 코드를 넣어 내려준다 — 사람은 한 줄만 붙여 넣는다:
 #   irm <건물 주소>/i/<코드> | iex
 # 1) git · Node.js LTS 는 winget 으로, Claude Code 는 공식 설치기로 (있으면 건너뛴다)
-# 2) 템플릿을 받는다 (이미 받은 폴더면 그대로)
+# 2) 템플릿을 받는다 — 건물이 내려주는 압축본(저장소가 프라이빗이어도), 건물이 git 주소를 주면 clone (이미 받은 폴더면 그대로)
 # 3) 받은 폴더 잠금(.claude/hooks/lock.json)을 뺀다 — 건물에서 대표가 승인한 사람의 PC 다
 # 4) 이 PC 사무실을 켜고 건물에 붙인다 (scripts/office.mjs connect)
 # 5) Claude Code 로그인이 안 돼 있으면 새 창에서 로그인 — 사무실 직원은 이 PC 의 Claude Code 로그인으로 일한다
@@ -41,11 +41,19 @@ try {
 
   if (Test-Path (Join-Path $Dir 'scripts\office.mjs')) {
     Say "이미 받은 폴더 - $Dir"
-  } else {
-    if (-not $Template) { throw '건물에 템플릿 주소가 없어요 (건물 관리자에게 알려 주세요)' }
+  } elseif ($Template) { # 건물이 git 저장소 주소를 주면 (공개 저장소)
     Say "템플릿 받기 -> $Dir"
     git clone --depth 1 $Template $Dir
     if ($LASTEXITCODE -ne 0) { throw '템플릿을 받지 못했어요' }
+  } else { # 아니면 건물이 내려주는 압축본 (프라이빗 저장소) — git 기록은 /start 가 새로 만든다
+    Say "템플릿 받기 -> $Dir"
+    $tgz = Join-Path $env:TEMP "office-template-$Code.tar.gz"
+    Invoke-WebRequest "$Hub/t/$Code.tar.gz" -OutFile $tgz -UseBasicParsing
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    tar -xzmf $tgz -C $Dir
+    $ok = $LASTEXITCODE -eq 0
+    Remove-Item $tgz -Force -ErrorAction SilentlyContinue
+    if (-not $ok) { throw '템플릿을 풀지 못했어요' }
   }
 
   $lock = Join-Path $Dir '.claude\hooks\lock.json'

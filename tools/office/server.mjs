@@ -5,7 +5,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -431,6 +431,17 @@ async function serveInstaller(req, res, code, mac = false) {
     .replace('__TEMPLATE__', () => ps(process.env.OFFICE_TEMPLATE ?? '')).replace('__DIR__', () => ps(process.env.OFFICE_INSTALL_DIR || 'my-office'));
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(body);
+}
+
+// 템플릿 압축본 — 저장소가 프라이빗이라 다른 PC 가 git clone 을 못 한다. 대표가 base 를 git archive 로 묶어 건물에 올려 두면
+// (OFFICE_TEMPLATE_FILE, 기본 template.tar.gz) 설치 줄이 여기서 받는다. 연결 코드가 살아 있을 때만 — 승인받은 사람만 받는다
+function serveTemplate(res, code) {
+  const c = pairCodes.get(code);
+  if (!c || c.until < Date.now()) return reply(res, 404, '연결 코드가 없거나 시간이 지났어요');
+  const file = process.env.OFFICE_TEMPLATE_FILE || path.join(DATA, 'template.tar.gz');
+  if (!existsSync(file)) return reply(res, 404, '건물에 템플릿이 아직 없어요 (건물 관리자에게 알려 주세요)');
+  res.writeHead(200, { 'Content-Type': 'application/gzip', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  createReadStream(file).pipe(res);
 }
 
 function issueTicket(req, body) {
@@ -1655,6 +1666,7 @@ const server = http.createServer(async (req, res) => {
     if (HUB && req.method === 'GET' && /^\/[im]\/[0-9A-Z]{6}$/i.test(url.pathname)) { // 설치 한 줄 (i: Windows · m: macOS)
       return await serveInstaller(req, res, url.pathname.slice(3).toUpperCase(), url.pathname[1] === 'm');
     }
+    if (HUB && req.method === 'GET' && /^\/t\/[0-9A-Z]{6}\.tar\.gz$/i.test(url.pathname)) return serveTemplate(res, url.pathname.slice(3, 9).toUpperCase()); // 템플릿 압축본
     if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile'].includes(url.pathname)) {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
       const room = HUB && url.pathname !== '/news' ? ownRoom(req) : null; // 내 PC 가 붙어 있으면 내 PC 의 직원 카드 · 데이터
