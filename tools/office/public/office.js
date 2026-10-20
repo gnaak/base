@@ -2484,7 +2484,7 @@ function openAuthModal() {
     pw.autocomplete = up ? 'new-password' : 'current-password';
     go.textContent = up ? '가입하고 들어가기' : '들어가기';
     note.textContent = up ? '로비에서 같이 있는 사람에게 이름이 보여요. 대표님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요'
-      : '처음이면 가입하기 - 대표님이 승인하면 사무실에 들어갈 수 있어요';
+      : '처음이면 가입하기를 눌러주세요';
     msg.textContent = '';
     (up ? name : loginId).focus();
   };
@@ -2708,6 +2708,7 @@ function openSettings() {
   if (hub) item('내 PC 연결 · 프로젝트 추가', () => openPcModal());
   const cur = hub && hubRoom?.online ? myProjects.find((p) => p.id === myProject) : null;
   if (cur) item(`'${cur.name}' 프로젝트 지우기`, () => openDeleteProject(cur));
+  if (hub && amAdmin) item('회원 관리', () => openMembers());
   if (hub && me) item('로그아웃', () => logout());
   const r = $('settings-btn').getBoundingClientRect();
   menu.style.top = `${r.bottom + 6}px`;
@@ -2871,32 +2872,108 @@ function renderDirectory() {
   }));
 }
 
-// 대표: 입장 요청 목록 — 기다리는 사람마다 승인 · 거절, 아래에 승인된 사람 수
+// ── 대표 ────────────────────────────────────────
+// 사무실 왼쪽 위 "승인 대기" 패널(진행 상황과 같은 모양) — 가입한 사람마다 승인 · 거절, 아래 "회원 관리" 로 모든 계정
+const ago = (at) => {
+  const m = Math.floor((Date.now() - at) / 60_000);
+  return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`;
+};
+const smallBtn = (text, cls, run) => {
+  const b = el('button', `btn ${cls}`.trim(), text);
+  b.type = 'button';
+  b.onclick = run;
+  return b;
+};
+async function decideMember(id, allow) {
+  await api('/admin/decide', { id, allow }).catch(() => null);
+  renderAdmin();
+}
 async function renderAdmin() {
-  if (!hub || !amAdmin) return;
+  const panel = $('admin-panel');
+  panel.hidden = !(hub && amAdmin);
+  if (panel.hidden) return;
   const res = await api('/admin/list', {}).catch(() => null);
   if (!res?.ok) return;
   const { accounts } = await res.json();
-  $('join-list')?.remove();
-  const box = el('div', 'join-list');
-  box.id = 'join-list';
   const waiting = accounts.filter((a) => a.status === 'pending');
-  for (const a of waiting) {
-    const card = el('div', 'approval');
-    card.append(el('div', 'approval-title', `입장 요청 · ${a.name}`), el('div', 'approval-text', `${a.gender === 'f' ? '여' : '남'} · ${new Date(a.at).toLocaleString('ko-KR')}`));
-    const row = el('div', 'row');
-    for (const [label, cls, allow] of [['거절', 'btn bad', false], ['승인', 'btn main', true]]) {
-      const b = el('button', cls, label);
-      b.type = 'button';
-      b.onclick = async () => { b.disabled = true; await api('/admin/decide', { id: a.id, allow }); renderAdmin(); };
-      row.append(b);
-    }
-    card.append(row);
-    box.append(card);
+  $('admin-count').textContent = waiting.length ? `${waiting.length}명` : '없음';
+  panel.classList.toggle('live', waiting.length > 0);
+  $('admin-list').replaceChildren(...waiting.map((a) => {
+    const li = el('li', 'admin-item');
+    const acts = el('span', 'acts');
+    acts.append(smallBtn('거절', 'bad', () => decideMember(a.id, false)), smallBtn('승인', 'main', () => decideMember(a.id, true)));
+    li.append(el('span', 'who', a.name), acts, el('span', 'sub', `${a.loginId ? `@${a.loginId} · ` : ''}${a.gender === 'f' ? '여' : '남'} · ${ago(a.at)}`));
+    return li;
+  }));
+  if ($('members-modal')) renderMembers(accounts);
+}
+function setAdminFolded(folded) {
+  $('admin-panel').classList.toggle('folded', folded);
+  $('admin-fold').textContent = folded ? '펼치기' : '접기';
+  store.set('office.admin.folded', folded ? '1' : '0');
+}
+
+// 회원 관리 — 기다리는 사람 · 회원 · 거절된 사람. 줄마다 아이디 · 접속 중 · PC 수 · 켜진 프로젝트 · 마지막 접속, 비밀번호 초기화 · 내보내기
+const tempPasswords = new Map(); // 회원 id -> 방금 만든 임시 비밀번호 (또는 못 만든 이유) — 목록을 새로 그려도 남게, 창을 다시 열면 비운다
+function openMembers() {
+  if ($('members-modal')) return;
+  tempPasswords.clear();
+  const box = el('div', 'gate-modal members-modal');
+  box.id = 'members-modal';
+  const { head } = modalHead(box, '회원 관리', true);
+  box.append(head, el('div', 'mem-list'));
+  $('stage-wrap').append(box);
+  box.querySelector('.gate-x')?.focus();
+  renderAdmin();
+}
+function renderMembers(accounts) {
+  const list = $('members-modal')?.querySelector('.mem-list');
+  if (!list) return;
+  const out = [];
+  for (const [status, title] of [['pending', '기다리는 사람'], ['approved', '회원'], ['denied', '거절된 사람']]) {
+    const rows = accounts.filter((a) => a.status === status);
+    if (rows.length) out.push(el('p', 'mem-group', `${title} ${rows.length}`), ...rows.map(memberRow));
   }
-  const ok = accounts.filter((a) => a.status === 'approved').length;
-  box.append(el('div', 'join-sum', `승인된 사람 ${ok}명${waiting.length ? ` · 기다리는 사람 ${waiting.length}명` : ''}`));
-  $('approvals').prepend(box);
+  list.replaceChildren(...(out.length ? out : [el('p', 'pc-note', '아직 가입한 사람이 없어요')]));
+}
+function memberRow(a) {
+  const row = el('div', 'mem-row');
+  const who = el('div');
+  const name = el('div', 'mem-name', a.name);
+  if (a.admin) name.append(el('span', 'mem-badge', '대표'));
+  if (a.online) name.append(el('span', 'mem-on', '접속 중'));
+  const sub = [a.loginId ? `@${a.loginId}` : '아이디 없음', `PC ${a.pcs}대`, a.projects.join(' · '), a.seen ? `마지막 ${ago(a.seen)}` : `가입 ${ago(a.at)}`].filter(Boolean).join(' · ');
+  who.append(name, el('div', 'mem-sub', sub));
+  const acts = el('div', 'mem-acts');
+  const self = a.id === me?.id;
+  if (a.status !== 'approved') acts.append(smallBtn('승인', 'main', () => decideMember(a.id, true)));
+  if (a.status === 'pending') acts.append(smallBtn('거절', 'bad', () => decideMember(a.id, false)));
+  if (!self && a.loginId) {
+    acts.append(smallBtn('비번 초기화', '', async () => {
+      const res = await api('/admin/reset', { id: a.id }).catch(() => null);
+      tempPasswords.set(a.id, res?.ok ? { password: (await res.json()).password } : { error: res ? await res.text() : '건물에 닿지 못했어요' });
+      renderAdmin();
+    }));
+  }
+  if (!self && !a.admin) {
+    const out = smallBtn('내보내기', 'bad', async () => {
+      if (!out.dataset.sure) { out.dataset.sure = '1'; out.textContent = '한 번 더 누르면 내보내요'; return; }
+      await api('/admin/remove', { id: a.id }).catch(() => null);
+      renderAdmin();
+    });
+    acts.append(out);
+  }
+  row.append(who, acts);
+  const t = tempPasswords.get(a.id);
+  if (t) {
+    const temp = el('div', 'mem-temp');
+    if (t.password) {
+      temp.append('임시 비밀번호', el('code', '', t.password), smallBtn('복사', '', () => navigator.clipboard.writeText(t.password).catch(() => {})),
+        el('span', 'mem-sub', '창을 닫으면 다시 못 봐요 - 이 사람에게 전해 주세요 (모든 기기에서 로그아웃됐어요)'));
+    } else temp.append(t.error);
+    row.append(temp);
+  }
+  return row;
 }
 
 // 흡연 부스에서 담배를 피운다(나 · 같이 있는 사람): 손에 담배(끝이 깜빡인다), 서 있으면 가끔 입으로 가져가 후— 하고 내뿜고, 연기가 오른다
@@ -4217,6 +4294,10 @@ function handle(event) {
       directory = event.list ?? [];
       if ($('dir-modal')) renderDirectory();
       break;
+    case 'signout': // 건물: 대표가 내보냈거나 비밀번호를 초기화했다 — 내 것이면 로그인부터 (대표 화면은 목록을 새로)
+      if (event.id === me?.id) refreshMe();
+      if (amAdmin) renderAdmin();
+      break;
     case 'install': // 건물: 내 PC 에서 설치 줄이 도는 중 — '내 PC 연결' 창에 단계를 보여 준다 (닫았으면 그 설치 동안은 다시 띄우지 않는다)
       if (install?.code !== event.code) install = { code: event.code, dismissed: false, steps: {} };
       for (const [k, v] of Object.entries(event.steps ?? {})) { // 이미 끝으로 채운 단계(finishInstall)는 늦게 온 '하는 중' 으로 되돌리지 않는다
@@ -4764,6 +4845,9 @@ $('scene').addEventListener('click', (e) => {
 for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => showTab(t.dataset.tab));
 $('progress-toggle').addEventListener('click', () => setFolded(!$('progress').classList.contains('folded')));
 setFolded(store.get('office.progress.folded') === '1');
+$('admin-toggle').addEventListener('click', () => setAdminFolded(!$('admin-panel').classList.contains('folded')));
+$('admin-members').addEventListener('click', () => openMembers());
+setAdminFolded(store.get('office.admin.folded') === '1');
 $('settings-btn').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(); });
 document.addEventListener('click', (e) => { if (!e.target.closest?.('#settings-menu')) closeSettings(); });
 setInterval(sendPresence, 150);

@@ -184,6 +184,31 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .progress.live .progress-head strong::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 1px; background: var(--work); animation: float 1s infinite; vertical-align: 2px; }
 .progress-fold { margin-left: auto; color: var(--sub); }
 .progress.folded .steps { display: none; }
+/* 대표 · 승인 대기 (사무실 왼쪽 위) — 진행 상황과 같은 모양 */
+.admin-panel { left: 10px; right: auto; width: min(260px, 32%); }
+.admin-panel.folded .admin-more { display: none; }
+.admin-item { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; row-gap: 2px; align-items: center; padding: 8px; border-radius: 5px; background: var(--soft); }
+.admin-item .who { font-size: 13px; font-weight: 600; color: var(--text); }
+.admin-item .sub { grid-column: 1; font-size: 11px; color: var(--sub); }
+.admin-item .acts { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 4px; }
+.admin-item .btn { padding: 4px 9px; font-size: 12px; }
+.admin-more { margin: 0 8px 8px; padding: 6px 4px; border: 0; background: transparent; color: var(--sub); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+/* 회원 관리 창 */
+.gate-modal.members-modal { width: max(60%, min(380px, 94%)); }
+.members-modal .mem-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }
+.members-modal .mem-group { margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--sub); }
+.members-modal .mem-group:first-child { margin-top: 0; }
+.members-modal .mem-row { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; padding: 8px 10px; border-radius: 6px; background: var(--bg); }
+.members-modal .mem-name { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+.members-modal .mem-badge { padding: 1px 6px; border-radius: 4px; background: var(--main); color: var(--main-text); font-size: 11px; font-weight: 600; }
+.members-modal .mem-on { font-size: 11px; font-weight: 600; color: var(--ok); }
+.members-modal .mem-sub { font-size: 11px; color: var(--sub); overflow-wrap: anywhere; }
+.members-modal .mem-acts { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.members-modal .mem-acts .btn { padding: 4px 9px; font-size: 12px; }
+.members-modal .mem-temp { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12px; color: var(--text); white-space: nowrap; }
+.members-modal .mem-temp .btn { padding: 3px 9px; font-size: 12px; }
+.members-modal .mem-temp .mem-sub { flex-basis: 100%; white-space: normal; } /* 안내는 다음 줄 */
+.members-modal .mem-temp code { padding: 2px 6px; border-radius: 4px; background: var(--soft); font-size: 13px; letter-spacing: 1px; }
 .steps { list-style: none; margin: 0; padding: 0 8px 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .steps > * { flex-shrink: 0; }
 .steps:empty { display: none; }
@@ -508,10 +533,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   box-shadow: none;
   background: var(--bad) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.8 8.4l2.9 2.9 5.5-6' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat;
 }
-
-/* 건물 서버 대표: 입장 요청 목록 */
-.join-list { display: flex; flex-direction: column; gap: 8px; }
-.join-sum { font-size: 12px; color: var(--sub); padding: 0 2px 4px; }
 
 /* 처음 들어올 때 캐릭터 고르기 (모양은 비밀번호 창과 같다) */
 .me-modal .me-picks { display: flex; gap: 10px; }
