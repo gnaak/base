@@ -1117,7 +1117,7 @@ export function makeLobby(org, inside, outsideNo = -1) {
   f('reception', rx, ry, 96, 22);
   f('stool', rx + 38, ry - 22, 20, 20); // 안내개미 자리 (그림은 사람이 그린다)
   for (const s of org.staff) if (s.post === 'lobby') {
-    if (s.gate) L.seats.push({ id: s.id, x: cx - 40, y: gy + 34, dir: 'up', stand: true }); // 경비: 게이트 앞을 지키고 선다
+    if (s.gate) L.seats.push({ id: s.id, x: posts[3] + 18, y: gy + 28, dir: 'down', stand: true }); // 경비: 게이트 오른쪽 화분 바로 앞에서 정면을 보고 선다 (게이트 길은 비운다)
     else L.seats.push({ id: s.id, x: rx + 40, y: ry - 21, dir: 'down', stand: true }); // 안내: 데스크 앞 — 얼굴 · 머리 모양이 보이게
   }
   L.labels.push({ name: '안내', x: rx + 38, y: ry + 24 });
