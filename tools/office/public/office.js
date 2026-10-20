@@ -2708,6 +2708,7 @@ function openSettings() {
   if (hub) item('내 PC 연결 · 프로젝트 추가', () => openPcModal());
   const cur = hub && hubRoom?.online ? myProjects.find((p) => p.id === myProject) : null;
   if (cur) item(`'${cur.name}' 프로젝트 지우기`, () => openDeleteProject(cur));
+  if (canNotify) item(Notification.permission === 'granted' ? '알림 켜짐 (눌러서 시험)' : Notification.permission === 'denied' ? '알림이 막혀 있어요' : '알림 켜기 - 다른 탭에서도 결재 · 끝난 일', () => turnOnNotify());
   if (hub && amAdmin) item('회원 관리', () => openMembers());
   if (hub && me) item('로그아웃', () => logout());
   const r = $('settings-btn').getBoundingClientRect();
@@ -4192,6 +4193,25 @@ async function decide(id, allow, card) {
   }
 }
 
+// ── 알림 ──────────────────────────────────────────
+// 다른 탭 · 다른 창을 보고 있을 때만 브라우저 알림 — 결재 · 질문이 왔다, 맡긴 일이 끝났다, (대표) 새 가입 요청. 보고 있으면 화면으로 충분하다.
+// 브라우저가 허락을 누름으로만 받게 해서 설정 톱니의 "알림 켜기" 로 켠다. 알림을 누르면 이 창으로
+const canNotify = 'Notification' in window;
+function notify(title, body, tag) {
+  if (!canNotify || Notification.permission !== 'granted') return;
+  if (!document.hidden && document.hasFocus()) return;
+  try {
+    const n = new Notification(title, { body: String(body ?? '').slice(0, 160), tag, icon: '/favicon.ico' });
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch { /* 알림 생성자를 막은 브라우저 (휴대폰 등) */ }
+}
+async function turnOnNotify() {
+  if (Notification.permission === 'default') await Notification.requestPermission().catch(() => {});
+  const on = Notification.permission === 'granted';
+  addMessage({ type: 'system', text: on ? '알림이 켜졌어요. 다른 탭을 보고 있어도 결재 · 질문 · 끝난 일을 알려 줘요' : '알림이 막혀 있어요. 주소창 왼쪽(자물쇠)에서 알림을 허용해 주세요' });
+  if (on) try { new Notification('알림이 켜졌어요', { body: '이렇게 알려 드릴게요', icon: '/favicon.ico' }); } catch { /* 보여 주지 못해도 켜졌다 */ }
+}
+
 function setBusy(on, count = 0, since = 0) {
   busy = on;
   queued = count;
@@ -4313,6 +4333,7 @@ function handle(event) {
     case 'join': // 건물 입장 요청 · 승인
       if (event.id === me?.id) setMyStatus(event.status);
       if (amAdmin) renderAdmin();
+      if (amAdmin && event.status === 'pending' && event.id !== me?.id) notify('새 가입 요청', `${event.name} 님이 들어오고 싶어 해요 - 승인 대기에서 승인해 주세요`, `join-${event.id}`);
       break;
     case 'chat':
     case 'system':
@@ -4340,9 +4361,11 @@ function handle(event) {
       break;
     case 'approval':
       addApproval(event);
+      notify('결재가 왔어요', `${whoName(event.who)} · ${event.text}`, `approval-${event.id}`);
       break;
     case 'question':
       addQuestion(event);
+      notify('직원이 물어봐요', `${whoName(event.who)} · ${event.questions?.[0]?.question ?? '대표 책상에서 답해 주세요'}`, `question-${event.id}`);
       break;
     case 'dev': // 개발 서버가 뜨거나 꺼졌다 — 대표 자리 모니터
       devServer = { up: Boolean(event.up), web: event.web };
@@ -4360,6 +4383,7 @@ function handle(event) {
       updateHint();
       break;
     case 'busy':
+      if (busy && !event.busy) notify('맡긴 일이 끝났어요', '대표 책상에서 보고를 확인해 주세요', 'busy-done');
       setBusy(event.busy, event.queued, event.since);
       break;
     case 'usage':
