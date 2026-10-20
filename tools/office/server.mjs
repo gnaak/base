@@ -305,6 +305,29 @@ function decideJoin(b) {
   return asJson(publicAccount(a));
 }
 
+// ── 로비 채팅 (건물 모드) ─────────────────────────────
+// 로비 · 밖에서 쓴 말은 Claude 세션으로 가지 않고 같이 있는 사람에게만 간다 — 남에게는 [이름] 말, 내 채팅창엔 말만.
+// 최근 50개만 두어 새로 들어온 사람에게 보여 준다. 한 사람이 10초에 5번까지
+const lobbyChat = [];
+const sayTimes = new Map(); // 사람 id -> 최근에 말한 시각들
+function lobbySay(req, b) {
+  const a = accountOf(req);
+  if (!a) return { status: 403, body: '캐릭터를 먼저 골라 주세요' };
+  if (a.status === 'denied') return { status: 403, body: '입장이 거절됐어요' };
+  const text = String(b.text ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 300);
+  if (!text) return { status: 400, body: '빈 말' };
+  const now = Date.now();
+  const times = (sayTimes.get(a.id) ?? []).filter((t) => now - t < 10_000);
+  if (times.length >= 5) return { status: 429, body: '조금 천천히 말해 주세요' };
+  times.push(now);
+  sayTimes.set(a.id, times);
+  const ev = { type: 'say', id: a.id, name: a.name, text, floor: SHARED_FLOORS.has(b.floor) ? b.floor : 0, at: now };
+  lobbyChat.push(ev);
+  if (lobbyChat.length > 50) lobbyChat.shift();
+  emit(ev);
+  return { status: 200, body: 'ok' };
+}
+
 // ── 건물 ↔ 내 PC 사무실 (건물 모드) ─────────────────────
 // 승인된 사람마다 방(room)이 하나 — 그 사람 PC 의 사무실이 건물에 긴 연결(/relay/pull)을 걸어 두면 방이 켜진다.
 // 건물은 방 주인 화면의 요청(글 · 결재 · 직원 카드 …)을 PC 로 넘기고(명령), PC 는 답과 화면 소식을 묶어 올린다(/relay/push).
@@ -320,7 +343,7 @@ const roomFor = (id) => {
 };
 const roomState = (room) => ({ online: Boolean(room?.pull), paired: Boolean(room && Object.values(hubState.runners).includes(room.id)) });
 // PC 의 hello 를 건물 화면용으로: 같이 있는 사람 · 건물 표시는 건물 것
-const viewHello = (snap) => ({ ...snap, hub: true, players: [...players.values()], gate: { passed: false, strict: false }, room: { online: true, paired: true } });
+const viewHello = (snap) => ({ ...snap, hub: true, players: [...players.values()], lobbyChat, gate: { passed: false, strict: false }, room: { online: true, paired: true } });
 const writeSse = (res, ev) => res.write(`data: ${JSON.stringify(ev)}\n\n`);
 
 function askRunner(room, cmd, ms = 30_000) {
@@ -349,22 +372,23 @@ function pairCode(req) {
   const hub = `${PUBLIC_HOSTS.includes(host) ? 'https' : 'http'}://${host}`;
   return asJson({
     code, hub,
-    install: `irm ${hub}/i/${code} | iex`, // 처음: 도구 설치 · 템플릿 받기 · 연결까지 (install.ps1)
+    install: `irm ${hub}/i/${code} | iex`, // 처음: 도구 설치 · 템플릿 받기 · 연결까지 (Windows, install.ps1)
+    installMac: `curl -fsSL ${hub}/m/${code} | bash`, // 같은 일 (macOS, install.sh)
     command: `node scripts/office.mjs connect ${code} --hub ${hub}`, // 템플릿 폴더가 이미 있으면
     ...roomState(rooms.get(a.id)),
   });
 }
 
-// 설치 스크립트 — install.ps1 에 건물 주소 · 코드 · 템플릿 주소(OFFICE_TEMPLATE) · 폴더(OFFICE_INSTALL_DIR, 바탕화면 아래 이름 또는 전체 경로)를 넣어 준다.
-// iex 로 도니 못 줄 때도 PowerShell 이 읽을 한 줄을 준다
-async function serveInstaller(req, res, code) {
-  const ps = (s) => String(s).replace(/'/g, "''");
-  const say = (text) => reply(res, 200, `Write-Host '${ps(text)}' -ForegroundColor Red\n`, 'text/plain; charset=utf-8');
+// 설치 스크립트 — install.ps1(Windows) · install.sh(macOS) 에 건물 주소 · 코드 · 템플릿 주소(OFFICE_TEMPLATE) ·
+// 폴더(OFFICE_INSTALL_DIR, 바탕화면 아래 이름 또는 전체 경로)를 넣어 준다. iex · bash 로 도니 못 줄 때도 셸이 읽을 한 줄을 준다
+async function serveInstaller(req, res, code, mac = false) {
+  const ps = (s) => String(s).replace(/'/g, mac ? "'\\''" : "''"); // 작은따옴표 안에 넣을 값 (PowerShell · sh)
+  const say = (text) => reply(res, 200, mac ? `printf '%s\\n' '${ps(text)}'\n` : `Write-Host '${ps(text)}' -ForegroundColor Red\n`, 'text/plain; charset=utf-8');
   const c = pairCodes.get(code);
   if (!c || c.until < Date.now()) return say('연결 코드가 없거나 시간이 지났어요 - 건물의 "내 PC 연결" 에서 새 코드를 받아 주세요');
   const host = String(req.headers.host ?? '');
   const hub = `${PUBLIC_HOSTS.includes(host) ? 'https' : 'http'}://${host}`;
-  const body = (await readFile(path.join(HERE, 'install.ps1'), 'utf8'))
+  const body = (await readFile(path.join(HERE, mac ? 'install.sh' : 'install.ps1'), 'utf8')).replace(/\r\n/g, '\n') // Windows 에서 받은 파일이면 CRLF — bash 가 \r 에 걸린다
     .replace('__HUB__', () => ps(hub)).replace('__CODE__', () => ps(code))
     .replace('__TEMPLATE__', () => ps(process.env.OFFICE_TEMPLATE ?? '')).replace('__DIR__', () => ps(process.env.OFFICE_INSTALL_DIR || 'my-office'));
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -531,6 +555,7 @@ function snapshot() {
     dev,
     hub: HUB,
     players: [...players.values()],
+    ...(HUB ? { lobbyChat } : {}),
     ...busyState(),
   };
 }
@@ -1437,7 +1462,7 @@ function fromHook(h) {
   }
 }
 
-const HUB_POSTS = new Set(['/move', '/gate', '/join', '/pair', '/ticket', '/admin/list', '/admin/decide']);
+const HUB_POSTS = new Set(['/move', '/say', '/gate', '/join', '/pair', '/ticket', '/admin/list', '/admin/decide']);
 const send = (res, r) => reply(res, r.status, r.body, r.type);
 
 async function handlePost(pathname, body, res, req = null) {
@@ -1454,6 +1479,8 @@ async function handlePost(pathname, body, res, req = null) {
       return movePlayer(body) ? reply(res, 200, 'ok') : reply(res, 400, '잘못된 자리');
     case '/join':
       return send(res, joinHub(req, body));
+    case '/say':
+      return send(res, lobbySay(req, body));
     case '/pair':
       return send(res, pairCode(req));
     case '/ticket':
@@ -1524,7 +1551,9 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (req.method === 'GET' && url.pathname === '/events') return openEvents(req, res, url);
     if (HUB && url.pathname.startsWith('/relay/')) return await handleRelay(req, res, url); // 연결된 PC (토큰 대신 PC 열쇠)
-    if (HUB && req.method === 'GET' && /^\/i\/[0-9A-Z]{6}$/i.test(url.pathname)) return await serveInstaller(req, res, url.pathname.slice(3).toUpperCase()); // 설치 한 줄
+    if (HUB && req.method === 'GET' && /^\/[im]\/[0-9A-Z]{6}$/i.test(url.pathname)) { // 설치 한 줄 (i: Windows · m: macOS)
+      return await serveInstaller(req, res, url.pathname.slice(3).toUpperCase(), url.pathname[1] === 'm');
+    }
     if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile'].includes(url.pathname)) {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
       const room = HUB && url.pathname !== '/news' ? ownRoom(req) : null; // 내 PC 가 붙어 있으면 내 PC 의 직원 카드 · 데이터

@@ -2241,17 +2241,58 @@ function render(now) {
   placePlayerTags();
 }
 
-// 같이 있는 사람 이름표 — 매 프레임 자리를 맞춘다 (층을 바꾸면 overlay 를 새로 짜서 다시 붙인다)
+// 같이 있는 사람 이름표 · 로비 채팅 말풍선 — 매 프레임 자리를 맞춘다 (층을 바꾸면 overlay 를 새로 짜서 다시 붙인다)
 function syncOtherTags() {
+  const now = performance.now();
   for (const o of others.values()) {
     const show = o.floor === floorNo;
-    if (!o.tag) o.tag = el('div', 'name-tag other center', o.name);
+    if (!o.tag) { o.tag = el('div', 'name-tag other center', o.name); o.bubble = el('div', 'bubble'); }
     if (o.tag.textContent !== o.name) o.tag.textContent = o.name;
-    if (show && !o.tag.isConnected) $('overlay').append(o.tag);
-    if (!show) { o.tag.remove(); continue; }
+    if (show && !o.tag.isConnected) $('overlay').append(o.tag, o.bubble);
+    if (!show) { o.tag.remove(); o.bubble.remove(); continue; }
     o.tag.style.left = `${o.dx * scale}px`;
     o.tag.style.top = `${(o.dy + 3) * scale}px`;
+    placeSay(o.bubble, o.say, o.sayUntil, o.dx, o.dy, now);
   }
+  if (!myBubble) myBubble = el('div', 'bubble');
+  if (!player.seated && player.floor === floorNo) {
+    if (!myBubble.isConnected) $('overlay').append(myBubble);
+    placeSay(myBubble, player.say, player.sayUntil, player.x, player.y - 10, now); // 걷기 안내(walk-hint) 위로
+  } else myBubble.remove();
+}
+let myBubble = null;
+function placeSay(node, text, until, x, y, now) {
+  const on = Boolean(text) && now < (until ?? 0);
+  if (on && node.textContent !== text) node.textContent = text;
+  node.classList.toggle('show', on);
+  node.style.left = `${x * scale}px`;
+  node.style.top = `${(y - 22) * scale}px`;
+}
+
+// 건물의 로비 · 밖에 서 있으면 채팅은 로비 채팅 (Claude 세션으로 가지 않는다)
+const inLobbyChat = () => hub && (player.floor === LOBBY || player.floor === OUT) && !player.seated;
+
+// 로비 채팅 한 줄: 남의 말은 [이름] 말, 내 말은 내 말풍선. 머리 위에도 5초. 사무실 안에 있으면 받지 않는다 (backfill: 처음 열 때 최근 말)
+function lobbyHeard(ev, backfill = false) {
+  if (!backfill && !(player.floor === LOBBY || player.floor === OUT)) return;
+  const mine = ev.id === me?.id;
+  addMessage(mine ? { type: 'chat', who: 'ceo', text: ev.text } : { type: 'lobby', name: ev.name, text: ev.text });
+  if (backfill) return;
+  const who = mine ? player : others.get(ev.id);
+  if (who) { who.say = ev.text.length > 40 ? `${ev.text.slice(0, 39)}…` : ev.text; who.sayUntil = performance.now() + 5000; }
+}
+
+// 채팅 칸: 건물에선 로비 · 밖이면 로비 채팅, 사무실 안이면 내 PC 가 붙어 있을 때만 일 맡기기
+let composerMode = '';
+function syncComposer() {
+  if (!hub) return;
+  const mode = inLobbyChat() ? 'lobby' : hubRoom?.online ? 'work' : 'off';
+  if (mode === composerMode) return;
+  composerMode = mode;
+  $('input').disabled = mode === 'off';
+  $('send').disabled = mode === 'off';
+  $('input').placeholder = mode === 'lobby' ? '로비 채팅 - 같이 있는 사람에게만 보여요 (Claude 에게 가지 않아요)'
+    : mode === 'work' ? '' : '내 PC 를 연결하면 사무실에서 일을 맡길 수 있어요';
 }
 
 function upsertOther(p) {
@@ -2376,7 +2417,9 @@ function openMeModal(first = false) {
 // 건물 서버: 일 맡기기 · 결재 · 다시 켜기 · 데이터를 감춘다
 function applyHub() {
   const on = Boolean(hubRoom?.online); // 내 PC 사무실이 붙어 있으면 여기서 일을 맡긴다 (내 PC 로 넘어간다)
-  for (const id of ['input', 'send', 'reset', 'stop']) if (hub) $(id).disabled = !on;
+  for (const id of ['reset', 'stop']) if (hub) $(id).disabled = !on;
+  composerMode = '';
+  syncComposer(); // 채팅 칸은 서 있는 곳에 따라 (로비 채팅 · 일 맡기기)
   $('restart-btn').hidden = hub && !on;
   document.querySelector('.tab[data-tab="data"]').hidden = hub && !on;
   $('pc-btn').hidden = !hub;
@@ -2385,7 +2428,6 @@ function applyHub() {
   if (!hub) return;
   $('ceo-sub').textContent = on ? '내 PC 사무실에 연결됨 - 여기서 맡긴 일은 내 PC 의 Claude Code 가 해요'
     : adminKey ? '건물 서버 · 대표 - 입장 요청을 승인해요' : '건물 서버 - 일을 맡기려면 위 막대의 "내 PC 연결"';
-  $('input').placeholder = on ? '' : '내 PC 를 연결하면 일을 맡길 수 있어요';
 }
 
 // 건물 입장 요청 — 캐릭터를 고르면 보낸다. 승인되면 출입 게이트가 열린다
@@ -2785,6 +2827,7 @@ function placePlayerTags() {
 }
 
 function updateHint() {
+  syncComposer(); // 로비 ↔ 사무실을 오가면 채팅 칸도 바뀐다
   player.target = findTarget();
   if (!playerHint) return;
   const t = player.target;
@@ -3479,6 +3522,9 @@ function addMessage(event) {
       addCopyButtons(body);
     } else body.textContent = event.line;
     node.append(name, body);
+  } else if (event.type === 'lobby') { // 로비에서 같이 있는 사람이 한 말: [이름] 하이~
+    node = el('div', 'msg lobby');
+    node.append(el('span', 'to-tag', `[${event.name}]`), document.createTextNode(` ${event.text}`));
   } else if (event.type === 'qa') { // 직원이 묻고 대표가 답한 것 (질문 카드) — 채팅처럼: 직원 말풍선(질문) + 내 말풍선(답)
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     for (const it of event.items ?? []) {
@@ -3707,6 +3753,7 @@ function handle(event) {
         } else showFloor(first && floorNos().includes(asked) ? asked : first ? player.floor : floorNo);
       }
       for (const item of event.history) addMessage(item);
+      for (const say of (event.lobbyChat ?? []).slice(-20)) lobbyHeard(say, true); // 로비에서 최근에 오간 말
       showEmpty();
       clearSteps();
       for (const s of event.steps ?? []) addStep(s);
@@ -3727,6 +3774,9 @@ function handle(event) {
       break;
     case 'leave':
       removeOther(event.id);
+      break;
+    case 'say': // 로비 채팅
+      lobbyHeard(event);
       break;
     case 'join': // 건물 입장 요청 · 승인
       if (event.id === me?.id) setMyStatus(event.status);
@@ -3851,9 +3901,16 @@ async function openPcModal() {
     return copy;
   };
   if (hubRoom?.online) box.append(el('p', '', '다른 PC 로 바꾸려면 그 PC 에서 아래 중 하나를 붙여 넣어요'));
-  const first = block('처음이에요 - PowerShell 을 열고 붙여 넣어요. git · Node · Claude Code 설치, 템플릿 받기, 연결까지 한 번에', r.install, true);
-  block('템플릿 폴더가 이미 있어요 - 그 폴더에서 PowerShell 로', r.command, false);
-  box.append(el('p', 'pc-note', '코드는 10분 동안 쓸 수 있어요. 연결되면 이 창이 저절로 닫히고, PC 사무실을 끄면 쉬었다가 다시 켜면 저절로 붙어요. 지금은 Windows 만'));
+  const mac = /Mac/i.test(navigator.platform || navigator.userAgent); // 이 브라우저의 운영체제 것을 위에
+  const lines = [
+    ['처음이에요 (Windows) - PowerShell 을 열고 붙여 넣어요. git · Node · Claude Code 설치, 템플릿 받기, 연결까지 한 번에', r.install],
+    ['처음이에요 (Mac) - 터미널을 열고 붙여 넣어요. 개발자 도구 · Node · Claude Code 설치, 템플릿 받기, 연결까지 한 번에', r.installMac],
+  ];
+  if (mac) lines.reverse();
+  const first = block(lines[0][0], lines[0][1], true);
+  block(lines[1][0], lines[1][1], false);
+  block('템플릿 폴더가 이미 있어요 - 그 폴더에서 PowerShell · 터미널로', r.command, false);
+  box.append(el('p', 'pc-note', '코드는 10분 동안 쓸 수 있어요. 연결되면 이 창이 저절로 닫히고, PC 사무실을 끄면 쉬었다가 다시 켜면 저절로 붙어요'));
   first.focus();
 }
 
@@ -3911,6 +3968,11 @@ $('composer').addEventListener('submit', async (e) => {
   input.blur(); // 보내고 나면 Esc 처럼 채팅 칸에서 빠져나와 바로 걷는다
   document.activeElement?.blur?.(); // 보내기 단추로 보냈을 때
   showTab('desk');
+  if (inLobbyChat()) { // 건물의 로비 · 밖: 같이 있는 사람에게만 (Claude 에게 가지 않는다)
+    const res = await api('/say', { text, floor: player.floor });
+    if (!res.ok) addMessage({ type: 'system', text: `못 보냈어요 · ${await res.text()}` });
+    return;
+  }
   founderBusyUntil = performance.now() + 1500;
   const res = await api('/chat', { text, scene: sceneFor() });
   if (!res.ok) addMessage({ type: 'system', text: `못 보냈어요 · ${await res.text()}` });

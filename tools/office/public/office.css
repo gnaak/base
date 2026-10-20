@@ -352,6 +352,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .msg { max-width: 92%; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; word-break: keep-all; } /* 한글은 단어 중간에서 꺾지 않는다 (긴 주소는 overflow-wrap 이 꺾는다) */
 .msg.me { align-self: flex-end; background: var(--main); color: var(--main-text); padding: 8px 12px; border-radius: 10px 10px 2px 10px; white-space: pre-wrap; } /* 내 말풍선 (class 를 ceo 로 하면 사이드바 aside.ceo 의 세로 flex 를 받는다) */
 .msg.chief { align-self: flex-start; }
+.msg.lobby { align-self: flex-start; background: var(--panel-2); padding: 6px 10px; border-radius: 10px 10px 10px 2px; white-space: pre-wrap; } /* 로비에서 같이 있는 사람이 한 말 */
+.msg.lobby .to-tag { font-weight: 700; color: #6d8fe0; }
 .msg.chief .who { font-size: 12px; color: var(--sub); margin-bottom: 2px; }
 .msg .who.link, .step-who.link { cursor: pointer; } /* 누르면 직원 카드 */
 .msg.memo .body { font-size: 12px; } /* 직원의 중간 말 — 보고 · 실장 답(14px)보다 작게 */
@@ -477,8 +479,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .modal p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--sub); white-space: pre-line; word-break: keep-all; }
 .modal .row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 .btn.main.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.tabs .tabs-gap { flex: 1; } /* 탭과 아이콘(다시 켜기 · 밝기) 사이 — 아이콘은 늘 오른쪽 끝 */
 .theme-btn {
-  margin-left: auto; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px;
+  display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px;
   background: transparent; color: var(--sub); cursor: pointer;
 }
 .theme-btn:hover { background: var(--panel-2); color: var(--text); }
