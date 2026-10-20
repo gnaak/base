@@ -426,6 +426,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .gate-modal.pc-modal { width: min(680px, 94%); } /* .gate-modal 의 320px 보다 넓게 (규칙이 뒤에 있어 둘을 겹쳐 쓴다) */
 .pc-modal .pc-cmd { margin: 0; padding: 10px 12px; border-radius: 6px; background: var(--bg); box-shadow: 0 0 0 1px var(--ring); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .pc-modal .pc-note { font-size: 12px; }
+.pc-modal .pc-more { display: flex; flex-direction: column; gap: 10px; }
+.pc-modal .pc-more summary { cursor: pointer; font-size: 12px; color: var(--sub); width: max-content; }
+.pc-modal .pc-more[open] summary { margin-bottom: 2px; }
 .pc-modal .pc-title { color: var(--text); font-size: 13px; }
 .pc-modal .pc-row { display: flex; gap: 8px; align-items: stretch; }
 .pc-modal .pc-row .pc-cmd { flex: 1; }

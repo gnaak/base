@@ -4013,7 +4013,7 @@ async function openPcModal() {
     return;
   }
   const r = await res.json();
-  const block = (title, text, main) => { // 제목 · 명령 · 복사 단추 (복사되면 2초 동안 초록 체크)
+  const block = (title, text, main, into = box) => { // 제목 · 명령 · 복사 단추 (복사되면 2초 동안 초록 체크)
     const copy = el('button', main ? 'btn main' : 'btn', '복사');
     copy.type = 'button';
     copy.onclick = async () => {
@@ -4028,20 +4028,21 @@ async function openPcModal() {
     };
     const row = el('div', 'pc-row');
     row.append(el('pre', 'pc-cmd', text), copy);
-    box.append(el('p', 'pc-title', title), row);
+    into.append(el('p', 'pc-title', title), row);
     return copy;
   };
-  if (hubRoom?.online) box.append(el('p', '', '다른 PC 로 바꾸려면 그 PC 에서 아래 중 하나를 붙여 넣어요'));
-  const mac = /Mac/i.test(navigator.platform || navigator.userAgent); // 이 브라우저의 운영체제 것을 위에
-  const lines = [
-    ['처음이에요 (Windows) - PowerShell 을 열고 붙여 넣어요. git · Node · Claude Code 설치, 템플릿 받기, 연결까지 한 번에', r.install],
-    ['처음이에요 (Mac) - 터미널을 열고 붙여 넣어요. 개발자 도구 · Node · Claude Code 설치, 템플릿 받기, 연결까지 한 번에', r.installMac],
-  ];
-  if (mac) lines.reverse();
-  const first = block(lines[0][0], lines[0][1], true);
-  block(lines[1][0], lines[1][1], false);
-  block('템플릿 폴더가 이미 있어요 - 그 폴더에서 PowerShell · 터미널로', r.command, false);
-  box.append(el('p', 'pc-note', '코드는 10분 동안 쓸 수 있어요. 연결되면 이 창이 저절로 닫히고, PC 사무실을 끄면 쉬었다가 다시 켜면 저절로 붙어요'));
+  if (hubRoom?.online) box.append(el('p', '', '다른 PC 를 더하려면 그 PC 에서 붙여 넣어요'));
+  // 이 브라우저 운영체제의 설치 줄 하나만 크게, 나머지(다른 운영체제 · 이미 받은 템플릿 폴더)는 "다른 방법" 에 접어 둔다
+  const mac = /Mac/i.test(navigator.platform || navigator.userAgent);
+  const win = ['Windows - PowerShell 을 열고 붙여 넣어요. 필요한 도구 설치, 템플릿 받기, 연결까지 한 번에', r.install];
+  const osx = ['Mac - 터미널을 열고 붙여 넣어요. 필요한 도구 설치, 템플릿 받기, 연결까지 한 번에', r.installMac];
+  const [mine, other] = mac ? [osx, win] : [win, osx];
+  const first = block(mine[0], mine[1], true);
+  const more = el('details', 'pc-more');
+  more.append(el('summary', '', '다른 방법'));
+  block(other[0], other[1], false, more);
+  block('템플릿 폴더가 이미 있어요 - 그 폴더에서', r.command, false, more);
+  box.append(more, el('p', 'pc-note', '코드는 10분 동안 쓸 수 있어요. 연결되면 이 창이 저절로 닫혀요'));
   first.focus();
 }
 
