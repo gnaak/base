@@ -3839,18 +3839,22 @@ async function openPcModal() {
     return;
   }
   const r = await res.json();
-  const cmd = el('pre', 'pc-cmd', r.command);
-  const copy = el('button', 'btn main', '명령 복사');
-  copy.type = 'button';
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(r.command); copy.textContent = '복사했어요'; } catch { copy.textContent = '직접 골라 복사해 주세요'; }
+  const block = (title, text, main) => { // 제목 · 명령 · 복사 단추
+    const copy = el('button', main ? 'btn main' : 'btn', '복사');
+    copy.type = 'button';
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(text); copy.textContent = '복사했어요'; } catch { copy.textContent = '직접 골라 복사해 주세요'; }
+    };
+    const row = el('div', 'pc-row');
+    row.append(el('pre', 'pc-cmd', text), copy);
+    box.append(el('p', 'pc-title', title), row);
+    return copy;
   };
-  box.append(
-    el('p', '', `${hubRoom?.online ? '다른 PC 로 바꾸려면 · ' : ''}내 PC 의 템플릿 폴더에서 PowerShell 을 열고 아래 명령을 붙여 넣어요 (10분 안에)`),
-    cmd, copy,
-    el('p', 'pc-note', '연결되면 이 창이 저절로 닫혀요. PC 를 끄면 연결도 쉬고, 사무실을 다시 켜면 저절로 붙어요'),
-  );
-  copy.focus();
+  if (hubRoom?.online) box.append(el('p', '', '다른 PC 로 바꾸려면 그 PC 에서 아래 중 하나를 붙여 넣어요'));
+  const first = block('처음이에요 - PowerShell 을 열고 붙여 넣어요. git · Node · Claude Code 설치, 템플릿 받기, 연결까지 한 번에', r.install, true);
+  block('템플릿 폴더가 이미 있어요 - 그 폴더에서 PowerShell 로', r.command, false);
+  box.append(el('p', 'pc-note', '코드는 10분 동안 쓸 수 있어요. 연결되면 이 창이 저절로 닫히고, PC 사무실을 끄면 쉬었다가 다시 켜면 저절로 붙어요. 지금은 Windows 만'));
+  first.focus();
 }
 
 // ── 입력 ──────────────────────────────────────────

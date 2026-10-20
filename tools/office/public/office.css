@@ -417,6 +417,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .pc-modal { width: min(460px, 92%); }
 .pc-modal .pc-cmd { margin: 0; padding: 10px 12px; border-radius: 6px; background: var(--bg); box-shadow: 0 0 0 1px var(--ring); font-size: 12px; white-space: pre-wrap; word-break: break-all; user-select: all; }
 .pc-modal .pc-note { font-size: 12px; }
+.pc-modal .pc-title { color: var(--text); font-size: 13px; }
+.pc-modal .pc-row { display: flex; gap: 8px; align-items: stretch; }
+.pc-modal .pc-row .pc-cmd { flex: 1; }
+.pc-modal .pc-row .btn { flex: none; }
 #pc-btn.on { box-shadow: inset 0 -2px 0 var(--good, #3f9d5a); }
 
 /* 건물 서버 대표: 입장 요청 목록 */

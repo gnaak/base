@@ -347,7 +347,28 @@ function pairCode(req) {
   pairCodes.set(code, { id: a.id, until: Date.now() + 10 * 60_000 });
   const host = String(req.headers.host ?? '');
   const hub = `${PUBLIC_HOSTS.includes(host) ? 'https' : 'http'}://${host}`;
-  return asJson({ code, hub, command: `node scripts/office.mjs connect ${code} --hub ${hub}`, ...roomState(rooms.get(a.id)) });
+  return asJson({
+    code, hub,
+    install: `irm ${hub}/i/${code} | iex`, // 처음: 도구 설치 · 템플릿 받기 · 연결까지 (install.ps1)
+    command: `node scripts/office.mjs connect ${code} --hub ${hub}`, // 템플릿 폴더가 이미 있으면
+    ...roomState(rooms.get(a.id)),
+  });
+}
+
+// 설치 스크립트 — install.ps1 에 건물 주소 · 코드 · 템플릿 주소(OFFICE_TEMPLATE) · 폴더(OFFICE_INSTALL_DIR, 바탕화면 아래 이름 또는 전체 경로)를 넣어 준다.
+// iex 로 도니 못 줄 때도 PowerShell 이 읽을 한 줄을 준다
+async function serveInstaller(req, res, code) {
+  const ps = (s) => String(s).replace(/'/g, "''");
+  const say = (text) => reply(res, 200, `Write-Host '${ps(text)}' -ForegroundColor Red\n`, 'text/plain; charset=utf-8');
+  const c = pairCodes.get(code);
+  if (!c || c.until < Date.now()) return say('연결 코드가 없거나 시간이 지났어요 - 건물의 "내 PC 연결" 에서 새 코드를 받아 주세요');
+  const host = String(req.headers.host ?? '');
+  const hub = `${PUBLIC_HOSTS.includes(host) ? 'https' : 'http'}://${host}`;
+  const body = (await readFile(path.join(HERE, 'install.ps1'), 'utf8'))
+    .replace('__HUB__', () => ps(hub)).replace('__CODE__', () => ps(code))
+    .replace('__TEMPLATE__', () => ps(process.env.OFFICE_TEMPLATE ?? '')).replace('__DIR__', () => ps(process.env.OFFICE_INSTALL_DIR || 'my-office'));
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.end(body);
 }
 
 function issueTicket(req) {
@@ -373,7 +394,7 @@ async function handleRelay(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/relay/claim') { // PC: 연결 코드 → PC 열쇠
     const c = pairCodes.get(String((await readJson(req)).code ?? '').toUpperCase());
     if (!c || c.until < Date.now()) return reply(res, 404, '연결 코드가 없거나 시간이 지났어요 - 건물에서 새 코드를 받아 주세요');
-    pairCodes.clear(); // 코드는 한 번만 — 그 사람 것 말고도 지운다 (짧게 살 뿐이다)
+    for (const [k, v] of pairCodes) if (v.id === c.id) pairCodes.delete(k); // 코드는 한 번만 — 그 사람의 다른 코드도 지운다
     for (const [k, id] of Object.entries(hubState.runners)) if (id === c.id) delete hubState.runners[k]; // 예전 PC 는 끊는다
     const key = randomBytes(24).toString('hex');
     hubState.runners[key] = c.id;
@@ -1503,6 +1524,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (req.method === 'GET' && url.pathname === '/events') return openEvents(req, res, url);
     if (HUB && url.pathname.startsWith('/relay/')) return await handleRelay(req, res, url); // 연결된 PC (토큰 대신 PC 열쇠)
+    if (HUB && req.method === 'GET' && /^\/i\/[0-9A-Z]{6}$/i.test(url.pathname)) return await serveInstaller(req, res, url.pathname.slice(3).toUpperCase()); // 설치 한 줄
     if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile'].includes(url.pathname)) {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
       const room = HUB && url.pathname !== '/news' ? ownRoom(req) : null; // 내 PC 가 붙어 있으면 내 PC 의 직원 카드 · 데이터
