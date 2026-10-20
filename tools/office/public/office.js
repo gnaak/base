@@ -3,6 +3,9 @@ import DOMPurify from '/vendor/purify.js';
 import { drawCubicle, drawCubiclePerson, drawExecDesk, drawExecPerson, drawExecSide, drawExecSidePerson, drawSeat, drawWalker, lookFor } from '/sprites.js';
 import { makeLayout, makeLobby, makeOutside, drawScene, drawOutside, drawTvScreen, drawBall, drawLive } from '/scene.js';
 
+// 취소선은 ~~두 개~~ 만 — "08~20시 · 00~55분" 처럼 범위에 쓴 물결 하나가 취소선이 되지 않게
+marked.use({ tokenizer: { del(src) { return src.startsWith('~~') ? false : undefined; } } });
+
 const token = document.querySelector('meta[name="office-token"]').content;
 const $ = (id) => document.getElementById(id);
 
@@ -3557,8 +3560,7 @@ function clearSteps() {
 function updateProgressHead() {
   let text = '쉬는 중';
   if (busy && busySince) {
-    const sec = Math.max(0, Math.round((Date.now() - busySince) / 1000));
-    text = `일하는 중 · ${sec >= 60 ? `${Math.floor(sec / 60)}분 ` : ''}${sec % 60}초`;
+    text = `일하는 중 · ${dur(Date.now() - busySince)}`;
   }
   $('progress-state').textContent = text;
   $('progress').classList.toggle('live', busy);
@@ -3746,8 +3748,14 @@ async function loadData() {
   dataTimer = setTimeout(loadData, 15_000);
 }
 const dayKey = (t) => new Date(t).toLocaleDateString('sv-SE');
-const dur = (ms) => (ms >= 60_000 ? `${Math.floor(ms / 60_000)}분 ${Math.round((ms % 60_000) / 1000)}초` : `${Math.round(ms / 1000)}초`);
-const hm = (ms) => `${Math.floor(ms / 3_600_000)}시간 ${Math.round((ms % 3_600_000) / 60_000)}분`;
+// 걸린 시간 — 한 시간이 넘으면 "1시간 8분", 그 아래는 "8분 12초" · "12초"
+function dur(ms) {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (h) return m ? `${h}시간 ${m}분` : `${h}시간`;
+  return m ? `${m}분 ${sec % 60}초` : `${sec % 60}초`;
+}
 function section(title, ...kids) {
   const s = el('div', 'data-sec');
   s.append(el('h4', '', title), ...kids);
@@ -3864,7 +3872,7 @@ function timelineView(d) {
   for (const [, k] of ev) { cur += k; peak = Math.max(peak, cur); }
   const ids = [...new Set(spans.map((s) => s.id))].sort((a, b) => Math.min(...spans.filter((s) => s.id === a).map((s) => s.start)) - Math.min(...spans.filter((s) => s.id === b).map((s) => s.start)));
   const waitMs = spans.filter((s) => s.kind === 'wait').reduce((n, s) => n + end(s) - s.start, 0);
-  const sum = statCards([['동시에 최대', `${peak}명`], ['일한 개미', `${new Set(work.map((s) => s.id)).size}명`], ['일한 시간 합', hm(work.reduce((n, s) => n + end(s) - s.start, 0))], ['대표를 기다림', dur(waitMs)]]);
+  const sum = statCards([['동시에 최대', `${peak}명`], ['일한 개미', `${new Set(work.map((s) => s.id)).size}명`], ['일한 시간 합', dur(work.reduce((n, s) => n + end(s) - s.start, 0))], ['대표를 기다림', dur(waitMs)]]);
   const axis = el('div', 'tl-axis');
   const step = span > 8 * 3_600_000 ? 2 : 1;
   const first = new Date(from);
