@@ -2561,7 +2561,8 @@ function openDeleteProject(p) {
   dropDb.type = 'checkbox';
   dropDb.checked = true;
   const dbRow = el('label', 'del-db');
-  dbRow.append(dropDb, el('span', '', `MySQL DB 도 지우기 - ${dbs.join(' · ')}`));
+  dbRow.title = dbs.join(' · '); // DB 이름은 올렸을 때만
+  dbRow.append(dropDb, el('span', '', 'MySQL DB 도 지우기'));
   box.append(el('p', '', `내 PC 의 '${p.name}' 프로젝트 폴더를 통째로 지워요. 되돌릴 수 없어요. 지우려면 프로젝트 이름을 똑같이 적어 주세요`), input, msg,
     ...(dbs.length ? [dbRow] : []), el('p', 'pc-note', '배포한 서버 · GitHub 저장소는 그대로 남아요'), go);
   box.addEventListener('submit', async (e) => {
