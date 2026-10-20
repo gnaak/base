@@ -2465,11 +2465,12 @@ function setMyStatus(status) {
 
 // 건물에서 내 PC 가 아직 안 붙었는데 사무실(게이트 안)로 들어오면 — 게이트 · 탭 · 엘리베이터 어느 길이든 — 내 PC 연결 창을 띄운다 (들어올 때마다 한 번)
 let lastFloor = null;
+let entryAsked = false; // 이 창에서 한 번만 저절로 띄운다 (다시 보려면 설정 톱니 · 게이트 E)
 function watchEntry() {
   if (player.floor === lastFloor) return;
   const prev = lastFloor;
   lastFloor = player.floor;
-  if (hub && prev !== null && player.floor >= 1 && !myProjects.some((p) => p.online)) openPcModal();
+  if (hub && prev !== null && player.floor >= 1 && !myProjects.some((p) => p.online) && !entryAsked) { entryAsked = true; openPcModal(); }
 }
 
 // 설정 (밝기 오른쪽 톱니): 내 캐릭터 · 이름 바꾸기, 건물이면 내 PC 연결
@@ -4031,18 +4032,33 @@ async function openPcModal() {
     into.append(el('p', 'pc-title', title), row);
     return copy;
   };
-  if (hubRoom?.online) box.append(el('p', '', '다른 PC 를 더하려면 그 PC 에서 붙여 넣어요'));
+  // 연결한 적 있는데(내 프로젝트가 있는데) 다 꺼져 있으면 새 코드보다 "그 폴더에서 켜기" 가 먼저 — 설치 줄은 "다른 PC 추가" 에 접는다
+  const paired = myProjects.length > 0;
+  const anyOn = myProjects.some((p) => p.online);
+  let first = null;
+  if (paired && !anyOn) {
+    box.append(el('p', '', `연결한 내 PC 사무실이 지금 꺼져 있어요 (${myProjects.map((p) => p.name).join(' · ')}). 그 프로젝트 폴더에서 PowerShell · 터미널로 아래를 실행하면 저절로 붙어요`));
+    first = block('사무실 켜기', 'node scripts/office.mjs', true);
+  }
   // 이 브라우저 운영체제의 설치 줄 하나만 크게, 나머지(다른 운영체제 · 이미 받은 템플릿 폴더)는 "다른 방법" 에 접어 둔다
   const mac = /Mac/i.test(navigator.platform || navigator.userAgent);
   const win = ['Windows - PowerShell 을 열고 붙여 넣어요. 필요한 도구 설치, 템플릿 받기, 연결까지 한 번에', r.install];
   const osx = ['Mac - 터미널을 열고 붙여 넣어요. 필요한 도구 설치, 템플릿 받기, 연결까지 한 번에', r.installMac];
   const [mine, other] = mac ? [osx, win] : [win, osx];
-  const first = block(mine[0], mine[1], true);
+  let into = box;
+  if (paired || hubRoom?.online) { // 이미 연결해 봤으면 설치 줄은 접어 둔다
+    into = el('details', 'pc-more');
+    into.append(el('summary', '', '다른 PC 추가'));
+    box.append(into);
+  }
+  const install = block(mine[0], mine[1], !first, into);
+  first ??= install;
   const more = el('details', 'pc-more');
   more.append(el('summary', '', '다른 방법'));
   block(other[0], other[1], false, more);
   block('템플릿 폴더가 이미 있어요 - 그 폴더에서', r.command, false, more);
-  box.append(more, el('p', 'pc-note', '코드는 10분 동안 쓸 수 있어요. 연결되면 이 창이 저절로 닫혀요'));
+  into.append(more);
+  box.append(el('p', 'pc-note', '코드는 10분 동안 쓸 수 있어요. 연결되면 이 창이 저절로 닫혀요'));
   first.focus();
 }
 

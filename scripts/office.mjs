@@ -44,9 +44,16 @@ export const up = async ({ open = false } = {}) => {
     return 0;
   }
   if (prev) await down({ quiet: true }); // 반쯤 죽은 것 정리
-  if (!existsSync(join(OFFICE, "node_modules"))) {
+  // 패키지가 다 있는지는 package.json 의 dependencies 하나하나로 본다 — node_modules 폴더만 보면, 받다가 끊긴 채로 남았을 때 다시 받지 않는다
+  const deps = Object.keys(JSON.parse(readFileSync(join(OFFICE, "package.json"), "utf8")).dependencies ?? {});
+  if (deps.some((d) => !existsSync(join(OFFICE, "node_modules", d, "package.json")))) {
     console.log("사무실 패키지를 받는다 (처음 한 번)…");
-    execSync("npm --prefix tools/office ci --ignore-scripts --no-audit --no-fund", { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] }); // 설치 스크립트가 필요한 패키지가 없다
+    try {
+      execSync("npm --prefix tools/office ci --ignore-scripts --no-audit --no-fund", { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] }); // 설치 스크립트가 필요한 패키지가 없다
+    } catch {
+      console.log("사무실 패키지를 다 받지 못했다 — 인터넷을 확인하고 같은 명령을 다시 실행해 주세요 (받은 데까지는 남는다)");
+      return 1;
+    }
   }
   const port = await freePort(8888);
   mkdirSync(DIR, { recursive: true });
