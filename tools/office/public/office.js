@@ -3564,10 +3564,11 @@ function updateProgressHead() {
   $('progress').classList.toggle('live', busy);
 }
 
-function setFolded(folded) {
+// remember: 눌러서 바꾼 것만 기억한다 (휴대폰이 처음에 접어 둔 것까지 적으면 데스크톱도 접힌 채로 열린다)
+function setFolded(folded, remember = true) {
   $('progress').classList.toggle('folded', folded);
   $('progress-fold').textContent = folded ? '펼치기' : '접기';
-  store.set('office.progress.folded', folded ? '1' : '0');
+  if (remember) store.set('office.progress.folded', folded ? '1' : '0');
 }
 
 // ── 시계 · 날씨 ───────────────────────────────────
@@ -4871,7 +4872,7 @@ $('scene').addEventListener('click', (e) => {
 });
 for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => showTab(t.dataset.tab));
 $('progress-toggle').addEventListener('click', () => setFolded(!$('progress').classList.contains('folded')));
-setFolded(store.get('office.progress.folded') === '1');
+setFolded(store.get('office.progress.folded') === '1' || matchMedia('(max-width: 640px)').matches, false); // 휴대폰은 접힌 한 줄로 시작 (아래 화살표로 펼친다)
 // 십자 패드 (손가락 기기) — 가운데에서 손가락이 어느 쪽에 있는지로 걷는 방향(대각선도)을 정해 키보드와 같은 keys 에 넣는다. 떼면 멈춘다
 {
   const cross = $('pad-cross');
