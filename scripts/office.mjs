@@ -5,6 +5,8 @@
 //   node scripts/office.mjs --open     띄우고 브라우저로 연다
 //   node scripts/office.mjs status     지금 주소 · 살아 있는지
 //   node scripts/office.mjs stop       끈다
+//   node scripts/office.mjs connect <코드> --hub <건물 주소>   건물(같이 쓰는 사무실 서버)에 이 PC 사무실을 붙인다
+//   node scripts/office.mjs disconnect 건물 연결을 끊는다
 //
 // /start 가 첫 인사 때 부른다. 처음이면 tools/office 의 패키지부터 받는다 (npm ci, 십몇 초).
 // 창 없이 뒤에서 돌고, 이 스크립트(와 Claude Code 의 셸 명령)가 끝나도 산다 — 띄우기 · 끄기는 dev.mjs 와 같다.
@@ -86,10 +88,57 @@ export const status = async () => {
   return 0;
 };
 
+// 건물에 연결 — 건물(여러 사람이 같이 쓰는 사무실 서버)에서 받은 코드로 이 PC 의 사무실을 붙인다.
+// 건물이 PC 열쇠를 주면 .claude/autopilot/hub.json 에 두고 사무실을 다시 켠다 (사무실 서버가 그 파일을 보고 건물에 긴 연결을 건다)
+const HUB_FILE = join(DIR, "hub.json");
+export const connect = async (code, hub) => {
+  if (!code || !/^https?:\/\/[^\s/]+/.test(hub ?? "")) {
+    console.log("사용법: node scripts/office.mjs connect <코드> --hub <건물 주소>  (건물의 '내 PC' 창에 그대로 나온다)");
+    return 1;
+  }
+  const base = hub.replace(/\/+$/, "");
+  let res;
+  try {
+    res = await fetch(`${base}/relay/claim`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+  } catch (err) {
+    console.log(`건물에 닿지 못했다 — ${base} (${err?.cause?.code ?? err?.message ?? err})`);
+    return 1;
+  }
+  if (!res.ok) {
+    console.log(`연결 못 했다 — ${await res.text()}`);
+    return 1;
+  }
+  const { runnerKey } = await res.json();
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(HUB_FILE, JSON.stringify({ hub: base, runnerKey, at: new Date().toISOString() }, null, 2) + "\n", "utf8");
+  console.log(`건물에 연결했다 — ${base}. 사무실을 다시 켠다`);
+  await down({ quiet: true });
+  return up({});
+};
+
+export const disconnect = async () => {
+  if (!existsSync(HUB_FILE)) {
+    console.log("건물에 연결돼 있지 않다.");
+    return 0;
+  }
+  rmSync(HUB_FILE);
+  console.log("건물 연결을 끊었다. 사무실을 다시 켠다");
+  await down({ quiet: true });
+  return up({});
+};
+
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isMain) {
-  const [command] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-  const open = process.argv.includes("--open");
-  const run = { stop: () => down(), status: () => status() }[command] ?? (() => up({ open }));
+  const args = process.argv.slice(2);
+  const hubAt = args.indexOf("--hub");
+  const hub = hubAt >= 0 ? args[hubAt + 1] : "";
+  const [command, arg] = args.filter((a, i) => !a.startsWith("--") && !(hubAt >= 0 && i === hubAt + 1));
+  const open = args.includes("--open");
+  const run = {
+    stop: () => down(),
+    status: () => status(),
+    connect: () => connect(arg, hub),
+    disconnect: () => disconnect(),
+  }[command] ?? (() => up({ open }));
   process.exitCode = await run();
 }

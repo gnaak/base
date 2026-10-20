@@ -91,6 +91,7 @@ let hub = false; // 건물 서버 — 일 맡기기 · 결재 같은 주인 기�
 const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
 if (me && !me.key) { me.key = randomKey(); store.set('office.me', JSON.stringify(me)); }
 let myStatus = '';
+let hubRoom = null; // 건물: 내 방 { online(내 PC 사무실이 붙어 있나), paired }
 let adminKey = store.get('office.admin') ?? '';
 {
   const m = location.hash.match(/admin=([0-9a-f]{16,80})/i);
@@ -1665,7 +1666,7 @@ async function openProfile(id) {
   $('stage-wrap').classList.add('has-profile');
   renderProfile(id, null);
   try {
-    const res = await fetch(`/profile?id=${encodeURIComponent(id)}`, { headers: { 'X-Office-Token': token } });
+    const res = await fetch(`/profile?id=${encodeURIComponent(id)}`, { headers: officeHeaders() });
     if (!res.ok) throw new Error(String(res.status));
     const card = await res.json();
     if (profileId === id) renderProfile(id, card);
@@ -1773,7 +1774,7 @@ async function openNews(t) {
   box.append(head, body);
   $('stage-wrap').append(box);
   try {
-    const res = await fetch(`/news?id=${encodeURIComponent(t.id)}`, { headers: { 'X-Office-Token': token } });
+    const res = await fetch(`/news?id=${encodeURIComponent(t.id)}`, { headers: officeHeaders() });
     const data = await res.json();
     if (!$('news-panel') || $('news-panel') !== box) return;
     body.replaceChildren();
@@ -2372,13 +2373,17 @@ function openMeModal(first = false) {
 
 // 건물 서버: 일 맡기기 · 결재 · 다시 켜기 · 데이터를 감춘다
 function applyHub() {
-  for (const id of ['input', 'send', 'reset', 'stop']) if (hub) $(id).disabled = true;
-  $('restart-btn').hidden = hub;
-  document.querySelector('.tab[data-tab="data"]').hidden = hub;
-  if (hub) {
-    $('ceo-sub').textContent = adminKey ? '건물 서버 · 대표 - 입장 요청을 승인해요' : '건물 서버 - 로비 · 밖에서 같이 있는 사람이 보여요. 일 맡기기는 각자 PC 의 사무실에서';
-    $('input').placeholder = '건물 서버에서는 일을 맡길 수 없어요';
-  }
+  const on = Boolean(hubRoom?.online); // 내 PC 사무실이 붙어 있으면 여기서 일을 맡긴다 (내 PC 로 넘어간다)
+  for (const id of ['input', 'send', 'reset', 'stop']) if (hub) $(id).disabled = !on;
+  $('restart-btn').hidden = hub && !on;
+  document.querySelector('.tab[data-tab="data"]').hidden = hub && !on;
+  $('pc-btn').hidden = !hub;
+  $('pc-btn').textContent = on ? '내 PC ●' : '내 PC 연결';
+  $('pc-btn').classList.toggle('on', on);
+  if (!hub) return;
+  $('ceo-sub').textContent = on ? '내 PC 사무실에 연결됨 - 여기서 맡긴 일은 내 PC 의 Claude Code 가 해요'
+    : adminKey ? '건물 서버 · 대표 - 입장 요청을 승인해요' : '건물 서버 - 일을 맡기려면 위 막대의 "내 PC 연결"';
+  $('input').placeholder = on ? '' : '내 PC 를 연결하면 일을 맡길 수 있어요';
 }
 
 // 건물 입장 요청 — 캐릭터를 고르면 보낸다. 승인되면 출입 게이트가 열린다
@@ -2387,6 +2392,7 @@ async function joinHub() {
   const res = await api('/join', { id: me.id, key: me.key, name: me.name, gender: me.gender }).catch(() => null);
   const a = res?.ok ? await res.json().catch(() => null) : null;
   if (a) setMyStatus(a.status);
+  if (a && !ticketed) connect(); // 처음 들어와 이제 막 내 자리가 생겼다 — 표를 받아 내 방 화면으로 다시 연다
   else if (res?.status === 403) addMessage({ type: 'system', text: '이 캐릭터는 다른 브라우저의 것이에요. 위 막대의 이름을 눌러 새로 골라 주세요' });
 }
 
@@ -3179,7 +3185,7 @@ async function loadData() {
   if ($('data').hidden) return;
   const git = dataView === 'git';
   try {
-    const res = await fetch(git ? '/git' : '/stats', { headers: { 'X-Office-Token': token } });
+    const res = await fetch(git ? '/git' : '/stats', { headers: officeHeaders() });
     if (res.ok) { if (git) dataGit = await res.json(); else dataStats = await res.json(); }
   } catch { /* 다음 차례에 */ }
   renderData();
@@ -3673,6 +3679,11 @@ function handle(event) {
       buildPeople();
       applyMe();
       hub = Boolean(event.hub);
+      if (hub && !hubRoom?.online && event.room?.online) { // 방금 내 PC 가 붙었다
+        $('pc-modal')?.remove();
+        setTimeout(() => addMessage({ type: 'system', text: '내 PC 사무실이 연결됐어요. 대표 책상에서 맡긴 일은 내 PC 의 Claude Code 가 해요' }), 0);
+      }
+      hubRoom = event.room ?? null;
       applyHub();
       if (hub) { // 출입은 비밀번호가 아니라 대표 승인 — 내 입장 상태로
         gatePass = myStatus === 'approved';
@@ -3783,13 +3794,61 @@ function handle(event) {
   }
 }
 
-function connect() {
-  const source = new EventSource(`/events?t=${encodeURIComponent(token)}`);
+// 실시간 소식. 건물 서버면 한 번 쓰는 표(ticket)를 받아 열어 내 방(내 PC 사무실) 화면을 받는다 —
+// 표는 한 번만 쓰니 끊기면 새 표로 다시 연다 (집 사무실엔 /ticket 이 없어 그냥 연다)
+let source = null;
+let ticketed = false;
+async function connect() {
+  source?.close();
+  let ticket = '';
+  if (me) {
+    const res = await api('/ticket', {}).catch(() => null);
+    if (res?.ok) ticket = (await res.json().catch(() => ({}))).ticket ?? '';
+  }
+  ticketed = Boolean(ticket);
+  source = new EventSource(`/events?t=${encodeURIComponent(token)}${ticket ? `&ticket=${ticket}` : ''}`);
   source.onmessage = (e) => handle(JSON.parse(e.data));
   source.onerror = () => {
     connected = false;
     updateHud();
+    if (ticket) { source.close(); setTimeout(connect, 2000); }
   };
+}
+
+// 건물: 내 PC 사무실 연결 창 — 연결 코드와 PC 에서 붙여 넣을 명령. 연결되면 저절로 닫힌다
+async function openPcModal() {
+  if ($('pc-modal')) return;
+  const box = el('div', 'gate-modal pc-modal');
+  box.id = 'pc-modal';
+  const head = el('div', 'gate-head');
+  const x = el('button', 'gate-x', '×');
+  x.type = 'button';
+  x.setAttribute('aria-label', '닫기');
+  const close = () => { box.remove(); $('scene').focus?.(); };
+  x.onclick = close;
+  head.append(el('strong', '', '내 PC 사무실 연결'), x);
+  box.append(head);
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  $('stage-wrap').append(box);
+  if (hubRoom?.online) box.append(el('p', '', '연결돼 있어요. 게이트 안 사무실에서 내 PC 의 직원들이 일하고, 대표 책상에서 맡긴 일은 내 PC 의 Claude Code 가 해요.'));
+  const res = await api('/pair', {}).catch(() => null);
+  if (!res?.ok) {
+    box.append(el('p', 'gate-msg', res ? await res.text() : '건물에 닿지 못했어요'));
+    return;
+  }
+  const r = await res.json();
+  const cmd = el('pre', 'pc-cmd', r.command);
+  const copy = el('button', 'btn main', '명령 복사');
+  copy.type = 'button';
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(r.command); copy.textContent = '복사했어요'; } catch { copy.textContent = '직접 골라 복사해 주세요'; }
+  };
+  box.append(
+    el('p', '', `${hubRoom?.online ? '다른 PC 로 바꾸려면 · ' : ''}내 PC 의 템플릿 폴더에서 PowerShell 을 열고 아래 명령을 붙여 넣어요 (10분 안에)`),
+    cmd, copy,
+    el('p', 'pc-note', '연결되면 이 창이 저절로 닫혀요. PC 를 끄면 연결도 쉬고, 사무실을 다시 켜면 저절로 붙어요'),
+  );
+  copy.focus();
 }
 
 // ── 입력 ──────────────────────────────────────────
@@ -4079,6 +4138,7 @@ for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', (
 $('progress-toggle').addEventListener('click', () => setFolded(!$('progress').classList.contains('folded')));
 setFolded(store.get('office.progress.folded') === '1');
 $('me-btn').addEventListener('click', () => openMeModal(false));
+$('pc-btn').addEventListener('click', (e) => { e.currentTarget.blur(); openPcModal(); });
 setInterval(sendPresence, 150);
 clearSteps();
 

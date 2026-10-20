@@ -163,6 +163,8 @@ async function tenantNews(id) {
 
 // ── 상태 ────────────────────────────────────────────
 const clients = new Set();
+let link = null; // 건물에 연결한 PC 면 { hub, runnerKey } (runRelay) — emit 이 맨 처음부터 보므로 여기 둔다
+let outbox = []; // 건물로 올릴 화면 소식
 const history = []; // 다시 접속했을 때 보여 줄 채팅 기록
 const steps = []; // 진행 상황 (생각 · 도구 · 지시 · 보고)
 const active = new Map(); // 직원 id -> 실행 중인 작업 키 Set
@@ -214,6 +216,7 @@ function emit(event, keep = false) {
   }
   const line = `data: ${JSON.stringify(event)}\n\n`;
   for (const res of clients) res.write(line);
+  if (!HUB) relayQueue(event); // 건물에 연결된 PC 면 건물의 내 방 화면에도
 }
 
 // ── 같이 있는 사람 ───────────────────────────────────
@@ -300,6 +303,175 @@ function decideJoin(b) {
   saveHub();
   emit({ type: 'join', ...publicAccount(a) });
   return asJson(publicAccount(a));
+}
+
+// ── 건물 ↔ 내 PC 사무실 (건물 모드) ─────────────────────
+// 승인된 사람마다 방(room)이 하나 — 그 사람 PC 의 사무실이 건물에 긴 연결(/relay/pull)을 걸어 두면 방이 켜진다.
+// 건물은 방 주인 화면의 요청(글 · 결재 · 직원 카드 …)을 PC 로 넘기고(명령), PC 는 답과 화면 소식을 묶어 올린다(/relay/push).
+// 연결: 건물에서 받은 코드(/pair, 10분) → PC 의 `node scripts/office.mjs connect <코드> --hub <주소>` 가 /relay/claim 으로 PC 열쇠를 받는다.
+// 방 주인 화면의 실시간 소식은 한 번 쓰는 표(/ticket)로 연다 — EventSource 는 머리를 못 실어서 열쇠를 주소에 넣지 않으려고
+hubState.runners ??= {}; // PC 열쇠 -> 사람 id (서버를 다시 켜도 PC 가 그대로 다시 붙는다)
+const rooms = new Map(); // 사람 id -> { pull(PC 의 긴 연결), snap(PC 의 마지막 hello), viewers(그 사람 화면들), waits(답 기다림) }
+const pairCodes = new Map(); // 연결 코드 -> { id, until }
+const tickets = new Map(); // 표 -> { id, until }
+const roomFor = (id) => {
+  if (!rooms.has(id)) rooms.set(id, { id, pull: null, snap: null, viewers: new Set(), waits: new Map() });
+  return rooms.get(id);
+};
+const roomState = (room) => ({ online: Boolean(room?.pull), paired: Boolean(room && Object.values(hubState.runners).includes(room.id)) });
+// PC 의 hello 를 건물 화면용으로: 같이 있는 사람 · 건물 표시는 건물 것
+const viewHello = (snap) => ({ ...snap, hub: true, players: [...players.values()], gate: { passed: false, strict: false }, room: { online: true, paired: true } });
+const writeSse = (res, ev) => res.write(`data: ${JSON.stringify(ev)}\n\n`);
+
+function askRunner(room, cmd, ms = 30_000) {
+  if (!room?.pull) return Promise.resolve({ status: 503, body: '내 PC 사무실이 꺼져 있어요 - PC 에서 사무실을 켜 주세요' });
+  const rid = randomUUID();
+  return new Promise((done) => {
+    const timer = setTimeout(() => { room.waits.delete(rid); done({ status: 504, body: '내 PC 사무실이 답하지 않아요' }); }, ms);
+    room.waits.set(rid, (r) => { clearTimeout(timer); room.waits.delete(rid); done({ status: r.status, type: r.ctype, body: r.body }); });
+    writeSse(room.pull, { ...cmd, rid });
+  });
+}
+
+// 방 주인(승인된 사람)의 요청을 그 사람 PC 로 — 방이 없거나 꺼졌으면 503
+function ownRoom(req) {
+  const a = accountOf(req);
+  return a?.status === 'approved' ? rooms.get(a.id) ?? null : null;
+}
+
+function pairCode(req) {
+  const a = accountOf(req);
+  if (a?.status !== 'approved') return { status: 403, body: '대표님 승인 뒤에 연결할 수 있어요' };
+  const ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const code = Array.from(randomBytes(6), (b) => ABC[b % ABC.length]).join('');
+  pairCodes.set(code, { id: a.id, until: Date.now() + 10 * 60_000 });
+  const host = String(req.headers.host ?? '');
+  const hub = `${PUBLIC_HOSTS.includes(host) ? 'https' : 'http'}://${host}`;
+  return asJson({ code, hub, command: `node scripts/office.mjs connect ${code} --hub ${hub}`, ...roomState(rooms.get(a.id)) });
+}
+
+function issueTicket(req) {
+  const a = accountOf(req);
+  if (!a) return { status: 403, body: '없는 사람' };
+  const t = randomBytes(16).toString('hex');
+  tickets.set(t, { id: a.id, until: Date.now() + 60_000 });
+  return asJson({ ticket: t });
+}
+const useTicket = (t) => {
+  const v = tickets.get(String(t ?? ''));
+  tickets.delete(String(t ?? ''));
+  return v && v.until > Date.now() ? v.id : null;
+};
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of pairCodes) if (v.until < now) pairCodes.delete(k);
+  for (const [k, v] of tickets) if (v.until < now) tickets.delete(k);
+}, 60_000);
+
+async function handleRelay(req, res, url) {
+  const runner = hubState.runners[String(url.searchParams.get('k') ?? '')];
+  if (req.method === 'POST' && url.pathname === '/relay/claim') { // PC: 연결 코드 → PC 열쇠
+    const c = pairCodes.get(String((await readJson(req)).code ?? '').toUpperCase());
+    if (!c || c.until < Date.now()) return reply(res, 404, '연결 코드가 없거나 시간이 지났어요 - 건물에서 새 코드를 받아 주세요');
+    pairCodes.clear(); // 코드는 한 번만 — 그 사람 것 말고도 지운다 (짧게 살 뿐이다)
+    for (const [k, id] of Object.entries(hubState.runners)) if (id === c.id) delete hubState.runners[k]; // 예전 PC 는 끊는다
+    const key = randomBytes(24).toString('hex');
+    hubState.runners[key] = c.id;
+    saveHub();
+    rooms.get(c.id)?.pull?.end();
+    return send(res, asJson({ runnerKey: key }));
+  }
+  if (!runner) return reply(res, 403, '연결이 풀렸어요 - 건물에서 새 코드를 받아 다시 연결해 주세요');
+  const room = roomFor(runner);
+  if (req.method === 'GET' && url.pathname === '/relay/pull') { // PC 의 긴 연결: 건물 → PC 명령
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    room.pull?.end();
+    room.pull = res;
+    const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+    req.on('close', () => {
+      clearInterval(ping);
+      if (room.pull !== res) return;
+      room.pull = null;
+      room.snap = null;
+      for (const v of room.viewers) writeSse(v, { ...snapshot(), room: roomState(room) }); // 방이 꺼졌다 — 로비 화면으로
+    });
+    writeSse(res, { type: 'snapshot' }); // 붙자마자 지금 화면을 받아 방 주인 화면에 보낸다
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/relay/push') { // PC → 건물: 답 · 화면 소식
+    const { events = [] } = await readJson(req, 8_000_000);
+    for (const ev of Array.isArray(events) ? events : []) {
+      if (ev?.type === 'reply') room.waits.get(ev.rid)?.(ev);
+      else if (ev?.type === 'hello') {
+        room.snap = ev;
+        for (const v of room.viewers) writeSse(v, viewHello(ev));
+      } else if (ev?.type && ev.type !== 'move' && ev.type !== 'leave') for (const v of room.viewers) writeSse(v, ev);
+    }
+    return reply(res, 200, 'ok');
+  }
+  return reply(res, 404, 'not found');
+}
+
+// ── 내 PC 사무실 → 건물 (주인 PC 쪽) ─────────────────────
+// scripts/office.mjs connect 가 .claude/autopilot/hub.json 에 { hub, runnerKey } 를 쓰면, 이 서버가 건물에 긴 연결을 걸어
+// 명령(지금 화면 · 글 · 결재 · 직원 카드 · 데이터)을 받아 그대로 처리하고, 화면 소식(emit)을 0.1초씩 묶어 올린다. 끊기면 1초 → 30초까지 늘려 다시 건다
+const HUB_LINK = process.env.OFFICE_HUB_LINK || path.join(REPO, '.claude', 'autopilot', 'hub.json'); // 시험용 서버는 따로
+function relayQueue(ev) {
+  if (!link || ev.type === 'move' || ev.type === 'leave') return;
+  outbox.push(ev);
+  if (outbox.length === 1) setTimeout(relayFlush, 100);
+}
+async function relayFlush() {
+  const events = outbox;
+  outbox = [];
+  if (events.length) await relayPush(events);
+}
+const relayPush = (events) => fetch(`${link.hub}/relay/push?k=${encodeURIComponent(link.runnerKey)}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events }),
+}).catch(() => {});
+
+async function relayCommand(cmd) {
+  if (cmd.type === 'snapshot') { rollDay(); return relayPush([{ ...snapshot(), rid: cmd.rid }]); }
+  let out = { status: 404, body: 'not found' };
+  if (cmd.type === 'post') {
+    out = { status: 200, type: 'text/plain; charset=utf-8', body: '' };
+    const res = { writeHead(s, h) { out.status = s; out.type = h?.['Content-Type'] ?? out.type; }, end(b) { out.body = b == null ? '' : String(b); } };
+    await handlePost(String(cmd.path ?? ''), cmd.body ?? {}, res, null);
+  } else if (cmd.type === 'get') out = (await handleGet(String(cmd.path ?? ''), new URLSearchParams(String(cmd.query ?? '')))) ?? out;
+  return relayPush([{ type: 'reply', rid: cmd.rid, status: out.status, ctype: out.type, body: out.body }]);
+}
+
+async function runRelay() {
+  try { link = JSON.parse(await readFile(HUB_LINK, 'utf8')); } catch { return; } // 건물에 연결하지 않은 PC
+  if (!link?.hub || !link?.runnerKey) { link = null; return; }
+  let wait = 1000;
+  for (;;) {
+    try {
+      const res = await fetch(`${link.hub}/relay/pull?k=${encodeURIComponent(link.runnerKey)}`, { headers: { Accept: 'text/event-stream' } });
+      if (res.status === 403) { console.log(`건물 연결이 풀렸다 (${link.hub}) — 건물에서 새 코드를 받아 node scripts/office.mjs connect`); link = null; return; }
+      if (!res.ok || !res.body) throw new Error(`건물 ${res.status}`);
+      console.log(`건물에 붙었다 — ${link.hub}`);
+      wait = 1000;
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const data = buf.slice(0, i).split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('\n');
+          buf = buf.slice(i + 2);
+          if (data) relayCommand(JSON.parse(data)).catch((err) => console.error('건물 명령 처리 실패:', err?.message ?? err));
+        }
+      }
+    } catch (err) {
+      if (DEBUG) console.error('건물 연결 끊김:', err?.message ?? err);
+    }
+    await new Promise((r) => setTimeout(r, wait));
+    wait = Math.min(30_000, wait * 2);
+  }
 }
 
 function step(id, kind, text) {
@@ -1155,13 +1327,30 @@ function reply(res, status, body, type = 'text/plain; charset=utf-8') {
   res.end(body);
 }
 
-async function readJson(req) {
+async function readJson(req, limit = 64_000) {
   let raw = '';
   for await (const chunk of req) {
     raw += chunk;
-    if (raw.length > 64_000) throw new Error('너무 깁니다');
+    if (raw.length > limit) throw new Error('너무 깁니다');
   }
   return raw ? JSON.parse(raw) : {};
+}
+
+// 데이터를 주는 GET — 화면이 바로 부를 때와 건물을 거쳐 올 때(relayCommand) 둘 다 쓴다
+async function handleGet(pathname, params) {
+  if (pathname === '/news') {
+    const data = await tenantNews(params.get('id') ?? '');
+    return data ? asJson(data) : { status: 404, body: '없는 회사' };
+  }
+  if (pathname === '/stats' || pathname === '/git') { // 데이터 탭
+    if (HUB) return { status: 403, body: '건물 서버에는 없어요' };
+    return asJson(pathname === '/git' ? await gitStats() : { ...stats, spans: stats.spans.filter((s) => s.start > Date.now() - 2 * 86_400_000), usage });
+  }
+  if (pathname === '/profile') {
+    const card = await profile(params.get('id') ?? '');
+    return card ? asJson(card) : { status: 404, body: '없는 직원' };
+  }
+  return null;
 }
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -1176,14 +1365,22 @@ async function serveStatic(res, pathname) {
 
 function openEvents(req, res, url) {
   if (url.searchParams.get('t') !== TOKEN) return reply(res, 403, '토큰이 없습니다');
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   rollDay();
-  res.write(`data: ${JSON.stringify(snapshot())}\n\n`);
+  // 건물: 표(ticket)로 누구 화면인지 안다 — 그 사람 PC 가 붙어 있으면 PC 의 화면을, 아니면 로비 화면을 보낸다
+  const owner = HUB ? useTicket(url.searchParams.get('ticket')) : null;
+  const room = owner ? roomFor(owner) : null;
+  writeSse(res, room?.pull && room.snap ? viewHello(room.snap) : { ...snapshot(), ...(HUB ? { room: roomState(room) } : {}) });
   clients.add(res);
+  if (room) {
+    room.viewers.add(res);
+    if (room.pull) writeSse(room.pull, { type: 'snapshot' }); // 마지막 화면이 오래됐을 수 있다 — 새로 받아 다시 보낸다
+  }
   const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
   req.on('close', () => {
     clearInterval(ping);
     clients.delete(res);
+    room?.viewers.delete(res);
   });
 }
 
@@ -1219,7 +1416,7 @@ function fromHook(h) {
   }
 }
 
-const HUB_POSTS = new Set(['/move', '/gate', '/join', '/admin/list', '/admin/decide']);
+const HUB_POSTS = new Set(['/move', '/gate', '/join', '/pair', '/ticket', '/admin/list', '/admin/decide']);
 const send = (res, r) => reply(res, r.status, r.body, r.type);
 
 async function handlePost(pathname, body, res, req = null) {
@@ -1236,6 +1433,10 @@ async function handlePost(pathname, body, res, req = null) {
       return movePlayer(body) ? reply(res, 200, 'ok') : reply(res, 400, '잘못된 자리');
     case '/join':
       return send(res, joinHub(req, body));
+    case '/pair':
+      return send(res, pairCode(req));
+    case '/ticket':
+      return send(res, issueTicket(req));
     case '/admin/list':
       return send(res, asJson({ accounts: Object.values(hubState.accounts).map(publicAccount).sort((a, b) => b.at - a.at) }));
     case '/admin/decide':
@@ -1301,20 +1502,11 @@ const server = http.createServer(async (req, res) => {
     if (!HOSTS.has(req.headers.host ?? '')) return reply(res, 421, '잘못된 주소');
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (req.method === 'GET' && url.pathname === '/events') return openEvents(req, res, url);
-    if (req.method === 'GET' && url.pathname === '/news') {
+    if (HUB && url.pathname.startsWith('/relay/')) return await handleRelay(req, res, url); // 연결된 PC (토큰 대신 PC 열쇠)
+    if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile'].includes(url.pathname)) {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
-      const data = await tenantNews(url.searchParams.get('id') ?? '');
-      return data ? reply(res, 200, JSON.stringify(data), 'application/json; charset=utf-8') : reply(res, 404, '없는 회사');
-    }
-    if (req.method === 'GET' && (url.pathname === '/stats' || url.pathname === '/git')) { // 데이터 탭
-      if (req.headers['x-office-token'] !== TOKEN || HUB) return reply(res, 403, '토큰이 없습니다');
-      const data = url.pathname === '/git' ? await gitStats() : { ...stats, spans: stats.spans.filter((s) => s.start > Date.now() - 2 * 86_400_000), usage };
-      return reply(res, 200, JSON.stringify(data), 'application/json; charset=utf-8');
-    }
-    if (req.method === 'GET' && url.pathname === '/profile') {
-      if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
-      const card = await profile(url.searchParams.get('id') ?? '');
-      return card ? reply(res, 200, JSON.stringify(card), 'application/json; charset=utf-8') : reply(res, 404, '없는 직원');
+      const room = HUB && url.pathname !== '/news' ? ownRoom(req) : null; // 내 PC 가 붙어 있으면 내 PC 의 직원 카드 · 데이터
+      return send(res, room?.pull ? await askRunner(room, { type: 'get', path: url.pathname, query: url.search }) : await handleGet(url.pathname, url.searchParams));
     }
     if (req.method === 'GET' && STATIC[url.pathname]) return await serveStatic(res, url.pathname);
     if (req.method === 'POST' && url.pathname === '/hook') {
@@ -1326,7 +1518,13 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST') {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
       if (req.headers.origin && !ORIGINS.has(req.headers.origin)) return reply(res, 403, '다른 사이트에서 온 요청');
-      return await handlePost(url.pathname, await readJson(req), res, req);
+      const body = await readJson(req);
+      if (HUB && !HUB_POSTS.has(url.pathname)) { // 글 · 결재 · 멈춤 … — 내 PC 사무실로 넘긴다
+        const room = ownRoom(req);
+        if (!room?.pull) return reply(res, room ? 503 : 403, room ? '내 PC 사무실이 꺼져 있어요 - PC 에서 사무실을 켜 주세요' : '내 PC 를 연결해야 일을 맡길 수 있어요');
+        return send(res, await askRunner(room, { type: 'post', path: url.pathname, body }));
+      }
+      return await handlePost(url.pathname, body, res, req);
     }
     return reply(res, 404, 'not found');
   } catch (err) {
@@ -1437,6 +1635,7 @@ function listen(port, left = 10) {
   server.listen(port, LISTEN);
 }
 listen(WANT_PORT);
+if (!HUB) runRelay(); // 건물에 연결한 PC 면 (hub.json) 건물에 붙는다
 
 process.on('SIGINT', () => {
   for (const ctx of runs) ctx.abort.abort();
