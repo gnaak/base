@@ -375,6 +375,7 @@ function applyProject(room, p) {
 function directoryList() {
   return [...rooms.values()].filter((r) => r.pull).map((r) => ({
     owner: hubState.accounts[r.owner]?.name ?? '손님', project: r.project.name, busy: r.busy, working: r.working.size, stage: r.project.stage ?? null,
+    ownerId: r.owner, projectId: r.project.id, deletable: Boolean(r.deletable), // 내 줄에만 들어가기 · 지우기 단추 (사람 id 는 같이 있는 사람 목록에도 보인다)
   })).sort((a, b) => b.working - a.working || a.owner.localeCompare(b.owner));
 }
 let directoryTimer = null;

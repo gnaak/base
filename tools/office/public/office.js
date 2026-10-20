@@ -50,10 +50,11 @@ const officeHeaders = () => ({
   ...(adminKey ? { 'X-Office-Admin': adminKey } : {}),
   ...(myProject ? { 'X-Office-Project': myProject } : {}),
 });
-const api = (path, body) =>
+// project: 건물에서 보고 있는 프로젝트가 아닌 다른 내 프로젝트로 보낼 때 (층별 안내에서 지우기)
+const api = (path, body, project) =>
   fetch(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...officeHeaders() },
+    headers: { 'Content-Type': 'application/json', ...officeHeaders(), ...(project ? { 'X-Office-Project': project } : {}) },
     body: JSON.stringify(body ?? {}),
   });
 
@@ -2536,7 +2537,7 @@ function openDeleteProject(p) {
     e.preventDefault();
     if (go.disabled) return;
     go.disabled = true;
-    const res = await api('/project/delete', { confirm: input.value.trim() }).catch(() => null);
+    const res = await api('/project/delete', { confirm: input.value.trim() }, p.id).catch(() => null);
     if (res?.status === 202) {
       close();
       addMessage({ type: 'system', text: `'${p.name}' 프로젝트를 지웠어요. 폴더는 몇 초 뒤에 사라져요` });
@@ -2589,46 +2590,56 @@ function openDirectory() {
   const close = () => { box.remove(); $('scene').focus?.(); };
   x.onclick = close;
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  const title = el('div', 'dir-title');
-  title.append(el('strong', '', '층별 안내'), el('span', 'dir-count'));
-  head.append(title, x);
+  head.append(el('strong', '', '층별 안내'), x);
   box.append(head, el('div', 'dir-list'));
   $('stage-wrap').append(box);
   renderDirectory();
   x.focus();
 }
 
-// 벽지 위에 압정으로 꽂은 게시글 — 사무실(사람 × 프로젝트)마다 한 장: 누구 · 무엇 · 일하는 중인지 · 몇 단계까지 했는지 (PROGRESS.md 의 phase)
+// 몇 단계까지 했는지 (PROGRESS.md 의 phase) — 끝난 수 / 전체 · 지금 · 다음 · 막힘
 function dirStage(s) {
-  if (!s?.total) return { cls: '', text: '기획 전이에요', pct: 0 };
-  const pct = Math.round((s.done / s.total) * 100);
-  if (!s.now) return { cls: 'ok', text: '다 만들었어요', pct };
-  if (s.now.state === 'doing') return { cls: 'doing', text: `지금 · ${s.now.name}`, pct };
-  if (s.now.state === 'failed') return { cls: 'bad', text: `막힘 · ${s.now.name}`, pct };
-  return { cls: '', text: `다음 · ${s.now.name}`, pct };
+  if (!s?.total) return { cls: '', text: '기획 전' };
+  const n = `${s.done}/${s.total} 단계`;
+  if (!s.now) return { cls: 'ok', text: `${n} · 다 만들었어요` };
+  if (s.now.state === 'doing') return { cls: 'doing', text: `${n} · 지금 ${s.now.name}` };
+  if (s.now.state === 'failed') return { cls: 'bad', text: `${n} · 막힘 ${s.now.name}` };
+  return { cls: '', text: `${n} · 다음 ${s.now.name}` };
+}
+// 아이콘 단추 (층별 안내의 내 프로젝트 줄): 들어가기 = 체크, 지우기 = 휴지통
+const ICON_GO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>';
+function dirAct(cls, icon, label, onClick) {
+  const b = el('button', `dir-act ${cls}`);
+  b.type = 'button';
+  b.innerHTML = icon;
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.onclick = onClick;
+  return b;
 }
 function renderDirectory() {
-  const box = $('dir-modal');
-  const list = box?.querySelector('.dir-list');
+  const list = $('dir-modal')?.querySelector('.dir-list');
   if (!list) return;
-  box.querySelector('.dir-count').textContent = hub && directory.length ? `켜진 사무실 ${directory.length}곳` : '';
-  const empty = (text) => { const p = el('div', 'dir-post empty'); p.append(el('i', 'dir-pin'), el('p', '', text)); list.replaceChildren(p); };
-  if (!hub) return empty('건물에 연결하면 다른 사람들의 프로젝트가 여기 붙어요');
-  if (!directory.length) return empty('아직 붙은 게시글이 없어요. 사무실을 켜면 여기 붙어요');
+  if (!hub) { list.replaceChildren(el('p', 'pc-note', '건물에 연결하면 다른 사람들의 프로젝트가 여기 보여요')); return; }
+  if (!directory.length) { list.replaceChildren(el('p', 'pc-note', '지금 켜진 사무실이 없어요')); return; }
   list.replaceChildren(...directory.map((d) => {
-    const post = el('article', 'dir-post');
-    const on = d.working || d.busy;
-    const top = el('div', 'dir-top');
-    top.append(el('span', 'dir-owner', `${d.owner}의 사무실`), el('span', `dir-state${on ? ' on' : ''}`, d.working ? `일하는 중 · 직원 ${d.working}명` : on ? '일하는 중' : '쉬는 중'));
+    const row = el('div', 'dir-row');
+    const state = d.working ? `일하는 중 · 직원 ${d.working}명` : d.busy ? '일하는 중' : '쉬는 중';
     const st = dirStage(d.stage);
-    const bar = el('div', 'dir-bar');
-    const fill = el('i', `dir-fill ${st.cls}`);
-    fill.style.width = `${st.pct}%`;
-    bar.append(fill);
-    const meta = el('div', 'dir-meta');
-    meta.append(el('span', `dir-now ${st.cls}`, st.text), el('span', 'dir-done', d.stage?.total ? `${d.stage.done}/${d.stage.total} 단계` : ''));
-    post.append(el('i', 'dir-pin'), top, el('h3', 'dir-project', d.project), bar, meta);
-    return post;
+    const main = el('span', 'dir-main');
+    main.append(el('span', 'dir-project', d.project), el('span', `dir-stage ${st.cls}`, st.text));
+    const acts = el('span', 'dir-acts');
+    if (d.ownerId === me?.id) { // 내 프로젝트: 그 사무실로 들어가기 · 지우기
+      acts.append(dirAct('go', ICON_GO, '이 사무실로 들어가기', () => {
+        $('dir-modal')?.remove();
+        document.querySelector(`.floor-tab[data-floor="${org.floors[0]?.no}"]`)?.click(); // 위 '사무실' 탭과 같이 (게이트를 거친다)
+        pickProject(d.projectId);
+      }));
+      if (d.deletable) acts.append(dirAct('del', ICON_TRASH, '이 프로젝트 지우기', () => openDeleteProject({ id: d.projectId, name: d.project, deletable: true })));
+    }
+    row.append(el('span', 'dir-owner', d.owner), main, el('span', `dir-state${d.working || d.busy ? ' on' : ''}`, state), acts);
+    return row;
   }));
 }
 
@@ -3339,7 +3350,7 @@ function scheduleStats() {
 function renderStats() {
   const box = $('stats');
   if (!org || box.hidden) return;
-  if (hub && !hubRoom?.online) { box.replaceChildren(el('p', 'data-empty', hubEmptyText())); return; }
+  if (hub && !hubRoom?.online) { box.replaceChildren(el('p', 'data-empty hub-empty', hubEmptyText())); return; }
   const bucket = usage[usageRange] ?? {};
   const rows = org.staff.filter((s) => !s.human).map((s, order) => ({ s, order, row: bucket[s.id] ?? { tokens: 0, calls: 0 } }));
   rows.sort((a, b) => b.row.tokens - a.row.tokens || b.row.calls - a.row.calls || a.order - b.order);
@@ -3415,7 +3426,7 @@ let dataGit = null;
 async function loadData() {
   clearTimeout(dataTimer);
   if ($('data').hidden) return;
-  if (hub && !hubRoom?.online) { $('data').replaceChildren(el('p', 'data-empty', hubEmptyText())); return; }
+  if (hub && !hubRoom?.online) { $('data').replaceChildren(el('p', 'data-empty hub-empty', hubEmptyText())); return; }
   const git = dataView === 'git';
   try {
     const res = await fetch(git ? '/git' : '/stats', { headers: officeHeaders() });
