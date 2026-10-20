@@ -82,8 +82,15 @@ async function folderLocked() {
 
 // 받은 PC 에서 오늘 아직 안 연 폴더면 게이트에서 틀린 것도 지우기 횟수에 든다 — 창에 미리 알린다
 let gateStrict = false;
+// 주인 PC(씨앗이 있는 PC)는 게이트가 그냥 열린다 — 비밀번호를 언제든 뽑을 수 있으니 물어도 막는 게 없다. 건물은 해당 없음
+let gateOwner = false;
 (async () => {
-  try { if (existsSync(LOCK_MODULE)) gateStrict = (await import(pathToFileURL(LOCK_MODULE).href)).isLocked(); } catch { /* 잠금을 못 읽으면 알리지 않는다 */ }
+  try {
+    if (!existsSync(LOCK_MODULE)) return;
+    const lock = await import(pathToFileURL(LOCK_MODULE).href);
+    gateStrict = lock.isLocked();
+    gateOwner = !HUB && lock.isOwner(lock.readLock());
+  } catch { /* 잠금을 못 읽으면 알리지 않는다 */ }
 })();
 
 async function checkGate(password) {
@@ -982,7 +989,7 @@ function snapshot() {
     words: Object.fromEntries(lastWord),
     approvals: [...pending.values()].map((p) => p.event),
     meeting: meetingOn,
-    gate: { passed: gateDay === dayOf(), strict: gateStrict },
+    gate: { passed: gateOwner || gateDay === dayOf(), strict: gateStrict },
     dev,
     hub: HUB,
     players: [...players.values()],
