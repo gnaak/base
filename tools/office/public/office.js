@@ -70,6 +70,19 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 저장 못 해도 화면은 돈다 */ } },
 };
 
+// ── 나 · 같이 있는 사람 ───────────────────────────────
+// 처음 들어올 때 남/여와 이름을 고른다(이 브라우저에 둔다). 나는 내 사무실의 대표 — 대표 자리 · 걷는 모습이 고른 캐릭터가 된다.
+// 로비 · 밖에서는 같은 서버에 들어온 사람끼리 서로 보인다 (사무실 안은 각자 것)
+let me = (() => {
+  try {
+    const v = JSON.parse(store.get('office.me') ?? 'null');
+    return v?.id && v?.name ? v : null;
+  } catch { return null; }
+})();
+const others = new Map(); // 같이 있는 사람 id -> 서버가 보낸 자리 + { dx, dy(그리는 자리), look, canvas, drawn, walk, tag }
+let hub = false; // 건물 서버 — 일 맡기기 · 결재 같은 주인 기능이 없다
+const lookOf = (id, gender) => lookFor({ id }, gender === 'f' ? '#b0476a' : '#2f3340', gender === 'f' ? { style: 'long', tie: false } : { style: 'short', tie: true });
+
 const deptOf = (person) => org.depts.find((d) => d.id === person.dept);
 const label = (person) => (person.title && !person.name.endsWith(person.title) ? `${person.name} ${person.title}` : person.name);
 const whoName = (id) => (id === 'ceo' ? '대표' : people.get(id) ? label(people.get(id).person) : id);
@@ -2147,6 +2160,19 @@ function render(now) {
       } });
     }
   }
+  for (const o of others.values()) { // 같이 있는 사람 (로비 · 밖)
+    if (o.floor !== floorNo) continue;
+    list.push({ y: o.dy, draw: () => {
+      const step = o.moving ? Math.floor(o.walk / 0.14) % 2 : -1;
+      const key = `${o.dir}:${step}`;
+      if (key !== o.drawn) {
+        o.drawn = key;
+        drawWalker(o.canvas.getContext('2d'), o.look, o.dir, step);
+      }
+      ctx.drawImage(o.canvas, Math.round(o.dx - 8), Math.round(o.dy - 20));
+      if (o.smoking) drawSmoking(ctx, now, { x: o.dx, y: o.dy, dir: o.dir, moving: o.moving });
+    } });
+  }
   if (!player.seated && player.floor === floorNo) {
     list.push({ y: player.y, draw: () => {
       if (player.using) {
@@ -2175,17 +2201,159 @@ function render(now) {
   drawNight(ctx, L);
   if (L.outside) drawWeatherFx(ctx, L, now);
   syncFloatTags(now);
+  syncOtherTags();
   syncChatter(now);
   placePlayerTags();
 }
 
-// 대표가 흡연 부스에서 담배를 피운다: 손에 담배(끝이 깜빡인다), 서 있으면 가끔 입으로 가져가 후— 하고 내뿜고, 연기가 오른다
-function drawSmoking(ctx, now) {
-  const px = Math.round(player.x);
-  const py = Math.round(player.y);
-  const phase = player.moving || player.dir !== 'down' ? 1 : (now % 4200) / 4200;
+// 같이 있는 사람 이름표 — 매 프레임 자리를 맞춘다 (층을 바꾸면 overlay 를 새로 짜서 다시 붙인다)
+function syncOtherTags() {
+  for (const o of others.values()) {
+    const show = o.floor === floorNo;
+    if (!o.tag) o.tag = el('div', 'name-tag other center', o.name);
+    if (o.tag.textContent !== o.name) o.tag.textContent = o.name;
+    if (show && !o.tag.isConnected) $('overlay').append(o.tag);
+    if (!show) { o.tag.remove(); continue; }
+    o.tag.style.left = `${o.dx * scale}px`;
+    o.tag.style.top = `${(o.dy + 3) * scale}px`;
+  }
+}
+
+function upsertOther(p) {
+  if (p.id === me?.id) return;
+  let o = others.get(p.id);
+  if (!o) {
+    o = { dx: p.x, dy: p.y, walk: 0, canvas: offscreen(16, 22), drawn: '', tag: null };
+    others.set(p.id, o);
+  }
+  if (o.gender !== p.gender || !o.look) { o.look = lookOf(p.id, p.gender); o.drawn = ''; }
+  if (o.floor !== p.floor) { o.dx = p.x; o.dy = p.y; } // 다른 층에서 왔으면 그 자리에 바로
+  Object.assign(o, p);
+}
+
+function removeOther(id) {
+  others.get(id)?.tag?.remove();
+  others.delete(id);
+}
+
+// 보낸 자리로 부드럽게 따라간다 (멀리 떨어지면 바로)
+function updateOthers(dt) {
+  for (const o of others.values()) {
+    const dx = o.x - o.dx;
+    const dy = o.y - o.dy;
+    if (Math.hypot(dx, dy) > 60) { o.dx = o.x; o.dy = o.y; continue; }
+    const k = Math.min(1, dt * 10);
+    o.dx += dx * k;
+    o.dy += dy * k;
+    if (o.moving || Math.hypot(dx, dy) > 1) o.walk += dt;
+  }
+}
+
+// 로비 · 밖에 있으면 내 자리를 서버에 알린다 — 움직이면 0.15초마다, 가만히 있으면 4초마다. 사무실 안으로 들어가면 한 번 "나감"
+let sent = { key: 'off', at: 0 };
+function sendPresence(force = false) {
+  if (!me || !connected || !org) return;
+  const shared = (player.floor === LOBBY || player.floor === OUT) && !player.seated;
+  const now = performance.now();
+  const key = shared ? `${player.floor}:${Math.round(player.x)}:${Math.round(player.y)}:${player.dir}:${player.moving}:${Boolean(player.smoking)}` : 'off';
+  if (!force && key === sent.key && (!shared || now - sent.at < 4000)) return;
+  sent = { key, at: now };
+  const body = shared
+    ? { id: me.id, name: me.name, gender: me.gender, floor: player.floor, x: player.x, y: player.y, dir: player.dir, moving: player.moving, smoking: Boolean(player.smoking) }
+    : { id: me.id, floor: null };
+  api('/move', body).catch(() => {});
+}
+
+// 고른 캐릭터를 내 사무실 대표(founder)에 입힌다. rebuild: 이름표까지 새로
+function applyMe(rebuild = false) {
+  const founder = people.get('founder');
+  if (me && founder) {
+    founder.look = lookOf(me.id, me.gender);
+    founder.person = { ...founder.person, name: me.name, title: '대표' };
+    restSprites.delete('founder');
+    player.drawn = '';
+    for (const s of spots.values()) s.drawn = '';
+  }
+  $('me-btn').textContent = me?.name ?? '나';
+  if (rebuild) buildOverlay();
+}
+
+// 처음 들어올 때(first — 닫을 수 없다) · 위 막대의 내 이름을 누를 때: 남/여와 이름을 고른다
+function openMeModal(first = false) {
+  if ($('me-modal')) return;
+  const id = me?.id ?? crypto.randomUUID();
+  let gender = me?.gender ?? 'm';
+  const box = el('form', 'gate-modal me-modal');
+  box.id = 'me-modal';
+  const head = el('div', 'gate-head');
+  head.append(el('strong', '', first ? '누구로 들어갈까요?' : '내 캐릭터'));
+  const close = () => { box.remove(); $('scene').focus?.(); };
+  if (!first) {
+    const x = el('button', 'gate-x', '×');
+    x.type = 'button';
+    x.setAttribute('aria-label', '닫기');
+    x.onclick = close;
+    head.append(x);
+  }
+  const picks = el('div', 'me-picks');
+  const paint = () => {
+    for (const b of picks.children) {
+      b.classList.toggle('on', b.dataset.g === gender);
+      b.setAttribute('aria-pressed', String(b.dataset.g === gender));
+      drawWalker(b.querySelector('canvas').getContext('2d'), lookOf(id, b.dataset.g), 'down', -1);
+    }
+  };
+  for (const [g, text] of [['m', '남'], ['f', '여']]) {
+    const b = el('button', 'me-pick');
+    b.type = 'button';
+    b.dataset.g = g;
+    b.append(offscreen(16, 22), el('span', '', text));
+    b.onclick = () => { gender = g; paint(); };
+    picks.append(b);
+  }
+  const input = el('input');
+  input.maxLength = 12;
+  input.autocomplete = 'off';
+  input.placeholder = '이름 (12자까지)';
+  input.value = me?.name ?? '';
+  if (!first) input.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  const msg = el('p', 'gate-msg', '');
+  const go = el('button', 'btn main', first ? '들어가기' : '바꾸기');
+  go.type = 'submit';
+  box.append(head, el('p', '', '로비에서 같이 있는 사람에게 이 이름이 보여요'), picks, input, msg, go);
+  box.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = input.value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
+    if (!name) { msg.textContent = '이름을 적어 주세요'; input.focus(); return; }
+    me = { id, name, gender };
+    store.set('office.me', JSON.stringify(me));
+    close();
+    applyMe(true);
+    sendPresence(true);
+  });
+  $('stage-wrap').append(box);
+  paint();
+  input.focus();
+}
+
+// 건물 서버: 일 맡기기 · 결재 · 다시 켜기 · 데이터를 감춘다
+function applyHub() {
+  for (const id of ['input', 'send', 'reset', 'stop']) if (hub) $(id).disabled = true;
+  $('restart-btn').hidden = hub;
+  document.querySelector('.tab[data-tab="data"]').hidden = hub;
+  if (hub) {
+    $('ceo-sub').textContent = '건물 서버 - 로비 · 밖에서 같이 있는 사람이 보여요. 일 맡기기는 각자 PC 의 사무실에서';
+    $('input').placeholder = '건물 서버에서는 일을 맡길 수 없어요';
+  }
+}
+
+// 흡연 부스에서 담배를 피운다(나 · 같이 있는 사람): 손에 담배(끝이 깜빡인다), 서 있으면 가끔 입으로 가져가 후— 하고 내뿜고, 연기가 오른다
+function drawSmoking(ctx, now, who = player) {
+  const px = Math.round(who.x);
+  const py = Math.round(who.y);
+  const phase = who.moving || who.dir !== 'down' ? 1 : (now % 4200) / 4200;
   const atMouth = phase < 0.16;
-  const hand = { down: [5, -7], up: [-6, -7], left: [-4, -6], right: [1, -6] }[player.dir] ?? [5, -7];
+  const hand = { down: [5, -7], up: [-6, -7], left: [-4, -6], right: [1, -6] }[who.dir] ?? [5, -7];
   const [cx, cy] = atMouth ? [px + 1, py - 12] : [px + hand[0], py + hand[1]];
   ctx.fillStyle = '#f4f4f5';
   ctx.fillRect(cx, cy, 3, 1);
@@ -2392,6 +2560,7 @@ function frame(now) {
   updatePlayer(dt);
   noticePlayer(now);
   updateTrips(dt);
+  updateOthers(dt);
   updateNpcs(dt);
   updateOutside(now, dt);
   updateSmallTalk(now);
@@ -2510,7 +2679,7 @@ function buildPlayerTags() {
   playerTag = null;
   playerHint = null;
   if (player.seated || player.floor !== floorNo) return;
-  playerTag = el('div', 'name-tag me center', '대표');
+  playerTag = el('div', 'name-tag me center', me?.name ?? '대표');
   playerHint = el('div', 'walk-hint');
   $('overlay').append(playerTag, playerHint);
   updateHint();
@@ -3419,6 +3588,11 @@ function handle(event) {
       finished.clear();
       restSprites.clear();
       buildPeople();
+      applyMe();
+      hub = Boolean(event.hub);
+      applyHub();
+      for (const id of [...others.keys()]) removeOther(id);
+      for (const p of event.players ?? []) upsertOther(p);
       buildTabs();
       layouts.clear();
       aspect = 0;
@@ -3443,8 +3617,16 @@ function handle(event) {
       setBusy(event.busy, event.queued, event.since);
       refreshAll();
       if (first) setTimeout(() => { restTick(true); restTick(true); }, 1200);
+      if (first && !me) openMeModal(true);
+      sendPresence(true);
       break;
     }
+    case 'move':
+      upsertOther(event);
+      break;
+    case 'leave':
+      removeOther(event.id);
+      break;
     case 'chat':
     case 'system':
     case 'report':
@@ -3804,6 +3986,8 @@ $('scene').addEventListener('click', (e) => {
 for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => showTab(t.dataset.tab));
 $('progress-toggle').addEventListener('click', () => setFolded(!$('progress').classList.contains('folded')));
 setFolded(store.get('office.progress.folded') === '1');
+$('me-btn').addEventListener('click', () => openMeModal(false));
+setInterval(sendPresence, 150);
 clearSteps();
 
 new ResizeObserver(() => resize()).observe($('stage-wrap'));

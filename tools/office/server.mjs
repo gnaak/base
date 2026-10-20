@@ -17,6 +17,12 @@ const REPO = path.resolve(HERE, '..', '..');
 const WANT_PORT = Number(process.env.OFFICE_PORT || 8888);
 let PORT = WANT_PORT; // 실제로 뜬 포트 — 차 있으면 +1 씩 (맨 아래 listen)
 const TOKEN = randomBytes(24).toString('hex');
+// 건물 모드(OFFICE_HUB=1): 서버에 올려 여러 사람이 로비 · 밖을 같이 쓴다. 페이지에 토큰이 박혀 누구나 받으니 토큰으로는 주인을 가를 수 없다 —
+// 그래서 일 맡기기 · 결재 · 다시 켜기 같은 주인 기능은 끄고, 같이 있기(/move) · 게이트만 연다.
+// OFFICE_PUBLIC: 받을 주소(쉼표로 여럿, 예: office.example.com), OFFICE_LISTEN: 들을 주소(기본 127.0.0.1 — nginx 뒤에 둔다)
+const HUB = process.env.OFFICE_HUB === '1';
+const PUBLIC_HOSTS = String(process.env.OFFICE_PUBLIC ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const LISTEN = process.env.OFFICE_LISTEN || '127.0.0.1';
 const HOSTS = new Set(); // 이 주소로 온 요청만 받는다 (DNS rebinding 막기)
 const ORIGINS = new Set();
 function usePort(port) {
@@ -24,6 +30,7 @@ function usePort(port) {
   HOSTS.clear();
   ORIGINS.clear();
   for (const h of [`127.0.0.1:${port}`, `localhost:${port}`]) { HOSTS.add(h); ORIGINS.add(`http://${h}`); }
+  for (const h of PUBLIC_HOSTS) { HOSTS.add(h); ORIGINS.add(`https://${h}`); ORIGINS.add(`http://${h}`); }
 }
 const DEBUG = process.env.OFFICE_DEBUG === '1';
 const DATA = process.env.OFFICE_STATE_DIR ? path.resolve(process.env.OFFICE_STATE_DIR) : HERE; // 기록 파일 둘 곳 (시험용 서버는 따로)
@@ -209,6 +216,35 @@ function emit(event, keep = false) {
   for (const res of clients) res.write(line);
 }
 
+// ── 같이 있는 사람 ───────────────────────────────────
+// 로비 · 밖(층 0 · -1)에 있는 사람끼리 서로 보인다. 사무실 안(1층 …)은 각자 것이라 알리지 않는다.
+// 화면이 움직일 때 0.15초마다(가만히 있으면 4초마다) 자기 자리를 보내고(/move), 12초 동안 소식이 없으면 나간 것으로 본다
+const SHARED_FLOORS = new Set([0, -1]);
+const MAX_PLAYERS = 200;
+const players = new Map(); // 접속한 사람 id -> { id, name, gender, floor, x, y, dir, moving, smoking, at }
+const cleanName = (v) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
+function movePlayer(b) {
+  const id = String(b.id ?? '');
+  if (!/^[0-9a-f-]{8,40}$/i.test(id)) return false;
+  if (!SHARED_FLOORS.has(b.floor)) { // 사무실 안으로 들어갔다
+    if (players.delete(id)) emit({ type: 'leave', id });
+    return true;
+  }
+  if (!players.has(id) && players.size >= MAX_PLAYERS) return false;
+  const num = (v) => Math.max(-50, Math.min(3000, Math.round(Number(v) * 10) / 10 || 0));
+  const p = {
+    id, name: cleanName(b.name) || '손님', gender: b.gender === 'f' ? 'f' : 'm', floor: b.floor, x: num(b.x), y: num(b.y),
+    dir: ['up', 'down', 'left', 'right'].includes(b.dir) ? b.dir : 'down', moving: Boolean(b.moving), smoking: Boolean(b.smoking), at: Date.now(),
+  };
+  players.set(id, p);
+  emit({ type: 'move', ...p });
+  return true;
+}
+setInterval(() => {
+  const old = Date.now() - 12_000;
+  for (const [id, p] of players) if (p.at < old) { players.delete(id); emit({ type: 'leave', id }); }
+}, 4000);
+
 function step(id, kind, text) {
   const flat = String(text ?? '').trim();
   if (!flat) return;
@@ -243,6 +279,8 @@ function snapshot() {
     meeting: meetingOn,
     gate: { passed: gateDay === dayOf(), strict: gateStrict },
     dev,
+    hub: HUB,
+    players: [...players.values()],
     ...busyState(),
   };
 }
@@ -1125,7 +1163,10 @@ function fromHook(h) {
 }
 
 async function handlePost(pathname, body, res) {
+  if (HUB && pathname !== '/move' && pathname !== '/gate') return reply(res, 403, '건물 서버에서는 못 해요 - 일 맡기기 · 결재는 각자 PC 의 사무실에서');
   switch (pathname) {
+    case '/move':
+      return movePlayer(body) ? reply(res, 200, 'ok') : reply(res, 400, '잘못된 자리');
     case '/chat': {
       if (NO_STAFF) return reply(res, 403, '직원이 없는 사무실이에요. 이 폴더의 .claude 가 지워져서 일을 맡길 수 없어요');
       const text = String(body.text ?? '').trim().slice(0, 8000);
@@ -1193,7 +1234,7 @@ const server = http.createServer(async (req, res) => {
       return data ? reply(res, 200, JSON.stringify(data), 'application/json; charset=utf-8') : reply(res, 404, '없는 회사');
     }
     if (req.method === 'GET' && (url.pathname === '/stats' || url.pathname === '/git')) { // 데이터 탭
-      if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
+      if (req.headers['x-office-token'] !== TOKEN || HUB) return reply(res, 403, '토큰이 없습니다');
       const data = url.pathname === '/git' ? await gitStats() : { ...stats, spans: stats.spans.filter((s) => s.start > Date.now() - 2 * 86_400_000), usage };
       return reply(res, 200, JSON.stringify(data), 'application/json; charset=utf-8');
     }
@@ -1205,7 +1246,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && STATIC[url.pathname]) return await serveStatic(res, url.pathname);
     if (req.method === 'POST' && url.pathname === '/hook') {
       // VS Code 의 http 훅은 Origin 을 보내지 않는다 — Origin 이 붙었으면 브라우저(다른 웹사이트)가 보낸 가짜 보고다
-      if (req.headers.origin) return reply(res, 403, '브라우저에서 온 훅');
+      if (req.headers.origin || HUB) return reply(res, 403, '브라우저에서 온 훅');
       fromHook(await readJson(req));
       return reply(res, 200, '{}', 'application/json');
     }
@@ -1320,7 +1361,7 @@ function listen(port, left = 10) {
   };
   server.once('error', onError);
   server.once('listening', onListening);
-  server.listen(port, '127.0.0.1');
+  server.listen(port, LISTEN);
 }
 listen(WANT_PORT);
 

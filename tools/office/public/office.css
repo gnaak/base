@@ -123,6 +123,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .name-tag.working { background: #2b5bd7; }
 .name-tag.away { opacity: 0; }
 .name-tag.me { background: var(--wait); color: #2b1d00; font-weight: 700; z-index: 3; }
+.name-tag.other { background: rgba(43, 91, 215, 0.88); font-weight: 600; pointer-events: none; } /* 같이 있는 사람 */
 .name-tag[data-id] { cursor: pointer; }
 .name-tag.hover { box-shadow: 0 0 0 1px #ffffff; }
 
@@ -411,6 +412,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .phone-menu strong { font-size: 11px; color: var(--sub); font-weight: 600; }
 .phone-menu button { text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; background: var(--btn-2); color: inherit; font: inherit; cursor: pointer; }
 .phone-menu button:hover { background: var(--btn-2-hover); }
+
+/* 처음 들어올 때 캐릭터 고르기 (모양은 비밀번호 창과 같다) */
+.me-modal .me-picks { display: flex; gap: 10px; }
+.me-modal .me-pick { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0 8px; border: 0; border-radius: 8px; background: var(--bg); color: var(--sub); font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 0 0 1px var(--ring); }
+.me-modal .me-pick canvas { width: 48px; height: 66px; image-rendering: pixelated; }
+.me-modal .me-pick.on { color: var(--text); box-shadow: 0 0 0 2px var(--focus); }
+.me-modal .btn.main { align-self: stretch; }
 
 /* 로비 출입 게이트 비밀번호 창 */
 .gate-modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; flex-direction: column; gap: 10px; width: min(320px, 90%); padding: 16px 18px 12px; border-radius: 10px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--ring), 0 10px 30px rgba(0, 0, 0, 0.3); }
