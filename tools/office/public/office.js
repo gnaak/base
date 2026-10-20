@@ -4013,11 +4013,18 @@ async function openPcModal() {
     return;
   }
   const r = await res.json();
-  const block = (title, text, main) => { // 제목 · 명령 · 복사 단추
+  const block = (title, text, main) => { // 제목 · 명령 · 복사 단추 (복사되면 2초 동안 초록 체크)
     const copy = el('button', main ? 'btn main' : 'btn', '복사');
     copy.type = 'button';
     copy.onclick = async () => {
-      try { await navigator.clipboard.writeText(text); copy.textContent = '복사했어요'; } catch { copy.textContent = '직접 골라 복사해 주세요'; }
+      try {
+        await navigator.clipboard.writeText(text);
+        copy.classList.add('copied');
+        copy.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+        copy.setAttribute('aria-label', '복사했어요');
+        clearTimeout(copy.timer);
+        copy.timer = setTimeout(() => { copy.classList.remove('copied'); copy.textContent = '복사'; copy.removeAttribute('aria-label'); }, 2000);
+      } catch { copy.textContent = '직접 골라 복사해 주세요'; }
     };
     const row = el('div', 'pc-row');
     row.append(el('pre', 'pc-cmd', text), copy);
