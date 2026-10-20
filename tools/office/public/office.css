@@ -467,6 +467,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .me-modal .me-pick canvas { width: 48px; height: 66px; image-rendering: pixelated; }
 .me-modal .me-pick.on { color: var(--text); box-shadow: 0 0 0 2px var(--focus); }
 .me-modal .btn.main { align-self: stretch; }
+.me-modal input { letter-spacing: normal; font-size: 14px; } /* 이름 칸 — 비밀번호 칸처럼 글자를 띄우지 않는다 */
 
 /* 로비 출입 게이트 비밀번호 창 */
 .gate-modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; flex-direction: column; gap: 10px; width: min(320px, 90%); padding: 16px 18px 12px; border-radius: 10px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--ring), 0 10px 30px rgba(0, 0, 0, 0.3); }
