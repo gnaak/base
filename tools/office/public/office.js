@@ -1614,6 +1614,7 @@ function personAt(wx, wy) {
     if (spot.kind === 'cubicle') hit(id, { x: spot.x + 10, y: spot.y + (spot.flip ? 4 : 10), w: 20, h: 30 }, spot.y + 40);
     else if (spot.kind === 'exec' && spot.dir === 'right') hit(id, { x: spot.x, y: spot.y + spot.len / 2 - 12, w: 24, h: 24 }, spot.y + spot.len);
     else if (spot.kind === 'exec') hit(id, { x: spot.x + 13, y: spot.y, w: 22, h: 24 }, spot.y + 36);
+    else if (spot.kind === 'stand') hit(id, { x: spot.x, y: spot.y, w: 16, h: 22 }, spot.y + 20);
     else hit(id, { x: spot.x + 2, y: spot.y, w: 16, h: 22 }, spot.y + 20);
   }
   for (const [map, place] of [[meetSeats, 'meeting'], [boardSeats, 'board']]) {
@@ -2117,7 +2118,8 @@ function render(now) {
       ctx.drawImage(spot.canvas, spot.x, spot.y);
       if (id !== hoverId || mode === 'empty') return;
       const key = `${id}:desk:${mode}:${mode === 'work' ? frame % 2 : 0}`;
-      if (spot.kind === 'seat') outline(ctx, key, 20, 22, (c) => drawSeat(c, state.look, mode, frame, spot.dir, { chair: false }), spot.x, spot.y);
+      if (spot.kind === 'stand') outline(ctx, key, 16, 22, (c) => drawWalker(c, state.look, spot.dir, -1), spot.x, spot.y); // 카운터 뒤에 선 안내 · 카페 직원
+      else if (spot.kind === 'seat') outline(ctx, key, 20, 22, (c) => drawSeat(c, state.look, mode, frame, spot.dir, { chair: false }), spot.x, spot.y);
       else if (spot.kind === 'exec' && spot.dir === 'right') outline(ctx, key, 44, spot.len, (c) => drawExecSidePerson(c, state.look, mode, frame, spot.len), spot.x, spot.y);
       else if (spot.kind === 'exec') outline(ctx, key, 48, 44, (c) => drawExecPerson(c, state.look, mode, frame), spot.x, spot.y);
       else outline(ctx, key, 40, 44, (c) => drawCubiclePerson(c, state.look, mode, frame, spot.flip), spot.x, spot.y);
