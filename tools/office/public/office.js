@@ -426,7 +426,28 @@ function act(down = false) {
   }
   const state = people.get(target.id);
   if (state?.person.human) return;
+  if (isHubGuide(target.id)) { guideTip(target.id); return; }
   prefill(talkText(target.id));
+}
+
+// 건물 로비의 안내개미 — 건물엔 Claude 가 없어 말을 받지 않는다(로비에서 한 말은 로비 채팅). 대신 E 를 누를 때마다 건물 쓰는 법을 한 마디씩
+// (말풍선 + 내 채팅 칸에만 남는다)
+const GUIDE_TIPS = [
+  '어서 오세요~ 여긴 각자 PC 의 Claude 로 일하는 사무실들이 모인 건물이에요. 호호',
+  '내 사무실을 열려면 출입 게이트에서 E, 아니면 오른쪽 위 톱니의 "내 PC 연결"이에요~',
+  '연결 줄은 PowerShell(맥은 터미널)에 붙여 넣기만 하면 돼요. 처음엔 5~10분, 끝날 때까지 창은 닫지 마세요~',
+  '벽에 붙은 층별 안내에서 누가 어떤 프로젝트를 몇 단계까지 했는지 볼 수 있어요~',
+  '층별 안내의 내 프로젝트 줄에서 체크는 들어가기, 휴지통은 지우기예요. 지운 건 못 되돌리니 조심~',
+  '사무실이 꺼져 있으면 그 프로젝트 폴더에서 node scripts/office.mjs 한 줄이면 다시 붙어요~',
+  '로비에서 하는 말은 여기 계신 분들만 봐요. 일은 사무실 대표 책상에서 맡기세요~',
+  '또 궁금한 거 있으면 언제든 불러 주세요~ 호호',
+];
+let guideTipAt = 0;
+const isHubGuide = (id) => hub && people.get(id)?.person.post === 'lobby';
+function guideTip(id) {
+  const text = GUIDE_TIPS[guideTipAt++ % GUIDE_TIPS.length];
+  line(id, text);
+  addMessage({ type: 'lobby', name: people.get(id).person.name, text });
 }
 
 function updatePlayer(dt) {
@@ -1655,6 +1676,7 @@ function setHover(id) {
 }
 
 function talkTo(id) {
+  if (isHubGuide(id)) { guideTip(id); return; }
   const text = talkText(id);
   if (text) prefill(text);
 }
@@ -1756,7 +1778,7 @@ function renderProfile(id, card) {
   }
   const actions = el('div', 'pf-actions');
   if (!p.human && (!['barista', 'lobby'].includes(p.post) || p.talk) && talkText(id)) {
-    const talk = el('button', 'btn main', '말 걸기');
+    const talk = el('button', 'btn main', isHubGuide(id) ? '안내 듣기' : '말 걸기');
     talk.type = 'button';
     talk.onclick = () => { closeProfile(); talkTo(id); };
     actions.append(talk);
@@ -3069,7 +3091,7 @@ function updateHint() {
     text = 'E 내 자리에 앉기';
   } else if (t?.kind === 'talk') {
     const p = people.get(t.id).person;
-    text = p.human ? `${label(p)} 자리` : `E 말 걸기 · ${label(p)}`;
+    text = p.human ? `${label(p)} 자리` : `E ${isHubGuide(t.id) ? '안내 듣기' : '말 걸기'} · ${label(p)}`;
   }
   playerHint.textContent = text;
 }
