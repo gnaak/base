@@ -56,6 +56,9 @@ else # 아니면 건물이 내려주는 압축본 (프라이빗 저장소) — g
   curl -fsSL "$HUB/t/$CODE.tar.gz" | tar -xzm -C "$DIR" || fail '템플릿을 받지 못했어요'
 fi
 
+# 건물 설치로 받은 폴더라는 표시 — 건물 화면의 "프로젝트 지우기" 는 이 표시가 있는 폴더만 지운다 (원래 있던 폴더를 실수로 지우지 않게)
+mkdir -p "$DIR/.claude/autopilot" && printf '%s\n' "$HUB" > "$DIR/.claude/autopilot/from-hub"
+
 if [ -f "$DIR/.claude/hooks/lock.json" ]; then
   rm -f "$DIR/.claude/hooks/lock.json"
   say '받은 폴더 잠금을 뺐어요 (건물에서 승인받은 PC)'

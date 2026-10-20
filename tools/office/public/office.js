@@ -2487,11 +2487,59 @@ function openSettings() {
     menu.append(b);
   };
   item(`내 캐릭터 · 이름 바꾸기${me ? ` (${me.name})` : ''}`, () => openMeModal(false));
-  if (hub) item('내 PC 연결 · 다른 PC 추가', () => openPcModal());
+  if (hub) item('내 PC 연결 · 프로젝트 추가', () => openPcModal());
+  const cur = hub && hubRoom?.online ? myProjects.find((p) => p.id === myProject) : null;
+  if (cur) item(`'${cur.name}' 프로젝트 지우기`, () => openDeleteProject(cur));
   const r = $('settings-btn').getBoundingClientRect();
   menu.style.top = `${r.bottom + 6}px`;
   menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
   document.body.append(menu);
+}
+
+// 프로젝트 지우기 — 그 PC 의 프로젝트 폴더를 통째로 지운다 (되돌릴 수 없다). 이름을 똑같이 적어야 지운다.
+// 건물 설치 줄로 받은 폴더만 (PC 쪽이 한 번 더 막는다) — 원래 있던 폴더는 직접 지우라고 알린다
+function openDeleteProject(p) {
+  if ($('del-modal')) return;
+  const box = el('form', 'gate-modal del-modal');
+  box.id = 'del-modal';
+  const head = el('div', 'gate-head');
+  const x = el('button', 'gate-x', '×');
+  x.type = 'button';
+  x.setAttribute('aria-label', '닫기');
+  const close = () => { box.remove(); $('scene').focus?.(); };
+  x.onclick = close;
+  head.append(el('strong', '', '프로젝트 지우기'), x);
+  box.append(head);
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  $('stage-wrap').append(box);
+  if (!p.deletable) {
+    box.append(el('p', '', `'${p.name}' 은 건물 설치로 받은 폴더가 아니라 여기서 지우지 않아요. 그 폴더에서 node scripts/office.mjs stop 으로 사무실을 끈 뒤 직접 지워 주세요`));
+    x.focus();
+    return;
+  }
+  const input = el('input');
+  input.autocomplete = 'off';
+  input.placeholder = p.name;
+  const msg = el('p', 'gate-msg', '');
+  const go = el('button', 'btn main danger', '지우기');
+  go.type = 'submit';
+  go.disabled = true;
+  input.addEventListener('input', () => { go.disabled = input.value.trim() !== p.name; });
+  box.append(el('p', '', `내 PC 의 '${p.name}' 프로젝트 폴더를 통째로 지워요. 되돌릴 수 없어요. 지우려면 프로젝트 이름을 똑같이 적어 주세요`), input, msg, go);
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true;
+    const res = await api('/project/delete', { confirm: input.value.trim() }).catch(() => null);
+    if (res?.status === 202) {
+      close();
+      addMessage({ type: 'system', text: `'${p.name}' 프로젝트를 지웠어요. 폴더는 몇 초 뒤에 사라져요` });
+    } else {
+      msg.textContent = res ? await res.text() : '건물에 닿지 못했어요';
+      go.disabled = false;
+    }
+  });
+  input.focus();
 }
 
 // 건물: 내 프로젝트 칩 — 이 PC(들)에서 켠 프로젝트 사무실. 고르면 그 프로젝트의 사무실 · 현황표 · 데이터를 본다 (꺼진 것은 흐리게)
@@ -2892,8 +2940,8 @@ function buildOverlay() {
     const exec = spot.kind === 'exec';
     const side = exec && spot.dir === 'right'; // 이름표는 책상 아래, 아이콘은 머리 위
     const flip = spot.kind === 'cubicle' && spot.flip; // 마주 앉는 윗줄: 이름표는 자리 위쪽
-    if (stand) { // 카운터 뒤 바리스타: 이름표는 캐릭터 오른쪽 위
-      overlayItems.push({ id, place, node: name, icon, bubble, anchor: 'left', x: spot.x + 14, y: spot.y - 9, iconY: spot.y - 6 });
+    if (stand) { // 카운터 뒤 안내 · 카페 직원: 이름표는 머리 정가운데 위
+      overlayItems.push({ id, place, node: name, icon, bubble, anchor: 'center', x: spot.x + 8, y: spot.y - 9, iconY: spot.y - 9 });
       return;
     }
     overlayItems.push({
@@ -4051,7 +4099,7 @@ async function openPcModal() {
   let into = box;
   if (paired || hubRoom?.online) { // 이미 연결해 봤으면 설치 줄은 접어 둔다
     into = el('details', 'pc-more');
-    into.append(el('summary', '', '다른 PC 추가'));
+    into.append(el('summary', '', '다른 프로젝트 추가'));
     box.append(into);
   }
   // 바탕화면에 만들 폴더 이름 — 설치 줄 끝에 /이름 으로 붙는다 (영문 · 숫자 · - _ : 한글 경로는 개발 도구가 가끔 말썽). 칩 이름은 기획 뒤 PROJECT.md 제목으로 바뀐다

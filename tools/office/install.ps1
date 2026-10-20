@@ -56,6 +56,11 @@ try {
     if (-not $ok) { throw '템플릿을 풀지 못했어요' }
   }
 
+  # 건물 설치로 받은 폴더라는 표시 — 건물 화면의 "프로젝트 지우기" 는 이 표시가 있는 폴더만 지운다 (원래 있던 폴더를 실수로 지우지 않게)
+  $mark = Join-Path $Dir '.claude\autopilot'
+  New-Item -ItemType Directory -Force $mark | Out-Null
+  Set-Content -LiteralPath (Join-Path $mark 'from-hub') -Value $Hub
+
   $lock = Join-Path $Dir '.claude\hooks\lock.json'
   if (Test-Path $lock) {
     Remove-Item $lock -Force

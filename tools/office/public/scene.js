@@ -895,7 +895,7 @@ const DRAW = {
   orchid: (p, f) => orchid(p, f.x, f.y, f.tone),
   toilet: (p, f) => toilet(p, f.x, f.y),
   elevator: (p, f) => elevator(p, f.x, f.y, f.w, f.h),
-  directory: (p, f) => { p('#2b2f36', f.x, f.y, f.w, f.h); for (let i = 0; i < 3; i += 1) p('#d4b04a', f.x + 3, f.y + 2 + i * 3, f.w - 6, 1); },
+  directory: (p, f) => directoryBoard(p, f.x, f.y, f.w, f.h),
   lobbysign: (p, f) => { p('#2f3340', f.x, f.y, f.w, f.h); p('#c9a227', f.x + 1, f.y + 1, f.w - 2, 1); p('#c9a227', f.x + 1, f.y + f.h - 2, f.w - 2, 1); },
   reception: (p, f) => reception(p, f.x, f.y, f.w, f.h),
   mailbox: (p, f) => { p('#8f97a3', f.x, f.y, f.w, f.h); for (let y = f.y + 2; y < f.y + f.h - 4; y += 7) { p('#c4cad3', f.x + 2, y, f.w - 4, 5); p('#5c6270', f.x + f.w - 5, y + 2, 2, 1); } },
@@ -931,6 +931,15 @@ function toilet(p, x, y) { // 위에서 본 변기 — 오른쪽(벽)이 물탱�
 function sink(p, x, y, h) { // 왼쪽 벽에 붙은 세면대 (세로)
   p('#9aa2ae', x, y, 10, h); p('#e3e7ec', x, y + 1, 9, h - 2);
   for (let by = y + 3; by + 8 <= y + h - 2; by += 12) { p('#ffffff', x + 2, by, 6, 8); p('#bcd6e8', x + 4, by + 2, 2, 4); p('#7d8794', x + 1, by + 3, 1, 2); }
+}
+// 층별 안내 게시판: 나무 틀 · 코르크 바탕 · 네 귀퉁이에 핀으로 꽂은 쪽지 (가운데 "층별 안내" 이름표는 office.js 가 얹는다)
+function directoryBoard(p, x, y, w, h) {
+  p('#4a3426', x, y, w, h); p('#6b4e3a', x + 1, y + 1, w - 2, h - 2);
+  p('#c49a6c', x + 2, y + 2, w - 4, h - 4);
+  for (let i = 0; i < 14; i += 1) p('#b0855a', x + 3 + ((i * 11) % (w - 6)), y + 3 + ((i * 5) % (h - 6)), 1, 1); // 코르크 결
+  for (const [c, nx, ny] of [['#f4f4f5', 3, 3], ['#ffe066', w - 10, 3], ['#8fd3ff', 4, h - 7], ['#ff9fb2', w - 11, h - 7]]) {
+    p(c, x + nx, y + ny, 6, 4); p('#c0392b', x + nx + 2, y + ny, 2, 1); // 쪽지 · 빨간 핀
+  }
 }
 function elevator(p, x, y, w, h) { // 위 벽에 붙은 엘리베이터 — 스테인리스 문 두 짝, 위엔 층 표시, 옆엔 호출 버튼
   p('#5c6270', x, y, w, h); p('#c9ced6', x + 2, y + 1, w - 4, h - 2); p('#9aa2ae', x + Math.round(w / 2), y + 1, 1, h - 2);
@@ -1086,9 +1095,9 @@ export function makeLobby(org, inside, outsideNo = -1) {
   // 출입 구역: 엘리베이터 · 안내판 · 간판
   f('elevator', cx - 44, top, 36, 12);
   f('elevator', cx + 8, top, 36, 12);
-  f('directory', cx - 104, top, 44, 10);
+  f('directory', cx - 116, top, 60, 16); // 층별 안내 게시판 — 이름표는 판 가운데에
   f('lobbysign', cx + 62, top, 96, 10);
-  L.labels.push({ name: '층별 안내', x: cx - 104, y: top + 12, action: 'directory' }, { name: org.company?.name ?? '', x: cx + 70, y: top + 12 }); // 층별 안내: 누르면 켜진 사무실들 (office.js)
+  L.labels.push({ name: '층별 안내', x: cx - 86, y: top + 4, anchor: 'center', action: 'directory' }, { name: org.company?.name ?? '', x: cx + 70, y: top + 12 }); // 층별 안내: 누르면 켜진 사무실들 (office.js)
   L.links = {
     1: { x: cx - 50, y: top + 14, w: 100, h: 22 }, // 엘리베이터 앞
     [outsideNo]: { x: door.x, y: bottom - 26, w: door.w, h: 22 }, // 정문 안쪽

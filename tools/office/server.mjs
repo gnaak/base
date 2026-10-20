@@ -6,7 +6,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { execFile, spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -356,7 +356,7 @@ const roomState = (room) => ({ online: Boolean(room?.pull), project: room?.proje
 function projectsOf(owner) {
   const list = new Map();
   for (const r of roomsOf(owner)) for (const p of r.known) if (!list.has(p.id)) list.set(p.id, { id: p.id, name: p.name, online: false, busy: false });
-  for (const r of roomsOf(owner)) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0 });
+  for (const r of roomsOf(owner)) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, deletable: Boolean(r.deletable) });
   return [...list.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
 }
 // 층별 안내: 켜진 방들
@@ -509,6 +509,7 @@ async function handleRelay(req, res, url) {
         if (Array.isArray(ev.projects)) room.known = ev.projects.slice(0, 30).map((p) => ({ id: String(p?.id ?? '').slice(0, 40), name: cleanProject(p?.name) })).filter((p) => p.id);
         room.working = new Set(Array.isArray(ev.working) ? ev.working : []);
         room.busy = Boolean(ev.busy);
+        room.deletable = Boolean(ev.project?.deletable);
         for (const v of room.viewers) writeSse(v, viewHello(room));
         projectsChanged(owner);
       } else if (ev?.type && !['move', 'leave', 'say', 'join', 'directory', 'projects'].includes(ev.type)) {
@@ -538,7 +539,41 @@ function projectInfo() {
     const m = readFileSync(path.join(REPO, 'PROJECT.md'), 'utf8').match(/^#\s+(.+?)\s*$/m);
     if (m) name = m[1].slice(0, 40);
   } catch { /* 기획 전 */ }
-  return { id, name };
+  return { id, name, deletable: existsSync(FROM_HUB) };
+}
+// 건물 설치 줄(install.ps1 · install.sh)이 받은 폴더에 남기는 표시 — 건물 화면의 "프로젝트 지우기" 는 이 폴더만 지운다
+const FROM_HUB = path.join(REPO, '.claude', 'autopilot', 'from-hub');
+
+// 프로젝트 지우기 (건물 화면 → 이 PC 사무실). 사무실이 자기 폴더를 쓰는 중이라 스스로는 못 지운다 —
+// 폴더 밖(임시 폴더)에서 도는 청소 프로그램을 띄우고 이 서버가 꺼지면, 청소 프로그램이 이 서버가 끝난 것을 보고 폴더를 지운다
+function deleteProject(body) {
+  const me = projectInfo();
+  if (!me.deletable) return { status: 403, body: '건물 설치로 받은 폴더만 지울 수 있어요. 이 폴더는 사무실을 끄고(node scripts/office.mjs stop) 직접 지워 주세요' };
+  if (String(body?.confirm ?? '').trim() !== me.name) return { status: 400, body: '프로젝트 이름이 달라요' };
+  try { // 이 PC 의 프로젝트 목록에서 빼기
+    const list = JSON.parse(readFileSync(PROJECTS_FILE, 'utf8'));
+    if (Array.isArray(list)) writeFileSync(PROJECTS_FILE, `${JSON.stringify(list.filter((x) => x?.id !== me.id), null, 2)}
+`);
+  } catch { /* 목록이 없다 */ }
+  const cleaner = `
+    const { rmSync, existsSync } = require('node:fs');
+    const [pid, dir] = process.argv.slice(1);
+    const alive = () => { try { process.kill(Number(pid), 0); return true; } catch { return false; } };
+    let tries = 0;
+    const tick = () => {
+      tries += 1;
+      if (!alive()) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* 아직 잡혀 있다 */ } }
+      if (existsSync(dir) && tries < 60) setTimeout(tick, 1000);
+    };
+    setTimeout(tick, 1000);`;
+  const child = spawn(process.execPath, ['-e', cleaner, String(process.pid), REPO], { cwd: tmpdir(), detached: true, stdio: 'ignore', windowsHide: true });
+  child.unref();
+  setTimeout(() => { // 답이 건물로 간 뒤에 끈다
+    for (const line of lanes.values()) line.queue.length = 0;
+    for (const ctx of runs) ctx.abort.abort();
+    process.exit(0);
+  }, 1500);
+  return { status: 202, body: 'ok' };
 }
 // 이 PC 에서 켜졌던 프로젝트들 (add: 지금 이 사무실을 맨 앞에 적는다 — 없어진 폴더는 뺀다)
 function knownProjects(add = false) {
@@ -553,7 +588,7 @@ function knownProjects(add = false) {
       writeFileSync(PROJECTS_FILE, `${JSON.stringify(list, null, 2)}\n`);
     } catch { /* 못 적어도 붙는다 */ }
   }
-  return list.filter((p) => p?.id).map((p) => ({ id: p.id, name: p.name }));
+  return list.filter((p) => p?.id && (!p.path || existsSync(p.path))).map((p) => ({ id: p.id, name: p.name }));
 }
 const linkQuery = () => `k=${encodeURIComponent(link.runnerKey)}&p=${link.project.id}`;
 function relayQueue(ev) {
@@ -1638,6 +1673,8 @@ async function handlePost(pathname, body, res, req = null) {
       }
       return reply(res, 200, 'ok');
     }
+    case '/project/delete':
+      return send(res, deleteProject(body));
     case '/restart': { // 화면의 ↻ — 일하는 중이면 한 번 더 확인받는다(force)
       if (runs.size && !body.force) return reply(res, 409, '일하는 중이에요');
       reply(res, 202, 'ok');
@@ -1687,7 +1724,13 @@ const server = http.createServer(async (req, res) => {
       if (HUB && !HUB_POSTS.has(url.pathname)) { // 글 · 결재 · 멈춤 … — 내 PC 사무실로 넘긴다
         const room = ownRoom(req);
         if (!room?.pull) return reply(res, room ? 503 : 403, room ? '내 PC 사무실이 꺼져 있어요 - PC 에서 사무실을 켜 주세요' : '내 PC 를 연결해야 일을 맡길 수 있어요');
-        return send(res, await askRunner(room, { type: 'post', path: url.pathname, body }));
+        const r = await askRunner(room, { type: 'post', path: url.pathname, body });
+        if (url.pathname === '/project/delete' && r.status === 202) { // 지운 프로젝트는 방 · 칩에서도 뺀다
+          rooms.delete(room.key);
+          for (const other of roomsOf(room.owner)) other.known = other.known.filter((p) => p.id !== room.project.id);
+          projectsChanged(room.owner);
+        }
+        return send(res, r);
       }
       return await handlePost(url.pathname, body, res, req);
     }
