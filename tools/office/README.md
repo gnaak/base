@@ -152,6 +152,7 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 - **로비 채팅** — 건물의 로비 · 밖에서 쓴 말은 Claude 세션으로 가지 않고 같이 있는 사람에게만 간다. 남에게는 `[이름] 말`, 내 채팅창엔 말만, 머리 위 말풍선 5초.
   사무실 안에 있으면 받지 않는다 (최근 50개 · 한 사람 10초에 5번)
 - **설치 한 줄 (처음 쓰는 PC)** — 같은 창의 Windows `irm <건물>/i/<코드> | iex`(PowerShell, `install.ps1`) · Mac `curl -fsSL <건물>/m/<코드> | bash`(터미널, `install.sh`).
+  창의 **폴더 이름** 칸(영문 · 숫자 · - _)이 설치 줄 끝에 `/이름` 으로 붙어 바탕화면에 그 이름으로 받는다 (기본 `OFFICE_INSTALL_DIR`). 칩 이름은 처음엔 폴더 이름, 기획 뒤엔 PROJECT.md 제목
   git · Node.js · Claude Code 를 없을 때만 깔고(Windows 는 winget · Mac 은 개발자 도구 + 사용자 폴더 Node) → 템플릿을 받고(건물이 내려주는 압축본 `/t/<코드>.tar.gz` — 저장소가 프라이빗이어도, `OFFICE_TEMPLATE` 에 git 주소를 주면 clone · 받을 곳은 바탕화면 아래 `OFFICE_INSTALL_DIR`) →
   받은 폴더 잠금을 빼고(대표가 승인한 사람의 PC) → 사무실을 켜 건물에 붙이고 → Claude Code 로그인이 안 돼 있으면 새 창에서 로그인시킨다.
   템플릿 압축본은 대표가 올린다: base 에서 `git archive --format=tar.gz -o template.tar.gz HEAD` → 건물의 `tools/office/template.tar.gz` (`OFFICE_TEMPLATE_FILE`). base 를 고치면 다시 올린다

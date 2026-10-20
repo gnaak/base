@@ -410,16 +410,18 @@ function pairCode(req) {
   const hub = `${PUBLIC_HOSTS.includes(host) ? 'https' : 'http'}://${host}`;
   return asJson({
     code, hub,
-    install: `irm ${hub}/i/${code} | iex`, // 처음: 도구 설치 · 템플릿 받기 · 연결까지 (Windows, install.ps1)
+    install: `irm ${hub}/i/${code} | iex`, // 처음: 도구 설치 · 템플릿 받기 · 연결까지 (Windows, install.ps1) — 화면이 끝에 /폴더이름 을 붙인다
     installMac: `curl -fsSL ${hub}/m/${code} | bash`, // 같은 일 (macOS, install.sh)
+    dir: process.env.OFFICE_INSTALL_DIR && !/[\\/]/.test(process.env.OFFICE_INSTALL_DIR) ? process.env.OFFICE_INSTALL_DIR : 'my-office', // 폴더 이름 칸의 처음 값
     command: `node scripts/office.mjs connect ${code} --hub ${hub}`, // 템플릿 폴더가 이미 있으면
     online: roomsOf(a.id).some((r) => r.pull),
   });
 }
 
 // 설치 스크립트 — install.ps1(Windows) · install.sh(macOS) 에 건물 주소 · 코드 · 템플릿 주소(OFFICE_TEMPLATE) ·
-// 폴더(OFFICE_INSTALL_DIR, 바탕화면 아래 이름 또는 전체 경로)를 넣어 준다. iex · bash 로 도니 못 줄 때도 셸이 읽을 한 줄을 준다
-async function serveInstaller(req, res, code, mac = false) {
+// 폴더(주소 끝에 사람이 고른 이름 → 없으면 OFFICE_INSTALL_DIR, 바탕화면 아래 이름 또는 전체 경로)를 넣어 준다.
+// 폴더 이름은 주소의 경로로 받는다 (?d= 로 받으면 Mac 의 zsh 가 ? 를 파일 이름 패턴으로 읽어 멈춘다). iex · bash 로 도니 못 줄 때도 셸이 읽을 한 줄을 준다
+async function serveInstaller(req, res, code, mac = false, dir = '') {
   const ps = (s) => String(s).replace(/'/g, mac ? "'\\''" : "''"); // 작은따옴표 안에 넣을 값 (PowerShell · sh)
   const say = (text) => reply(res, 200, mac ? `printf '%s\\n' '${ps(text)}'\n` : `Write-Host '${ps(text)}' -ForegroundColor Red\n`, 'text/plain; charset=utf-8');
   const c = pairCodes.get(code);
@@ -428,7 +430,7 @@ async function serveInstaller(req, res, code, mac = false) {
   const hub = `${PUBLIC_HOSTS.includes(host) ? 'https' : 'http'}://${host}`;
   const body = (await readFile(path.join(HERE, mac ? 'install.sh' : 'install.ps1'), 'utf8')).replace(/\r\n/g, '\n') // Windows 에서 받은 파일이면 CRLF — bash 가 \r 에 걸린다
     .replace('__HUB__', () => ps(hub)).replace('__CODE__', () => ps(code))
-    .replace('__TEMPLATE__', () => ps(process.env.OFFICE_TEMPLATE ?? '')).replace('__DIR__', () => ps(process.env.OFFICE_INSTALL_DIR || 'my-office'));
+    .replace('__TEMPLATE__', () => ps(process.env.OFFICE_TEMPLATE ?? '')).replace('__DIR__', () => ps(dir || process.env.OFFICE_INSTALL_DIR || 'my-office'));
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(body);
 }
@@ -1663,9 +1665,8 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (req.method === 'GET' && url.pathname === '/events') return openEvents(req, res, url);
     if (HUB && url.pathname.startsWith('/relay/')) return await handleRelay(req, res, url); // 연결된 PC (토큰 대신 PC 열쇠)
-    if (HUB && req.method === 'GET' && /^\/[im]\/[0-9A-Z]{6}$/i.test(url.pathname)) { // 설치 한 줄 (i: Windows · m: macOS)
-      return await serveInstaller(req, res, url.pathname.slice(3).toUpperCase(), url.pathname[1] === 'm');
-    }
+    const inst = HUB && req.method === 'GET' ? url.pathname.match(/^\/([im])\/([0-9A-Z]{6})(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,39}))?$/i) : null;
+    if (inst) return await serveInstaller(req, res, inst[2].toUpperCase(), inst[1] === 'm', inst[3]); // 설치 한 줄 (i: Windows · m: macOS, 끝에 폴더 이름)
     if (HUB && req.method === 'GET' && /^\/t\/[0-9A-Z]{6}\.tar\.gz$/i.test(url.pathname)) return serveTemplate(res, url.pathname.slice(3, 9).toUpperCase()); // 템플릿 압축본
     if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile'].includes(url.pathname)) {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');

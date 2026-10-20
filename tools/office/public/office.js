@@ -4028,8 +4028,10 @@ async function openPcModal() {
       } catch { copy.textContent = '직접 골라 복사해 주세요'; }
     };
     const row = el('div', 'pc-row');
-    row.append(el('pre', 'pc-cmd', text), copy);
+    const pre = el('pre', 'pc-cmd', text);
+    row.append(pre, copy);
     into.append(el('p', 'pc-title', title), row);
+    copy.setText = (t) => { text = t; pre.textContent = t; }; // 폴더 이름을 바꾸면 설치 줄도
     return copy;
   };
   // 연결한 적 있는데(내 프로젝트가 있는데) 다 꺼져 있으면 새 코드보다 "그 폴더에서 켜기" 가 먼저 — 설치 줄은 "다른 PC 추가" 에 접는다
@@ -4051,11 +4053,34 @@ async function openPcModal() {
     into.append(el('summary', '', '다른 PC 추가'));
     box.append(into);
   }
+  // 바탕화면에 만들 폴더 이름 — 설치 줄 끝에 /이름 으로 붙는다 (영문 · 숫자 · - _ : 한글 경로는 개발 도구가 가끔 말썽). 칩 이름은 기획 뒤 PROJECT.md 제목으로 바뀐다
+  const name = el('input', 'pc-name');
+  name.value = r.dir;
+  name.maxLength = 40;
+  name.spellcheck = false;
+  name.autocomplete = 'off';
+  name.setAttribute('aria-label', '폴더 이름');
+  const nameMsg = el('span', 'pc-name-msg', '');
+  const nameRow = el('div', 'pc-row');
+  nameRow.append(name, nameMsg);
+  into.append(el('p', 'pc-title', '폴더 이름 - 바탕화면에 이 이름으로 받아요 (영문 · 숫자 · - _). 칩에는 기획이 끝나면 프로젝트 이름으로 보여요'), nameRow);
   const install = block(mine[0], mine[1], !first, into);
   first ??= install;
   const more = el('details', 'pc-more');
   more.append(el('summary', '', '다른 방법'));
-  block(other[0], other[1], false, more);
+  const otherBtn = block(other[0], other[1], false, more);
+  const withDir = (line, dir) => line.replace(/ \| (iex|bash)$/, `/${dir} | $1`);
+  const sync = () => {
+    const v = name.value.trim();
+    const ok = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(v);
+    nameMsg.textContent = ok ? '' : '영문 · 숫자 · - _ 만 (첫 글자는 영문 · 숫자)';
+    for (const [btn, line] of [[install, mine[1]], [otherBtn, other[1]]]) {
+      btn.disabled = !ok;
+      if (ok) btn.setText(withDir(line, v));
+    }
+  };
+  name.addEventListener('input', sync);
+  sync();
   block('템플릿 폴더가 이미 있어요 - 그 폴더에서', r.command, false, more);
   into.append(more);
   box.append(el('p', 'pc-note', '코드는 10분 동안 쓸 수 있어요. 연결되면 이 창이 저절로 닫혀요'));
