@@ -17,7 +17,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
 const WANT_PORT = Number(process.env.OFFICE_PORT || 8888);
 let PORT = WANT_PORT; // 실제로 뜬 포트 — 차 있으면 +1 씩 (맨 아래 listen)
-const TOKEN = randomBytes(24).toString('hex');
+let TOKEN = randomBytes(24).toString('hex'); // 건물 모드는 .hub.json 에 두고 계속 쓴다 (아래) — 서버를 다시 켜도 열려 있던 화면이 "토큰이 없습니다" 로 막히지 않게
 // 건물 모드(OFFICE_HUB=1): 서버에 올려 여러 사람이 로비 · 밖을 같이 쓴다. 페이지에 토큰이 박혀 누구나 받으니 토큰으로는 주인을 가를 수 없다 —
 // 그래서 일 맡기기 · 결재 · 다시 켜기 같은 주인 기능은 끄고, 같이 있기(/move) · 게이트만 연다.
 // OFFICE_PUBLIC: 받을 주소(쉼표로 여럿, 예: office.example.com), OFFICE_LISTEN: 들을 주소(기본 127.0.0.1 — nginx 뒤에 둔다)
@@ -267,6 +267,8 @@ if (HUB) {
     saveHub();
     console.log(`대표 열쇠 — 건물 주소 끝에 #admin=${hubState.adminKey} 를 붙여 한 번 연다`);
   }
+  if (hubState.token) TOKEN = hubState.token;
+  else { hubState.token = TOKEN; saveHub(); }
   for (const a of Object.values(hubState.accounts)) { // 아이디 전 계정: 브라우저 열쇠 하나를 세션으로
     if (!a.sessions) a.sessions = a.keyHash ? [{ h: a.keyHash, at: a.at }] : [];
     delete a.keyHash;
@@ -403,6 +405,50 @@ function decideJoin(b) {
   saveHub();
   emit({ type: 'join', ...publicAccount(a) });
   return asJson(publicAccount(a));
+}
+
+// ── 회원 관리 (대표) ──────────────────────────────────
+// 대표 화면의 회원 관리 창: 모든 계정(기다림 · 회원 · 거절)과 지금 접속했는지 · PC 수 · 켜진 프로젝트. 비밀번호 초기화 · 내보내기
+function memberList() {
+  const online = new Set([...players.keys(), ...[...ownerViewers].filter(([, s]) => s.size).map(([id]) => id)]);
+  const accounts = Object.values(hubState.accounts).map((a) => ({
+    ...myAccount(a),
+    seen: a.seen ?? null,
+    pcs: Object.values(hubState.runners ?? {}).filter((id) => id === a.id).length,
+    projects: roomsOf(a.id).filter((r) => r.pull).map((r) => r.project.name),
+    online: online.has(a.id),
+  })).sort((x, y) => (y.seen ?? y.at) - (x.seen ?? x.at));
+  return asJson({ accounts });
+}
+// 비밀번호를 잊은 사람 — 임시 비밀번호를 만들어 대표 화면에 한 번만 보여 준다 (대표가 전한다). 그 사람의 모든 기기는 로그아웃
+function resetPassword(req, b) {
+  const a = hubState.accounts[String(b.id ?? '')];
+  if (!a) return { status: 404, body: '없는 계정' };
+  if (a === accountOf(req)) return { status: 400, body: '내 비밀번호는 내 계정에서 바꿔요' };
+  if (!a.loginId) return { status: 400, body: '아이디가 없는 계정이에요 (그 사람이 들어와서 아이디를 먼저 정해야 해요)' };
+  const ABC = 'abcdefghjkmnpqrstuvwxyz23456789'; // 헷갈리는 글자(i l o 0 1) 없이
+  const password = Array.from(randomBytes(10), (x) => ABC[x % ABC.length]).join('');
+  a.pw = hashPassword(password);
+  a.sessions = [];
+  saveHub();
+  emit({ type: 'signout', id: a.id });
+  return asJson({ password });
+}
+// 내보내기 — 계정 · PC 열쇠를 지우고 켜져 있던 그 사람의 사무실 연결을 끊는다 (PC 는 "건물 연결이 풀렸다" 로 기다린다). 대표 계정 · 나는 못 내보낸다
+function removeMember(req, b) {
+  const a = hubState.accounts[String(b.id ?? '')];
+  if (!a) return { status: 404, body: '없는 계정' };
+  if (a === accountOf(req)) return { status: 400, body: '나는 내보낼 수 없어요' };
+  if (a.admin) return { status: 400, body: '대표 계정은 내보낼 수 없어요' };
+  delete hubState.accounts[a.id];
+  for (const [k, id] of Object.entries(hubState.runners ?? {})) if (id === a.id) delete hubState.runners[k];
+  for (const [code, c] of pairCodes) if (c.id === a.id) pairCodes.delete(code);
+  for (const r of roomsOf(a.id)) { rooms.delete(r.key); r.pull?.end(); }
+  if (players.delete(a.id)) emit({ type: 'leave', id: a.id });
+  saveHub();
+  directoryChanged();
+  emit({ type: 'signout', id: a.id });
+  return { status: 200, body: 'ok' };
 }
 
 // ── 로비 채팅 (건물 모드) ─────────────────────────────
@@ -1845,7 +1891,7 @@ function fromHook(h) {
   }
 }
 
-const HUB_POSTS = new Set(['/move', '/say', '/gate', '/signup', '/login', '/logout', '/me', '/account', '/pair', '/ticket', '/admin/list', '/admin/decide']);
+const HUB_POSTS = new Set(['/move', '/say', '/gate', '/signup', '/login', '/logout', '/me', '/account', '/pair', '/ticket', '/admin/list', '/admin/decide', '/admin/reset', '/admin/remove']);
 const send = (res, r) => reply(res, r.status, r.body, r.type);
 
 async function handlePost(pathname, body, res, req = null) {
@@ -1881,9 +1927,13 @@ async function handlePost(pathname, body, res, req = null) {
     case '/ticket':
       return send(res, issueTicket(req, body));
     case '/admin/list':
-      return send(res, asJson({ accounts: Object.values(hubState.accounts).map(publicAccount).sort((a, b) => b.at - a.at) }));
+      return send(res, memberList());
     case '/admin/decide':
       return send(res, decideJoin(body));
+    case '/admin/reset':
+      return send(res, resetPassword(req, body));
+    case '/admin/remove':
+      return send(res, removeMember(req, body));
     case '/chat': {
       if (NO_STAFF) return reply(res, 403, '직원이 없는 사무실이에요. 이 폴더의 .claude 가 지워져서 일을 맡길 수 없어요');
       const text = String(body.text ?? '').trim().slice(0, 8000);

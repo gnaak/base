@@ -2515,7 +2515,7 @@ function signedIn(a) {
 // 아이디가 생기기 전에 만든 계정 — 아이디 · 비밀번호를 정하면 다른 PC · 휴대폰에서도 같은 사람으로 들어온다 (나중에 해도 된다)
 function openClaimModal() {
   if ($('claim-modal')) return;
-  const box = el('form', 'gate-modal me-modal');
+  const box = el('form', 'gate-modal me-modal claim-modal');
   box.id = 'claim-modal';
   const { head, close } = modalHead(box, '아이디 만들기', true);
   const loginId = field('아이디 (영문 소문자 · 숫자 · _ 4~20자)', 20, 'text', 'username');
@@ -2523,7 +2523,7 @@ function openClaimModal() {
   const msg = el('p', 'gate-msg', '');
   const go = el('button', 'btn main', '정하기');
   go.type = 'submit';
-  box.append(head, el('p', '', '다른 PC · 휴대폰에서도 같은 사람으로 들어오려면 아이디와 비밀번호를 정해 주세요. 이 브라우저는 그대로 써요'), loginId, pw, msg, go);
+  box.append(head, el('p', '', '다른 PC · 휴대폰에서도 들어오려면 아이디와 비밀번호를 정해 주세요'), loginId, pw, msg, go);
   box.addEventListener('submit', async (e) => {
     e.preventDefault();
     go.disabled = true;

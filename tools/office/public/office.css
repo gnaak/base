@@ -427,7 +427,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .gate-modal :focus-visible { outline-color: var(--ring-2); }
 
 /* 건물: 내 PC 연결 창 · 버튼 */
-.gate-modal.pc-modal { width: min(680px, 94%); gap: 18px; padding: 18px 20px 14px; } /* .gate-modal 의 320px 보다 넓게 (규칙이 뒤에 있어 둘을 겹쳐 쓴다) */
+.gate-modal.pc-modal { width: max(60%, min(380px, 94%)); gap: 18px; padding: 18px 20px 14px; } /* 화면(캔버스)의 60% 쯤 — 좁으면 380px 까지는 (.gate-modal 의 320px 보다 뒤에 있어 둘을 겹쳐 쓴다) */
 .pc-modal .pc-cmd { margin: 0; padding: 10px 12px; border-radius: 6px; background: var(--bg); box-shadow: 0 0 0 1px var(--ring); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .pc-modal .pc-note { font-size: 12px; }
 .pc-modal .pc-more { display: block; }
@@ -446,7 +446,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .pc-modal .pc-row .btn { flex: none; min-width: 56px; display: grid; place-items: center; }
 .pc-modal .pc-row .btn.copied { background: #2e9b55; border-color: #2e9b55; color: #fff; } /* 복사됐다 — 초록 체크 */
 /* 설치 진행 — 상자를 든 내 캐릭터가 길을 따라 걷고, 아래에 단계 (끝 ✓ · 하는 중 돌아가는 고리 · 막힘 ×) */
-.gate-modal.pc-modal.installing { width: min(520px, 94%); }
 .pc-modal .install { display: flex; flex-direction: column; gap: 12px; }
 .pc-modal .ins-title { color: var(--text); font-size: 16px; font-weight: 700; }
 .pc-modal .ins-sub { font-size: 13px; line-height: 1.5; }
@@ -522,6 +521,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .me-modal .btn.main { align-self: stretch; }
 /* 건물 로그인 · 가입 — 위에 두 칸짜리 탭 */
 .gate-modal.auth-modal { width: min(360px, 92%); }
+.gate-modal.claim-modal { width: min(400px, 92%); }
 .auth-modal .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 8px; background: var(--bg); }
 .auth-modal .auth-tab { padding: 7px 0; border: 0; border-radius: 6px; background: transparent; color: var(--sub); font: inherit; font-size: 13px; cursor: pointer; }
 .auth-modal .auth-tab.on { background: var(--btn-2); color: var(--text); font-weight: 600; }
