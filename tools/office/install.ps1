@@ -3,7 +3,7 @@
 #   irm <건물 주소>/i/<코드> | iex
 # 1) git · Node.js LTS 는 winget 으로, Claude Code 는 공식 설치기로 (있으면 건너뛴다)
 # 2) 템플릿을 받는다 — 건물이 내려주는 압축본(저장소가 프라이빗이어도), 건물이 git 주소를 주면 clone (이미 받은 폴더면 그대로)
-# 3) 받은 폴더 잠금(.claude/hooks/lock.json)을 뺀다 — 건물에서 대표가 승인한 사람의 PC 다
+# 3) 받은 폴더 잠금(.claude/hooks/lock.json)을 뺀다 — 건물에서 여왕개미가 승인한 사람의 PC 다
 # 4) 이 PC 사무실을 켜고 건물에 붙인다 (scripts/office.mjs connect)
 # 5) Claude Code 로그인이 안 돼 있으면 새 창에서 로그인 — 사무실 직원은 이 PC 의 Claude Code 로그인으로 일한다
 # iex 로 도니 exit 를 쓰지 않는다 (사람의 PowerShell 창이 닫힌다) — 막히면 throw 하고 아래 catch 가 알린다
@@ -76,7 +76,7 @@ try {
   $broken = $have -and -not $Template -and (Test-Path (Join-Path $Dir '.claude\autopilot\from-hub')) -and -not (Test-Path (Join-Path $Dir 'tools\office\node_modules\.package-lock.json'))
   if ($have -and -not $broken) {
     Aside '이미 받은 폴더예요 - 그대로 써요'
-    if (-not $Template) { # 건물 확인 잠금(.claude/hooks/lock.mjs)만 새 것으로 — 대표가 내보낸 PC 를 막는 장치가 예전 폴더에도 들어가게
+    if (-not $Template) { # 건물 확인 잠금(.claude/hooks/lock.mjs)만 새 것으로 — 여왕개미가 내보낸 PC 를 막는 장치가 예전 폴더에도 들어가게
       $tgz = Join-Path $env:TEMP "office-template-$Code.tar.gz"
       try {
         Invoke-WebRequest "$Hub/t/$Code.tar.gz" -OutFile $tgz -UseBasicParsing
@@ -107,7 +107,7 @@ try {
   $lock = Join-Path $Dir '.claude\hooks\lock.json'
   if (Test-Path $lock) {
     Remove-Item $lock -Force
-    Aside '출입문 잠금을 풀었어요 (대표님이 승인한 PC)'
+    Aside '출입문 잠금을 풀었어요 (여왕개미님이 승인한 PC)'
   }
   Report 'template' 'done' $Where
 
@@ -115,7 +115,7 @@ try {
   $Current = ''
   Push-Location $Dir
   try { node scripts/office.mjs connect $Code --hub $Hub } finally { Pop-Location }
-  if ($LASTEXITCODE -ne 0) { throw '건물에 붙지 못했어요. 위 글을 대표님께 보여 주고, 건물에서 새 코드를 받아 다시 붙여 넣어 주세요' }
+  if ($LASTEXITCODE -ne 0) { throw '건물에 붙지 못했어요. 위 글을 여왕개미님께 보여 주고, 건물에서 새 코드를 받아 다시 붙여 넣어 주세요' }
 
   if (-not (Test-Path (Join-Path $env:USERPROFILE '.claude\.credentials.json'))) {
     Say 'Claude Code 로그인 - 새 창이 열리면 안내대로 본인 Claude 계정으로 로그인해 주세요 (사무실 직원들이 이 계정으로 일해요)'

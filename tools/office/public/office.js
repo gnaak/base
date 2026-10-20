@@ -43,7 +43,7 @@ const putt = { on: false, phase: '', t: 0, aim: 0, power: 0, ball: null, mat: nu
 try { putt.best = Number(localStorage.getItem('office-putt-best')) || 0; } catch { /* 기억 못 하면 0 부터 */ }
 const keys = new Set();
 
-// 요청 머리: 토큰 + (건물 서버면) 나 · 내 열쇠 · 대표 열쇠
+// 요청 머리: 토큰 + (건물 서버면) 나 · 내 열쇠 · 여왕개미 열쇠
 const officeHeaders = () => ({
   'X-Office-Token': token,
   ...(me ? { 'X-Office-Me': me.id, 'X-Office-Key': me.key } : {}),
@@ -89,7 +89,7 @@ let me = (() => {
 })();
 const others = new Map(); // 같이 있는 사람 id -> 서버가 보낸 자리 + { dx, dy(그리는 자리), look, canvas, drawn, walk, tag }
 let hub = false; // 건물 서버 — 일 맡기기 · 결재 같은 주인 기능이 없다
-// 건물 입장: 내 비밀 열쇠(key — id 는 남에게 보이니 따로), 입장 상태(pending · approved · denied), 대표 열쇠(#admin=… 로 한 번 연 브라우저)
+// 건물 입장: 내 비밀 열쇠(key — id 는 남에게 보이니 따로), 입장 상태(pending · approved · denied), 여왕개미 열쇠(#admin=… 로 한 번 연 브라우저)
 const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
 if (me && !me.key) { me.key = randomKey(); store.set('office.me', JSON.stringify(me)); }
 let myStatus = '';
@@ -369,7 +369,7 @@ function act(down = false) {
     else openNews(target.tenant);
     return;
   }
-  if (target.kind === 'gate') { // 출입증 찍기 — 처음이면 비밀번호 (건물: 대표 승인). 건물에서 내 PC 가 아직 안 붙었으면 연결 창부터
+  if (target.kind === 'gate') { // 출입증 찍기 — 처음이면 비밀번호 (건물: 여왕개미 승인). 건물에서 내 PC 가 아직 안 붙었으면 연결 창부터
     if (gatePass) { gateOpenUntil = performance.now() + 2500; greetAtGate('딩동~ 들어가세요'); }
     else openGatePrompt();
     if (hub && gatePass && !myProjects.some((p) => p.online)) openPcModal(); // 건물: 내 PC 가 아직이면 게이트에서 바로
@@ -1860,7 +1860,7 @@ function closeX() {
   return b;
 }
 
-// 건물 서버의 출입 게이트 — 비밀번호 대신 대표가 승인했는지 서버에 묻는다
+// 건물 서버의 출입 게이트 — 비밀번호 대신 여왕개미가 승인했는지 서버에 묻는다
 async function hubGate() {
   const res = await api('/gate', {});
   const r = await res.json().catch(() => ({ ok: false, message: '확인하지 못했어요' }));
@@ -2445,7 +2445,7 @@ function modalHead(box, title, closable) {
 
 // ── 건물 로그인 ─────────────────────────────────────
 // 아이디 · 비밀번호로 가입(입장 요청) · 로그인 — 기기마다 세션 열쇠를 받아 이 브라우저에 둔다(office.me). 처음 들어오면 닫을 수 없다
-let amAdmin = Boolean(adminKey); // 대표 — 대표 열쇠로 연 브라우저, 또는 대표가 된 계정으로 로그인 (/me 가 알려 준다)
+let amAdmin = Boolean(adminKey); // 여왕개미(건물 주인) — 여왕개미 열쇠로 연 브라우저, 또는 여왕개미가 된 계정으로 로그인 (/me 가 알려 준다)
 let myLoginId = null; // 내 아이디 (아이디 전 계정이면 null)
 function openAuthModal() {
   if ($('auth-modal')) return;
@@ -2483,7 +2483,7 @@ function openAuthModal() {
     pw.placeholder = up ? '비밀번호 (8자 이상)' : '비밀번호';
     pw.autocomplete = up ? 'new-password' : 'current-password';
     go.textContent = up ? '가입하고 들어가기' : '들어가기';
-    note.textContent = up ? '로비에서 같이 있는 사람에게 이름이 보여요. 대표님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요'
+    note.textContent = up ? '로비에서 같이 있는 사람에게 이름이 보여요. 여왕개미님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요'
       : '처음이면 가입하기를 눌러주세요';
     msg.textContent = '';
     (up ? name : loginId).focus();
@@ -2586,7 +2586,7 @@ function openAccountModal() {
 async function logout() {
   await api('/logout', {}).catch(() => {});
   for (const k of ['office.me', 'office.admin', 'office.project']) store.set(k, '');
-  location.replace(location.pathname); // 이 브라우저의 세션 · 대표 열쇠를 지웠다 — 처음 화면(로그인)부터
+  location.replace(location.pathname); // 이 브라우저의 세션 · 여왕개미 열쇠를 지웠다 — 처음 화면(로그인)부터
 }
 
 // 집 사무실: 처음 들어올 때(first — 닫을 수 없다) · 설정의 내 캐릭터: 남/여와 이름을 고른다 (건물이면 내 계정 창)
@@ -2642,10 +2642,10 @@ function applyHub() {
   document.querySelector('.tab[data-tab="data"]').hidden = false;
   if (!hub) return;
   $('ceo-sub').textContent = on ? '내 PC 사무실에 연결됨 - 여기서 맡긴 일은 내 PC 의 Claude Code 가 해요'
-    : amAdmin ? '건물 서버 · 대표 - 입장 요청을 승인해요' : '건물 서버 - 일을 맡기려면 출입 게이트에서 E (또는 설정 톱니의 "내 PC 연결")';
+    : amAdmin ? '건물 서버 · 여왕개미 - 입장 요청을 승인해요' : '건물 서버 - 일을 맡기려면 출입 게이트에서 E (또는 설정 톱니의 "내 PC 연결")';
 }
 
-// 건물: 내 계정을 다시 본다 (화면이 열릴 때마다) — 입장 상태 · 대표인지 · 아이디가 있는지. 세션이 없으면(로그아웃 · 대표가 내보냄) 로그인부터
+// 건물: 내 계정을 다시 본다 (화면이 열릴 때마다) — 입장 상태 · 여왕개미인지 · 아이디가 있는지. 세션이 없으면(로그아웃 · 여왕개미가 내보냄) 로그인부터
 let claimAsked = false; // 아이디 만들기는 이 창에서 한 번만 묻는다
 async function refreshMe() {
   if (!hub || !me) return;
@@ -2678,7 +2678,7 @@ function setMyStatus(status) {
   myStatus = status;
   gatePass = status === 'approved';
   if (status === 'approved' && was === 'pending') greetAtGate(`${me?.name ?? ''}님, 승인됐어요! 들어가세요~`);
-  if (status === 'pending' && was !== 'pending') addMessage({ type: 'system', text: '입장 요청을 보냈어요. 대표님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요 (로비 · 밖은 그냥 다녀도 돼요)' });
+  if (status === 'pending' && was !== 'pending') addMessage({ type: 'system', text: '입장 요청을 보냈어요. 여왕개미님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요 (로비 · 밖은 그냥 다녀도 돼요)' });
   if (status === 'denied') addMessage({ type: 'system', text: '입장이 거절됐어요' });
   updateHint();
 }
@@ -2876,7 +2876,7 @@ function renderDirectory() {
   }));
 }
 
-// ── 대표 ────────────────────────────────────────
+// ── 여왕개미 (건물 주인) ────────────────────────────────────────
 // 사무실 왼쪽 위 "승인 대기" 패널(진행 상황과 같은 모양) — 가입한 사람마다 승인 · 거절, 아래 "회원 관리" 로 모든 계정
 const ago = (at) => {
   const m = Math.floor((Date.now() - at) / 60_000);
@@ -2944,7 +2944,7 @@ function memberRow(a) {
   const row = el('div', 'mem-row');
   const who = el('div');
   const name = el('div', 'mem-name', a.name);
-  if (a.admin) name.append(el('span', 'mem-badge', '대표'));
+  if (a.admin) name.append(el('span', 'mem-badge', '여왕개미'));
   if (a.online) name.append(el('span', 'mem-on', '접속 중'));
   const sub = [a.loginId ? `@${a.loginId}` : '아이디 없음', `PC ${a.pcs}대`, a.projects.join(' · '), a.seen ? `마지막 ${ago(a.seen)}` : `가입 ${ago(a.at)}`].filter(Boolean).join(' · ');
   who.append(name, el('div', 'mem-sub', sub));
@@ -3355,7 +3355,7 @@ function updateHint() {
   } else if (t?.kind === 'gate') {
     text = gatePass ? 'E 출입증 찍기'
       : !hub ? 'E 출입증 찍기 · 오늘 비밀번호가 필요해요'
-        : myStatus === 'denied' ? '입장이 거절됐어요' : '대표님이 승인하면 들어갈 수 있어요';
+        : myStatus === 'denied' ? '입장이 거절됐어요' : '여왕개미님이 승인하면 들어갈 수 있어요';
   } else if (t?.kind === 'link') {
     text = t.to === OUT ? 'E 밖으로 나가기 · 흡연 구역' : `E 엘리베이터 · ${floorName(t.to)} 사무실로`;
   } else if (t?.kind === 'stairs' && player.floor === OUT) {
@@ -4017,7 +4017,7 @@ function addMessage(event) {
     const to = event.to && people.get(event.to); // 직원을 불러서 한 말: [안내개미] 헤이~
     if (to) node.replaceChildren(el('span', 'to-tag', `[${to.person.name}]`), document.createTextNode(event.body ? ` ${event.body}` : ''));
   } else if (event.type === 'chat') {
-    node = el('div', `msg chief${event.memo ? ' memo' : ''}`); // memo: 직원이 일하면서 한 중간 말 (조금 작게)
+    node = el('div', `msg chief${event.memo ? ' memo' : ''}`); // memo: 직원이 일하면서 한 중간 말
     const body = el('div', 'body');
     body.innerHTML = DOMPurify.sanitize(marked.parse(event.text), PURIFY);
     addCopyButtons(body);
@@ -4198,7 +4198,7 @@ async function decide(id, allow, card) {
 }
 
 // ── 알림 ──────────────────────────────────────────
-// 다른 탭 · 다른 창을 보고 있을 때만 브라우저 알림 — 결재 · 질문이 왔다, 맡긴 일이 끝났다, (대표) 새 가입 요청. 보고 있으면 화면으로 충분하다.
+// 다른 탭 · 다른 창을 보고 있을 때만 브라우저 알림 — 결재 · 질문이 왔다, 맡긴 일이 끝났다, (여왕개미) 새 가입 요청. 보고 있으면 화면으로 충분하다.
 // 브라우저가 허락을 누름으로만 받게 해서 설정 톱니의 "알림 켜기" 로 켠다. 알림을 누르면 이 창으로
 const canNotify = 'Notification' in window;
 function notify(title, body, tag) {
@@ -4268,7 +4268,7 @@ function handle(event) {
         renderProjectBar();
       }
       applyHub();
-      if (hub) { // 출입은 비밀번호가 아니라 대표 승인 — 내 입장 상태로
+      if (hub) { // 출입은 비밀번호가 아니라 여왕개미 승인 — 내 입장 상태로
         gatePass = myStatus === 'approved';
         refreshMe();
       }
@@ -4318,7 +4318,7 @@ function handle(event) {
       directory = event.list ?? [];
       if ($('dir-modal')) renderDirectory();
       break;
-    case 'signout': // 건물: 대표가 내보냈거나 비밀번호를 초기화했다 — 내 것이면 로그인부터 (대표 화면은 목록을 새로)
+    case 'signout': // 건물: 여왕개미가 내보냈거나 비밀번호를 초기화했다 — 내 것이면 로그인부터 (여왕개미 화면은 목록을 새로)
       if (event.id === me?.id) refreshMe();
       if (amAdmin) renderAdmin();
       break;
@@ -4778,7 +4778,7 @@ $('scene').addEventListener('mousemove', (e) => {
 $('scene').addEventListener('mouseleave', () => setHover(null));
 // ── 층 탭: 외부 · 로비 · 사무실 ─────────────────────────
 // 층이 하나면(로비 · 밖이 있다) 위 탭이 그 자리로 데려간다: 외부는 건물 정문 앞, 로비는 정문 안쪽, 사무실은 사무실 입구.
-// 오늘 아직 출입 게이트를 지나지 않았으면 사무실로 바로 가지 않고 게이트 앞에서 묻는다 (건물은 대표 승인)
+// 오늘 아직 출입 게이트를 지나지 않았으면 사무실로 바로 가지 않고 게이트 앞에서 묻는다 (건물은 여왕개미 승인)
 function placeSpot(no) {
   const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
   const outside = layouts.get(OUT);

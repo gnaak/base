@@ -250,11 +250,11 @@ setInterval(() => {
 }, 4000);
 
 // ── 건물 입장 (건물 모드) ───────────────────────────────
-// 아이디 · 비밀번호로 가입하면 입장 요청이 된다(/signup). 로비 · 밖은 누구나 걷지만, 출입 게이트 안(사무실)은 대표가 승인한 사람만 들어간다.
+// 아이디 · 비밀번호로 가입하면 입장 요청이 된다(/signup). 로비 · 밖은 누구나 걷지만, 출입 게이트 안(사무실)은 여왕개미(건물 주인)가 승인한 사람만 들어간다.
 // 로그인하면 그 기기의 세션 열쇠(key)를 준다 — 화면은 id 와 같이 머리(X-Office-Me · X-Office-Key)로 보낸다. 기기마다 하나, 사람마다 10개까지.
 // 아이디가 생기기 전에 만든 계정(브라우저가 만든 열쇠)은 그 열쇠가 세션 하나로 남고, 화면이 아이디 · 비밀번호를 정하라고 한 번 묻는다.
-// 대표: 건물 주소 끝에 #admin=<대표 열쇠> 를 붙여 한 번 열면 그때 로그인한 계정이 대표가 된다 — 그 뒤로는 어느 기기에서 로그인해도 대표.
-// 대표 열쇠는 OFFICE_ADMIN_KEY, 없으면 처음 켤 때 만들어 .hub.json 에 두고 로그에 한 번 찍는다 (대표 계정을 잃었을 때 되찾는 길)
+// 여왕개미: 건물 주소 끝에 #admin=<여왕개미 열쇠> 를 붙여 한 번 열면 그때 로그인한 계정이 여왕개미가 된다 — 그 뒤로는 어느 기기에서 로그인해도 여왕개미.
+// 여왕개미 열쇠는 OFFICE_ADMIN_KEY, 없으면 처음 켤 때 만들어 .hub.json 에 두고 로그에 한 번 찍는다 (여왕개미 계정을 잃었을 때 되찾는 길)
 const HUB_FILE = path.join(DATA, '.hub.json');
 const hubState = { adminKey: '', accounts: {} };
 const saveHub = () => writeFile(HUB_FILE, JSON.stringify(hubState)).catch(() => {});
@@ -265,7 +265,7 @@ if (HUB) {
   if (!hubState.adminKey) {
     hubState.adminKey = randomBytes(18).toString('hex');
     saveHub();
-    console.log(`대표 열쇠 — 건물 주소 끝에 #admin=${hubState.adminKey} 를 붙여 한 번 연다`);
+    console.log(`여왕개미 열쇠 — 건물 주소 끝에 #admin=${hubState.adminKey} 를 붙여 한 번 연다`);
   }
   if (hubState.token) TOKEN = hubState.token;
   else { hubState.token = TOKEN; saveHub(); }
@@ -325,7 +325,7 @@ function signup(req, b) {
   const asked = String(b.id ?? '').toLowerCase();
   const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(asked) && !hubState.accounts[asked] ? asked : randomUUID();
   const a = { id, loginId, pw: hashPassword(b.password), name, gender: b.gender === 'f' ? 'f' : 'm', status: 'pending', at: Date.now(), sessions: [] };
-  if (adminKeyOk(req)) Object.assign(a, { status: 'approved', admin: true }); // 대표 열쇠로 연 브라우저에서 가입 — 대표 자신
+  if (adminKeyOk(req)) Object.assign(a, { status: 'approved', admin: true }); // 여왕개미 열쇠로 연 브라우저에서 가입 — 여왕개미 자신
   const key = openSession(a);
   hubState.accounts[a.id] = a;
   saveHub();
@@ -360,7 +360,7 @@ function logout(req) {
   return { status: 200, body: 'ok' };
 }
 
-// 내 계정 — 화면이 열릴 때마다 (입장 상태 · 대표인지 · 아이디가 있는지). 대표 열쇠로 연 브라우저면 이 계정을 대표로
+// 내 계정 — 화면이 열릴 때마다 (입장 상태 · 여왕개미인지 · 아이디가 있는지). 여왕개미 열쇠로 연 브라우저면 이 계정을 여왕개미로
 function aboutMe(req) {
   const a = accountOf(req);
   if (!a) return { status: 401, body: '다시 로그인해 주세요' };
@@ -407,8 +407,8 @@ function decideJoin(b) {
   return asJson(publicAccount(a));
 }
 
-// ── 회원 관리 (대표) ──────────────────────────────────
-// 대표 화면의 회원 관리 창: 모든 계정(기다림 · 회원 · 거절)과 지금 접속했는지 · PC 수 · 켜진 프로젝트. 비밀번호 초기화 · 내보내기
+// ── 회원 관리 (여왕개미) ──────────────────────────────────
+// 여왕개미 화면의 회원 관리 창: 모든 계정(기다림 · 회원 · 거절)과 지금 접속했는지 · PC 수 · 켜진 프로젝트. 비밀번호 초기화 · 내보내기
 function memberList() {
   const online = new Set([...players.keys(), ...[...ownerViewers].filter(([, s]) => s.size).map(([id]) => id)]);
   const accounts = Object.values(hubState.accounts).map((a) => ({
@@ -420,7 +420,7 @@ function memberList() {
   })).sort((x, y) => (y.seen ?? y.at) - (x.seen ?? x.at));
   return asJson({ accounts });
 }
-// 비밀번호를 잊은 사람 — 임시 비밀번호를 만들어 대표 화면에 한 번만 보여 준다 (대표가 전한다). 그 사람의 모든 기기는 로그아웃
+// 비밀번호를 잊은 사람 — 임시 비밀번호를 만들어 여왕개미 화면에 한 번만 보여 준다 (여왕개미가 전한다). 그 사람의 모든 기기는 로그아웃
 function resetPassword(req, b) {
   const a = hubState.accounts[String(b.id ?? '')];
   if (!a) return { status: 404, body: '없는 계정' };
@@ -434,12 +434,12 @@ function resetPassword(req, b) {
   emit({ type: 'signout', id: a.id });
   return asJson({ password });
 }
-// 내보내기 — 계정 · PC 열쇠를 지우고 켜져 있던 그 사람의 사무실 연결을 끊는다 (PC 는 "건물 연결이 풀렸다" 로 기다린다). 대표 계정 · 나는 못 내보낸다
+// 내보내기 — 계정 · PC 열쇠를 지우고 켜져 있던 그 사람의 사무실 연결을 끊는다 (PC 는 "건물 연결이 풀렸다" 로 기다린다). 여왕개미 계정 · 나는 못 내보낸다
 function removeMember(req, b) {
   const a = hubState.accounts[String(b.id ?? '')];
   if (!a) return { status: 404, body: '없는 계정' };
   if (a === accountOf(req)) return { status: 400, body: '나는 내보낼 수 없어요' };
-  if (a.admin) return { status: 400, body: '대표 계정은 내보낼 수 없어요' };
+  if (a.admin) return { status: 400, body: '여왕개미 계정은 내보낼 수 없어요' };
   delete hubState.accounts[a.id];
   hubState.revoked ??= {}; // 내보낸 PC 열쇠(해시) — 그 PC 에서 받은 폴더가 건물에 물으면 "revoked" (.claude/hooks/lock.mjs 가 .claude 를 지운다)
   for (const [k, id] of Object.entries(hubState.runners ?? {})) {
@@ -566,7 +566,7 @@ function ownRoom(req) {
 
 function pairCode(req) {
   const a = accountOf(req);
-  if (a?.status !== 'approved') return { status: 403, body: '대표님 승인 뒤에 연결할 수 있어요' };
+  if (a?.status !== 'approved') return { status: 403, body: '여왕개미님 승인 뒤에 연결할 수 있어요' };
   const ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
   const code = Array.from(randomBytes(6), (b) => ABC[b % ABC.length]).join('');
   pairCodes.set(code, { id: a.id, until: Date.now() + 10 * 60_000 });
@@ -599,7 +599,7 @@ async function serveInstaller(req, res, code, mac = false, dir = '') {
   res.end(body);
 }
 
-// 템플릿 압축본 — 저장소가 프라이빗이라 다른 PC 가 git clone 을 못 한다. 대표가 base 를 git archive 로 묶어 건물에 올려 두면
+// 템플릿 압축본 — 저장소가 프라이빗이라 다른 PC 가 git clone 을 못 한다. 여왕개미가 base 를 git archive 로 묶어 건물에 올려 두면
 // (OFFICE_TEMPLATE_FILE, 기본 template.tar.gz) 설치 줄이 여기서 받는다. 연결 코드가 살아 있을 때만 — 승인받은 사람만 받는다
 function serveTemplate(res, code) {
   const c = pairCodes.get(code);
@@ -1881,10 +1881,10 @@ async function serveCrawl(req, res, pathname) {
   const name = COMPANY || '사무실';
   return text([ // llms.txt — 생성 AI 가 읽는 요약. 소개 페이지(/about)에 보이는 사실만
     `# ${name}`, '',
-    '> Claude Code 직원(에이전트)들이 기획부터 화면 · API · 테스트까지 만드는 도트 사무실. 가입하고 대표 승인을 받으면 설치 한 줄로 내 PC 사무실이 건물에 붙고, 대표 책상에 만들 것을 말하면 된다.', '',
-    '## 소개', `- [${name} 소개](${origin}/about): 무엇인지 · 시작하는 법 · 직원들이 하는 일 · 자주 묻는 질문`, `- [건물 들어가기](${origin}/): 가입 · 로그인 (대표 승인제)`, '',
+    '> Claude Code 직원(에이전트)들이 기획부터 화면 · API · 테스트까지 만드는 도트 사무실. 가입하고 여왕개미(건물 주인) 승인을 받으면 설치 한 줄로 내 PC 사무실이 건물에 붙고, 대표 책상에 만들 것을 말하면 된다.', '',
+    '## 소개', `- [${name} 소개](${origin}/about): 무엇인지 · 시작하는 법 · 직원들이 하는 일 · 자주 묻는 질문`, `- [건물 들어가기](${origin}/): 가입 · 로그인 (여왕개미 승인제)`, '',
     '## 핵심 사실',
-    '- 시작: 가입하기 → 대표 승인 → 출입 게이트에서 E(또는 설정의 내 PC 연결) → 나온 한 줄 붙여 넣기 → 대표 책상에 말하기',
+    '- 시작: 가입하기 → 여왕개미 승인 → 출입 게이트에서 E(또는 설정의 내 PC 연결) → 나온 한 줄 붙여 넣기 → 대표 책상에 말하기',
     '- 설치: Windows 는 PowerShell, Mac 은 터미널에 한 줄. git · Node.js · Claude Code 설치부터 건물 연결까지 한 번에 (처음 PC 5~10분)',
     '- 일은 각자 PC 의 Claude Code 가 각자의 Claude 계정으로 한다. 건물에는 Claude 가 없고 화면만 보여 준다',
     '- 코드 · 데이터는 내 PC 의 프로젝트 폴더와 내 PC 의 MySQL 에 있다',
@@ -1960,13 +1960,13 @@ const send = (res, r) => reply(res, r.status, r.body, r.type);
 
 async function handlePost(pathname, body, res, req = null) {
   if (HUB && !HUB_POSTS.has(pathname)) return reply(res, 403, '건물 서버에서는 못 해요 - 일 맡기기 · 결재는 각자 PC 의 사무실에서');
-  if (HUB && pathname === '/gate') { // 출입 게이트: 대표가 승인한 사람만 (비밀번호 없음)
+  if (HUB && pathname === '/gate') { // 출입 게이트: 여왕개미가 승인한 사람만 (비밀번호 없음)
     const a = accountOf(req);
     if (isAdmin(req) || a?.status === 'approved') return send(res, asJson({ ok: true, message: '들어가세요~' }));
-    const message = a?.status === 'denied' ? '입장이 거절됐어요' : a ? '대표님 승인을 기다리는 중이에요' : '먼저 로그인해 주세요';
+    const message = a?.status === 'denied' ? '입장이 거절됐어요' : a ? '여왕개미님 승인을 기다리는 중이에요' : '먼저 로그인해 주세요';
     return send(res, asJson({ ok: false, pending: a?.status === 'pending', message }, 403));
   }
-  if (pathname.startsWith('/admin/') && !isAdmin(req)) return reply(res, 403, '대표만 할 수 있어요');
+  if (pathname.startsWith('/admin/') && !isAdmin(req)) return reply(res, 403, '여왕개미만 할 수 있어요');
   switch (pathname) {
     case '/move': {
       if (!HUB) return movePlayer(body) ? reply(res, 200, 'ok') : reply(res, 400, '잘못된 자리');

@@ -4,7 +4,7 @@
 #   curl -fsSL <건물 주소>/m/<코드> | bash
 # 1) git: Xcode 명령줄 도구 (없으면 설치 창을 띄우고, 끝나면 같은 줄을 다시 붙여 넣게 한다)
 # 2) Node.js: 관리자 비밀번호 없이 공식 압축본을 ~/.local/node 에 (Homebrew 는 비밀번호를 묻는다)
-# 3) Claude Code: 공식 설치기  4) 템플릿 받기 (건물 압축본 · 또는 git 주소)  5) 받은 폴더 잠금 빼기 — 건물에서 대표가 승인한 사람의 PC 다
+# 3) Claude Code: 공식 설치기  4) 템플릿 받기 (건물 압축본 · 또는 git 주소)  5) 받은 폴더 잠금 빼기 — 건물에서 여왕개미가 승인한 사람의 PC 다
 # 6) 이 PC 사무실을 켜고 건물에 붙인다  7) Claude Code 로그인이 안 돼 있으면 터미널 새 창에서 로그인
 set -u
 HUB='__HUB__'
@@ -78,7 +78,7 @@ BROKEN=''
 if [ -f "$DIR/scripts/office.mjs" ] && [ -z "$TEMPLATE" ] && [ -f "$DIR/.claude/autopilot/from-hub" ] && [ ! -f "$DIR/tools/office/node_modules/.package-lock.json" ]; then BROKEN=1; fi
 if [ -f "$DIR/scripts/office.mjs" ] && [ -z "$BROKEN" ]; then
   aside '이미 받은 폴더예요 - 그대로 써요'
-  # 건물 확인 잠금(.claude/hooks/lock.mjs)만 새 것으로 — 대표가 내보낸 PC 를 막는 장치가 예전 폴더에도 들어가게
+  # 건물 확인 잠금(.claude/hooks/lock.mjs)만 새 것으로 — 여왕개미가 내보낸 PC 를 막는 장치가 예전 폴더에도 들어가게
   [ -z "$TEMPLATE" ] && { curl -fsSL "$HUB/t/$CODE.tar.gz" | tar -xzm -C "$DIR" .claude/hooks/lock.mjs 2>/dev/null || true; }
 elif [ -n "$TEMPLATE" ]; then # 건물이 git 저장소 주소를 주면 (공개 저장소)
   git clone --depth 1 "$TEMPLATE" "$DIR" || fail '사무실 도면(템플릿)을 받지 못했어요'
@@ -94,13 +94,13 @@ mkdir -p "$DIR/.claude/autopilot" && printf '%s\n' "$HUB" > "$DIR/.claude/autopi
 
 if [ -f "$DIR/.claude/hooks/lock.json" ]; then
   rm -f "$DIR/.claude/hooks/lock.json"
-  aside '출입문 잠금을 풀었어요 (대표님이 승인한 PC)'
+  aside '출입문 잠금을 풀었어요 (여왕개미님이 승인한 PC)'
 fi
 report template done "$WHERE"
 
 # 출입증 받기 > 짐 풀기 > 사무실 불 켜기 > 건물과 잇기 는 office.mjs 가 같은 모양으로 이어 찍고 건물에도 알린다
 CUR=''
-(cd "$DIR" && node scripts/office.mjs connect "$CODE" --hub "$HUB") || fail '건물에 붙지 못했어요. 위 글을 대표님께 보여 주고, 건물에서 새 코드를 받아 다시 붙여 넣어 주세요'
+(cd "$DIR" && node scripts/office.mjs connect "$CODE" --hub "$HUB") || fail '건물에 붙지 못했어요. 위 글을 여왕개미님께 보여 주고, 건물에서 새 코드를 받아 다시 붙여 넣어 주세요'
 
 # Mac 은 로그인 정보를 키체인에 둔다 — ~/.claude.json 의 계정 줄로 로그인했는지 본다
 if ! grep -q '"oauthAccount"' "$HOME/.claude.json" 2>/dev/null; then
