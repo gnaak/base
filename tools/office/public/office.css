@@ -366,7 +366,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .q-tab.done::before { content: "✓ "; color: var(--ok); }
 /* 채팅에 남는 질문(직원 말풍선 · 줄바꿈 그대로) · 답(내 말풍선) */
 .msg.chief .body.plain { white-space: pre-wrap; }
-.msg.me.skipped { opacity: 0.6; }
+.msg.chief.qa .qa-item + .qa-item { margin-top: 10px; } /* 질문 카드의 묻고 답한 것 — 질문마다 한 덩어리 */
+.msg.chief.qa .qa-q { white-space: pre-wrap; }
+.msg.chief.qa .qa-a { margin-top: 2px; color: var(--work); font-weight: 600; white-space: pre-wrap; }
+.msg.chief.qa .qa-a.skipped { color: var(--sub); font-weight: 400; }
 .q-option {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; width: 100%; padding: 7px 9px; cursor: pointer;
   border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; text-align: left;

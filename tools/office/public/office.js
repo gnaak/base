@@ -4034,15 +4034,15 @@ function addMessage(event) {
   } else if (event.type === 'lobby') { // 로비에서 같이 있는 사람이 한 말: [이름] 하이~
     node = el('div', 'msg lobby');
     node.append(el('span', 'to-tag', `[${event.name}]`), document.createTextNode(` ${event.text}`));
-  } else if (event.type === 'qa') { // 직원이 묻고 대표가 답한 것 (질문 카드) — 채팅처럼: 직원 말풍선(질문) + 내 말풍선(답)
-    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  } else if (event.type === 'qa') { // 직원이 묻고 대표가 답한 것 (질문 카드) — 물은 직원의 말풍선 하나에 질문마다 "질문 / > 답"
+    node = el('div', 'msg chief qa');
+    const body = el('div', 'body');
     for (const it of event.items ?? []) {
-      const q = el('div', 'msg chief');
-      q.append(whoTag(event.who), el('div', 'body plain', it.question));
-      log.append(q, el('div', `msg me${event.skipped ? ' skipped' : ''}`, event.skipped ? '답하지 않고 닫았어요' : it.answer));
+      const item = el('div', 'qa-item');
+      item.append(el('div', 'qa-q', it.question), el('div', `qa-a${event.skipped ? ' skipped' : ''}`, `> ${event.skipped ? '답하지 않고 닫았어요' : it.answer}`));
+      body.append(item);
     }
-    if (atBottom || !event.skipped) log.scrollTop = log.scrollHeight;
-    return;
+    node.append(whoTag(event.who), body);
   } else {
     node = el('div', 'msg system', event.text);
   }
