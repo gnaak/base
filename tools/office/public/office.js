@@ -4843,6 +4843,7 @@ function phoneAt(wx, wy) {
 
 const PHONE_CALLS = [
   { label: '청소개미 부르기', hint: '안 쓰는 파일을 찾아 치워요 (커밋은 안 해요)', text: '청소개미, 안 쓰는 파일 한 번 정리해 줘' },
+  { label: '경비개미 부르기', hint: '보안 취약점을 점검해요 (남의 사이트는 동의서부터)', text: '경비개미, 보안 점검 한 번 돌아 줘' },
 ];
 function openPhone(box, focus = false) {
   closePhone();

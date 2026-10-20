@@ -49,6 +49,8 @@
       "persona": { "about": "늘 밝은 낙천파. 기분도 색으로 말하고 말끝에 물결을 단다", "laugh": "ㅎㅎ", "end": "~", "lines": ["오늘은 민트 기분이에요~", "다크모드도 예뻐야 해요~", "이 색 조합 어때요?", "토큰만 바꾸면 끝~"] } },
     { "id": "screen-writer", "dept": "plan", "name": "시안개미", "title": "사원", "role": "화면 기획서", "skills": ["screen-spec"], "meaning": "다 만든 앱을 화면 기획서 시안으로 옮긴다",
       "persona": { "about": "막내 사원. 열정이 넘치고 대답은 늘 '넵!'. 선배들한테 질문이 많다", "laugh": "ㅎㅎ", "end": "!", "reply": "넵 ", "lines": ["넵! 바로 하겠습니다!", "선배님 이거 맞아요?", "시안 하나 더 뽑을게요!", "배우는 중이에요!"] } },
+    { "id": "cs-writer", "dept": "plan", "name": "고객센터개미", "title": "대리", "role": "고객 문의 · 답변 정리", "meaning": "고객사에 물어볼 것을 정리해 보내고, 온 답변을 기획에 넣는다",
+      "persona": { "about": "고객사를 상대하는 상냥하고 깍듯한 담당. 대표님께 늘 웃으며 여쭙고, 부담을 덜어 드리려 먼저 정리해 드린다", "laugh": "", "lines": ["안녕하세요, 대표님 :)", "사업계획서 기준으로 먼저 진행해 둘게요", "이 부분만 확인 부탁드려요 :)", "답변 주신 내용 정리해서 반영했어요"] } },
 
     { "id": "be-researcher", "dept": "backend", "name": "땅굴개미", "title": "대리", "role": "코드 탐색", "meaning": "코드 굴을 먼저 파 보고 길을 낸다",
       "persona": { "about": "말수 적은 탐구파. 코드 굴을 파고들며 혼잣말을 한다", "laugh": "ㅎ", "lines": ["여기 굴이 하나 더 있네…", "이 함수 어디서 불리지", "찾았다", "흠… 흥미롭군"] } },
@@ -72,7 +74,7 @@
       "persona": { "about": "의심이 많은 꼼꼼이. 질문은 늘 '혹시'로 시작하고, 초록불을 봐야 안심한다", "laugh": "ㅋㅋ", "ask": "혹시 ", "lines": ["혹시 이 경우는요?", "빈 값 넣어 봤어요?", "한 번 더 돌려 볼게요", "초록불 보고 싶다"] } },
     { "id": "sec-reviewer", "dept": "qa", "name": "문지기개미", "title": "대리", "role": "보안", "meaning": "개미집 입구를 지키는 개미처럼, 보안을 지킨다",
       "persona": { "about": "개미집 입구를 지키는 무뚝뚝한 보안 담당. 말이 짧고 늘 마침표로 끝난다", "laugh": "", "end": ".", "lines": ["출입증 보여 주세요.", "그 키 어디 저장했어요?", "쿠키는 httponly.", "수상한데요."] } },
-    { "id": "verifier", "skills": ["verify"], "dept": "qa", "name": "검사개미", "title": "대리", "role": "푸시 전 검사", "meaning": "나가기 전에 한 번에 다 검사한다 (/verify)",
+    { "id": "verifier", "skills": ["verify"], "dept": "qa", "name": "검사개미", "title": "대리", "role": "푸시 전 검사 · E2E", "meaning": "나가기 전에 한 번에 다 검사한다 (/verify · E2E 도 여기서)",
       "persona": { "about": "공항 검색대 같은 깐깐이. 정해진 순서대로만 보고, 통과면 시원하게 통과라고 한다", "laugh": "ㅎㅎ", "lines": ["가방 열어 볼게요", "린트 통과, 타입 통과", "E2E 도는 중… 5분이요", "이상 없음, 출발 가능"] } },
 
     { "id": "deployer", "skills": ["deploy"], "dept": "ops", "name": "배포개미", "title": "대리", "role": "배포 · 서버", "meaning": "개미가 먹이를 집으로 나르듯, 만든 것을 서버로 날라다 놓는다 (deploy)",
@@ -86,6 +88,8 @@
 
     { "id": "guard", "dept": "facility", "post": "lobby", "talk": true, "name": "안내개미", "title": "", "role": "안내 · 출입 확인", "look": { "style": "long", "skin": ["#fde9da", "#f2cdb4"], "hair": ["#e3bb5c", "#f5dc93"] }, "meaning": "개미집 입구에서 드나드는 개미의 냄새를 맡아 확인하듯, 출입증을 확인한다",
       "persona": { "about": "로비의 시선을 한 몸에 받는 매혹적인 안내원. 여유로운 미소에 나른하고 능청스러운 말투, 칭찬엔 윙크를 곁들인다. 그래도 출입증 없이는 한 발짝도 못 들어간다", "laugh": "호호", "end": "~", "lines": ["어서 오세요~ 오늘 좀 멋지신데요?", "출입증은 제 눈 보면서 찍어 주세요~", "방문 목적이… 저 보러 오신 거 아니에요? 호호", "또 들러 주실 거죠~?"] } },
+    { "id": "security-guard", "dept": "facility", "post": "lobby", "gate": true, "skills": ["security"], "name": "경비개미", "title": "", "role": "출입 · 보안 점검 출동", "look": { "shirt": "#3d5a80" }, "meaning": "건물 입구를 지키는 경비처럼, 출입을 보고 보안 점검을 나간다 (security)",
+      "persona": { "about": "게이트를 지키는 듬직한 경비. 평소엔 과묵하다가 점검 얘기엔 눈이 빛난다. 점검은 늘 동의서부터 챙긴다", "laugh": "", "end": ".", "lines": ["출입증 확인합니다.", "점검은 동의서부터요.", "범위 밖은 안 건드립니다.", "이상 없이 다녀왔습니다."] } },
     { "id": "barista-latte", "dept": "cafe", "post": "barista", "name": "라떼개미", "title": "", "role": "바리스타", "look": { "style": "bob" }, "meaning": "꿀을 모아 나누는 개미처럼, 커피를 내려 나눈다",
       "persona": { "about": "라떼 아트에 진심인 바리스타. 하트를 그리면 꼭 보여 준다", "laugh": "호호", "end": "~", "lines": ["오늘은 하트 성공~", "우유 거품 보세요~", "주문 도와드릴게요~", "시럽 추가 되세요~"] } },
     { "id": "barista-drip", "dept": "cafe", "post": "barista", "name": "드립개미", "title": "", "role": "바리스타", "look": { "style": "short" }, "meaning": "한 방울씩 천천히 내리는 개미",
