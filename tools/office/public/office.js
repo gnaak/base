@@ -4872,6 +4872,30 @@ $('scene').addEventListener('click', (e) => {
 for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => showTab(t.dataset.tab));
 $('progress-toggle').addEventListener('click', () => setFolded(!$('progress').classList.contains('folded')));
 setFolded(store.get('office.progress.folded') === '1');
+// 십자 패드 (손가락 기기) — 가운데에서 손가락이 어느 쪽에 있는지로 걷는 방향(대각선도)을 정해 키보드와 같은 keys 에 넣는다. 떼면 멈춘다
+{
+  const cross = $('pad-cross');
+  const DIRS = ['up', 'down', 'left', 'right'];
+  const hold = (dirs) => {
+    for (const d of DIRS) if (dirs.has(d)) keys.add(d); else keys.delete(d);
+    for (const node of cross.querySelectorAll('[data-dir]')) node.classList.toggle('on', dirs.has(node.dataset.dir));
+  };
+  const aim = (e) => {
+    const r = cross.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    const dead = r.width * 0.12;
+    const dirs = new Set();
+    if (Math.abs(dx) > dead && Math.abs(dx) > Math.abs(dy) * 0.45) dirs.add(dx > 0 ? 'right' : 'left');
+    if (Math.abs(dy) > dead && Math.abs(dy) > Math.abs(dx) * 0.45) dirs.add(dy > 0 ? 'down' : 'up');
+    hold(dirs);
+  };
+  cross.addEventListener('pointerdown', (e) => { e.preventDefault(); cross.setPointerCapture(e.pointerId); aim(e); });
+  cross.addEventListener('pointermove', (e) => { if (cross.hasPointerCapture(e.pointerId)) aim(e); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) cross.addEventListener(t, () => hold(new Set()));
+  $('pad-act').addEventListener('pointerdown', (e) => { e.preventDefault(); act(false); });
+  $('pad').addEventListener('contextmenu', (e) => e.preventDefault()); // 길게 눌러도 메뉴가 뜨지 않게
+}
 $('admin-toggle').addEventListener('click', () => setAdminFolded(!$('admin-panel').classList.contains('folded')));
 $('admin-members').addEventListener('click', () => openMembers());
 setAdminFolded(store.get('office.admin.folded') === '1');
