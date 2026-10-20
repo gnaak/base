@@ -161,6 +161,7 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
   git · Node.js · Claude Code 를 없을 때만 깔고(Windows 는 winget · Mac 은 개발자 도구 + 사용자 폴더 Node) → 템플릿을 받고(건물이 내려주는 압축본 `/t/<코드>.tar.gz` — 저장소가 프라이빗이어도, `OFFICE_TEMPLATE` 에 git 주소를 주면 clone · 받을 곳은 바탕화면 아래 `OFFICE_INSTALL_DIR`) →
   받은 폴더 잠금을 빼고(대표가 승인한 사람의 PC) → 사무실을 켜 건물에 붙이고 → Claude Code 로그인이 안 돼 있으면 새 창에서 로그인시킨다.
   템플릿 압축본은 대표가 올린다: base 에서 `git archive --format=tar.gz -o template.tar.gz HEAD` → 건물의 `tools/office/template.tar.gz` (`OFFICE_TEMPLATE_FILE`). base 를 고치면 다시 올린다
+- **소개 · 검색** — `/about` 은 서버가 바로 내주는 소개 페이지(무엇인지 · 시작하는 법 · 자주 묻는 질문 + 메타 · OG · JSON-LD). `robots.txt` · `sitemap.xml` · `llms.txt` 는 요청 주소로 만든다 (건물만 — 내 PC 사무실은 robots 로 다 막는다). 링크 미리보기 그림은 `public/og.png`
 - **앞단(nginx)** — `/events` 와 `/relay/pull` 은 버퍼 없이 오래 연다(서버가 25초마다 ping), `/relay/push` 는 PC 의 지금 화면이 실리니 본문 한도를 넉넉히(8MB)
 
 | 환경 변수 | 뜻 |
@@ -172,6 +173,7 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 | `OFFICE_TEMPLATE` | 압축본 대신 git clone 할 저장소 주소 (공개 저장소일 때만) |
 | `OFFICE_INSTALL_DIR` | 받을 폴더 — 바탕화면 아래 이름 또는 전체 경로 (기본 `my-office`) |
 | `OFFICE_ADMIN_KEY` | 대표 열쇠 (없으면 처음 켤 때 만든다) |
+| `OFFICE_GOOGLE_VERIFY` · `OFFICE_NAVER_VERIFY` | 검색 등록 확인 값 (구글 서치 콘솔 · 네이버 서치어드바이저가 주는 메타 태그의 content) — 첫 화면 · 소개 페이지에 메타로 |
 
 ## VS Code 에서 시킨 일도 보이게 (선택)
 

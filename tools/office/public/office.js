@@ -2488,7 +2488,9 @@ function openAuthModal() {
     msg.textContent = '';
     (up ? name : loginId).focus();
   };
-  box.append(head, tabs, picks, name, loginId, pw, msg, go, note);
+  const about = el('a', 'auth-about', '처음이세요? 건물 소개 보기');
+  about.href = '/about';
+  box.append(head, tabs, picks, name, loginId, pw, msg, go, note, about);
   box.addEventListener('submit', async (e) => {
     e.preventDefault();
     const up = mode === 'signup';
@@ -2710,6 +2712,7 @@ function openSettings() {
   if (cur) item(`'${cur.name}' 프로젝트 지우기`, () => openDeleteProject(cur));
   if (canNotify) item(Notification.permission === 'granted' ? '알림 켜짐 (눌러서 시험)' : Notification.permission === 'denied' ? '알림이 막혀 있어요' : '알림 켜기 - 다른 탭에서도 결재 · 끝난 일', () => turnOnNotify());
   if (hub && amAdmin) item('회원 관리', () => openMembers());
+  if (hub) item('건물 소개', () => { location.href = '/about'; });
   if (hub && me) item('로그아웃', () => logout());
   const r = $('settings-btn').getBoundingClientRect();
   menu.style.top = `${r.bottom + 6}px`;

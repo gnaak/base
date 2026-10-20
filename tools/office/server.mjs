@@ -7,7 +7,7 @@ import net from 'node:net';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1795,6 +1795,10 @@ const STATIC = {
   '/sprites.js': ['public/sprites.js', 'text/javascript; charset=utf-8'],
   '/scene.js': ['public/scene.js', 'text/javascript; charset=utf-8'],
   '/favicon.ico': ['public/favicon.ico', 'image/x-icon'],
+  '/about': ['public/about.html', 'text/html; charset=utf-8'], // 소개 페이지 — 검색 · AI 가 읽는 글과 메타 (건물 첫 화면은 캔버스라 글이 없다)
+  '/about.css': ['public/about.css', 'text/css; charset=utf-8'],
+  '/about.js': ['public/about.js', 'text/javascript; charset=utf-8'],
+  '/og.png': ['public/og.png', 'image/png'], // 링크 미리보기 그림 (1200×630)
   '/vendor/marked.js': ['node_modules/marked/lib/marked.esm.js', 'text/javascript; charset=utf-8'],
   '/vendor/purify.js': ['node_modules/dompurify/dist/purify.es.mjs', 'text/javascript; charset=utf-8'],
 };
@@ -1833,12 +1837,61 @@ async function handleGet(pathname, params) {
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-async function serveStatic(res, pathname) {
+// 이 요청이 들어온 주소 (건물 주소면 https — 앞단이 TLS 를 끝낸다). canonical · og:url · 사이트맵이 이걸로 — 코드에 도메인을 박지 않는다
+const originOf = (req) => {
+  const host = String(req?.headers.host ?? '');
+  return `${PUBLIC_HOSTS.includes(host) ? 'https' : 'http'}://${host}`;
+};
+// 소개 페이지의 기준일 — about.html 을 고친(올린) 날
+const updatedOn = async () => {
+  try { return (await stat(path.join(HERE, 'public', 'about.html'))).mtime.toISOString().slice(0, 10); } catch { return new Date().toISOString().slice(0, 10); }
+};
+// 검색 등록 확인 메타 — 값은 각 검색 서비스의 사이트 등록 화면이 준다 (OFFICE_GOOGLE_VERIFY · OFFICE_NAVER_VERIFY)
+const verifyMeta = () => [['google-site-verification', process.env.OFFICE_GOOGLE_VERIFY], ['naver-site-verification', process.env.OFFICE_NAVER_VERIFY]]
+  .filter(([, v]) => v && /^[\w-]{6,100}$/.test(v)).map(([n, v]) => `<meta name="${n}" content="${v}">`).join('\n  ');
+
+async function serveStatic(req, res, pathname) {
   const [file, type] = STATIC[pathname];
-  let body = await readFile(path.join(HERE, file), pathname === '/' ? 'utf8' : undefined);
-  if (pathname === '/') body = body.replace('__OFFICE_TOKEN__', () => TOKEN).replace('__COMPANY__', () => escapeHtml(COMPANY || '사무실')); // 탭 제목은 회사 이름만 (함수로 넘겨 $ 치환 패턴을 막는다)
-  res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+  const page = pathname === '/' || pathname === '/about';
+  let body = await readFile(path.join(HERE, file), page ? 'utf8' : undefined);
+  if (page) { // 함수로 넘겨 $ 치환 패턴을 막는다. 탭 제목은 회사 이름
+    const updated = await updatedOn();
+    body = body.replace('__OFFICE_TOKEN__', () => (pathname === '/' ? TOKEN : '')).replace('__VERIFY__', () => (HUB ? verifyMeta() : ''))
+      .replaceAll('__COMPANY__', () => escapeHtml(COMPANY || '사무실')).replaceAll('__ORIGIN__', () => originOf(req)).replaceAll('__UPDATED__', () => updated);
+  }
+  res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': pathname === '/og.png' ? 'public, max-age=86400' : 'no-store' }); // 화면 파일은 배포하면 바로 새것으로
   res.end(body);
+}
+
+// 검색 · AI 가 읽는 파일 — 건물만 열어 둔다 (내 PC 사무실은 다 막는다). 기계용 길(실시간 소식 · PC 연결 · 설치 줄 · 템플릿)은 뺀다
+async function serveCrawl(req, res, pathname) {
+  const origin = originOf(req);
+  const text = (body, type = 'text/plain; charset=utf-8') => { res.writeHead(200, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=3600' }); res.end(body); };
+  if (pathname === '/robots.txt') {
+    if (!HUB) return text('User-agent: *\nDisallow: /\n');
+    return text(['User-agent: *', 'Allow: /', ...['/events', '/relay/', '/i/', '/m/', '/t/', '/news', '/stats', '/git', '/profile'].map((p) => `Disallow: ${p}`), '', `Sitemap: ${origin}/sitemap.xml`, ''].join('\n'));
+  }
+  if (!HUB) return reply(res, 404, 'not found');
+  const updated = await updatedOn();
+  if (pathname === '/sitemap.xml') {
+    const url = (loc, priority) => `  <url><loc>${origin}${loc}</loc><lastmod>${updated}</lastmod><priority>${priority}</priority></url>`;
+    return text(['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', url('/about', '1.0'), url('/', '0.6'), '</urlset>', ''].join('\n'), 'application/xml; charset=utf-8');
+  }
+  const name = COMPANY || '사무실';
+  return text([ // llms.txt — 생성 AI 가 읽는 요약. 소개 페이지(/about)에 보이는 사실만
+    `# ${name}`, '',
+    '> Claude Code 직원(에이전트)들이 기획부터 화면 · API · 테스트까지 만드는 도트 사무실. 가입하고 대표 승인을 받으면 설치 한 줄로 내 PC 사무실이 건물에 붙고, 대표 책상에 만들 것을 말하면 된다.', '',
+    '## 소개', `- [${name} 소개](${origin}/about): 무엇인지 · 시작하는 법 · 직원들이 하는 일 · 자주 묻는 질문`, `- [건물 들어가기](${origin}/): 가입 · 로그인 (대표 승인제)`, '',
+    '## 핵심 사실',
+    '- 시작: 가입하기 → 대표 승인 → 출입 게이트에서 E(또는 설정의 내 PC 연결) → 나온 한 줄 붙여 넣기 → 대표 책상에 말하기',
+    '- 설치: Windows 는 PowerShell, Mac 은 터미널에 한 줄. git · Node.js · Claude Code 설치부터 건물 연결까지 한 번에 (처음 PC 5~10분)',
+    '- 일은 각자 PC 의 Claude Code 가 각자의 Claude 계정으로 한다. 건물에는 Claude 가 없고 화면만 보여 준다',
+    '- 코드 · 데이터는 내 PC 의 프로젝트 폴더와 내 PC 의 MySQL 에 있다',
+    '- 흐름: 말하기 → /start(범위 · 준비) → /plan(리서치 · 기획서 · 단계 계획) → /autopilot(단계마다 구현 · 테스트 · 커밋) → 아침 확인',
+    '- 만드는 것: FastAPI + React 웹앱 — 로그인 · 세션 · 관리자 화면 · 배포 설정이 처음부터 들어 있다',
+    '- 무인 개발이 넘지 않는 선: push · 운영 배포 · 실제 결제 키 (훅이 막는다). 로컬 커밋과 로컬 DB 까지',
+    '', `기준일: ${updated}`, '',
+  ].join('\n'), 'text/markdown; charset=utf-8');
 }
 
 function openEvents(req, res, url) {
@@ -2018,7 +2071,8 @@ const server = http.createServer(async (req, res) => {
       const room = HUB && url.pathname !== '/news' ? ownRoom(req) : null; // 내 PC 가 붙어 있으면 내 PC 의 직원 카드 · 데이터
       return send(res, room?.pull ? await askRunner(room, { type: 'get', path: url.pathname, query: url.search }) : await handleGet(url.pathname, url.searchParams));
     }
-    if (req.method === 'GET' && STATIC[url.pathname]) return await serveStatic(res, url.pathname);
+    if (req.method === 'GET' && STATIC[url.pathname]) return await serveStatic(req, res, url.pathname);
+    if (req.method === 'GET' && ['/robots.txt', '/sitemap.xml', '/llms.txt'].includes(url.pathname)) return await serveCrawl(req, res, url.pathname);
     if (req.method === 'POST' && url.pathname === '/hook') {
       // VS Code 의 http 훅은 Origin 을 보내지 않는다 — Origin 이 붙었으면 브라우저(다른 웹사이트)가 보낸 가짜 보고다
       if (req.headers.origin || HUB) return reply(res, 403, '브라우저에서 온 훅');
