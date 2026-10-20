@@ -1829,6 +1829,13 @@ function greetAtGate(text) {
   if (id) line(id, text);
 }
 
+// 창 오른쪽 위 닫기 단추 — 글자 ×는 글꼴마다 위아래가 달라 가운데가 안 맞는다. 선 두 개 아이콘으로 정가운데에
+function closeX() {
+  const b = el('button', 'gate-x');
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  return b;
+}
+
 // 건물 서버의 출입 게이트 — 비밀번호 대신 대표가 승인했는지 서버에 묻는다
 async function hubGate() {
   const res = await api('/gate', {});
@@ -1853,7 +1860,7 @@ function openGatePrompt() {
   input.placeholder = '오늘 비밀번호 8자리';
   const msg = el('p', 'gate-msg', '');
   const head = el('div', 'gate-head');
-  const x = el('button', 'gate-x', '×'); // 오른쪽 위 닫기 (Esc 도 같다)
+  const x = closeX(); // 오른쪽 위 닫기 (Esc 도 같다)
   x.type = 'button';
   x.title = '닫기 (Esc)';
   x.setAttribute('aria-label', '닫기');
@@ -2382,7 +2389,7 @@ function openMeModal(first = false) {
   head.append(el('strong', '', first ? '누구로 들어갈까요?' : '내 캐릭터'));
   const close = () => { box.remove(); $('scene').focus?.(); };
   if (!first) {
-    const x = el('button', 'gate-x', '×');
+    const x = closeX();
     x.type = 'button';
     x.setAttribute('aria-label', '닫기');
     x.onclick = close;
@@ -2503,7 +2510,7 @@ function openDeleteProject(p) {
   const box = el('form', 'gate-modal del-modal');
   box.id = 'del-modal';
   const head = el('div', 'gate-head');
-  const x = el('button', 'gate-x', '×');
+  const x = closeX();
   x.type = 'button';
   x.setAttribute('aria-label', '닫기');
   const close = () => { box.remove(); $('scene').focus?.(); };
@@ -2577,7 +2584,7 @@ function openDirectory() {
   const box = el('div', 'gate-modal dir-modal');
   box.id = 'dir-modal';
   const head = el('div', 'gate-head');
-  const x = el('button', 'gate-x', '×');
+  const x = closeX();
   x.type = 'button';
   x.setAttribute('aria-label', '닫기');
   const close = () => { box.remove(); $('scene').focus?.(); };
@@ -4047,7 +4054,7 @@ async function openPcModal() {
   const box = el('div', 'gate-modal pc-modal');
   box.id = 'pc-modal';
   const head = el('div', 'gate-head');
-  const x = el('button', 'gate-x', '×');
+  const x = closeX();
   x.type = 'button';
   x.setAttribute('aria-label', '닫기');
   const close = () => { box.remove(); $('scene').focus?.(); };
@@ -4079,7 +4086,9 @@ async function openPcModal() {
     const row = el('div', 'pc-row');
     const pre = el('pre', 'pc-cmd', text);
     row.append(pre, copy);
-    into.append(el('p', 'pc-title', title), row);
+    const wrap = el('div', 'pc-block'); // 제목과 칸을 한 묶음으로 — 묶음끼리만 띄운다
+    wrap.append(el('p', 'pc-title', title), row);
+    into.append(wrap);
     copy.setText = (t) => { text = t; pre.textContent = t; }; // 폴더 이름을 바꾸면 설치 줄도
     return copy;
   };
@@ -4112,7 +4121,9 @@ async function openPcModal() {
   const nameMsg = el('span', 'pc-name-msg', '');
   const nameRow = el('div', 'pc-row');
   nameRow.append(name, nameMsg);
-  into.append(el('p', 'pc-title', '폴더 이름 - 바탕화면에 이 이름으로 받아요 (영문 · 숫자 · - _). 칩에는 기획이 끝나면 프로젝트 이름으로 보여요'), nameRow);
+  const nameBlock = el('div', 'pc-block');
+  nameBlock.append(el('p', 'pc-title', '폴더 이름 - 바탕화면에 이 이름으로 받아요 (영문 · 숫자 · - _). 칩에는 기획이 끝나면 프로젝트 이름으로 보여요'), nameRow);
+  into.append(nameBlock);
   const install = block(mine[0], mine[1], !first, into);
   first ??= install;
   const more = el('details', 'pc-more');
