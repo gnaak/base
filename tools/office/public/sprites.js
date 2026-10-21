@@ -51,7 +51,13 @@ function head(p, look, x, y) {
     p(OUT, x - 1, y + 3, 12, look.style === 'long' ? 8 : 5);
     p(hair, x, y + 3, 10, look.style === 'long' ? 7 : 4);
   }
+  if (look.headset) { p(HEADSET, x + 1, y + 2, 8, 1); p(HEADSET_CUP, x - 1, y + 3, 2, 4); p(HEADSET_CUP, x + 9, y + 3, 2, 4); p(HEADSET_LIGHT, x - 1, y + 4, 1, 1); } // 머리띠 · 양쪽 귀
 }
+
+// 헤드셋 (고객센터) — 밝은 머리띠(검은 머리에도 보이게) · 진한 귀 · 마이크 끝은 파랑
+const HEADSET = '#d4d8df';
+const HEADSET_CUP = '#3a404d';
+const HEADSET_LIGHT = '#5b8cff';
 
 function monitorScreen(p, x, y, w, h, mode, frame) {
   if (mode === 'work') {
@@ -353,6 +359,13 @@ export function drawWalker(ctx, look, dir = 'down', step = -1, carry = false) { 
     else if (look.style === 'bob') { p(hair, 2, 3, 2, 6); p(hair, 12, 3, 2, 6); }
     p('#2b2226', 6, 5, 1, 2); p('#2b2226', 9, 5, 1, 2); p(look.skin[1], 7, 8, 2, 1);
     if (soft) { p('#e8a0a8', 4, 7, 1, 1); p('#e8a0a8', 11, 7, 1, 1); }
+  }
+  if (look.headset) { // 머리띠 · 귀 · (앞 · 옆이면) 입가로 오는 마이크
+    if (side) { p(HEADSET, 8, 0, 3, 1); p(HEADSET, 10, 1, 1, 2); p(HEADSET_CUP, 9, 3, 3, 4); p(HEADSET_CUP, 6, 7, 3, 1); p(HEADSET_LIGHT, 5, 7, 1, 1); }
+    else {
+      p(HEADSET, 3, 0, 10, 1); p(HEADSET, 2, 1, 1, 2); p(HEADSET, 13, 1, 1, 2); p(HEADSET_CUP, 1, 3, 2, 4); p(HEADSET_CUP, 13, 3, 2, 4);
+      if (dir === 'down') { p(HEADSET_CUP, 3, 7, 2, 1); p(HEADSET_LIGHT, 5, 8, 1, 1); }
+    }
   }
   ctx.restore();
 }

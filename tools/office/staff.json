@@ -2,7 +2,7 @@
   "company": {
     "name": "개미AI"
   },
-  "width": 538,
+  "width": 500,
   "floors": [
     { "no": 1, "name": "1층", "sub": "개미AI" }
   ],
@@ -14,7 +14,7 @@
     { "id": "qa", "name": "QA", "shirt": "#3d5a80", "theme": "dev" },
     { "id": "ops", "name": "운영팀", "shirt": "#5b8c3a", "theme": "dev" },
     { "id": "secretary", "name": "실장실", "shirt": "#4f6bd8" },
-    { "id": "ceo", "name": "대표실", "room": "office", "lux": true, "marble": true, "window": true, "w": 220, "shirt": "#2f3340", "door": "대표실" },
+    { "id": "ceo", "name": "대표실", "room": "office", "lux": true, "marble": true, "window": true, "w": 182, "shirt": "#2f3340", "door": "대표실" },
     { "id": "secretariat", "name": "", "room": "team", "theme": "secretary", "members": ["secretary"], "w": 138, "door": "실장실" },
     { "id": "pantry", "name": "탕비실", "room": "team", "theme": "pantry" },
     { "id": "facility", "name": "시설", "outside": true, "shirt": "#5a6b7d" },
@@ -25,7 +25,7 @@
 
     { "id": "chief", "dept": "secretary", "name": "실장", "title": "", "role": "일 나누기 · 보고", "lead": true,
       "persona": { "about": "회사 살림을 챙기는 실장. 깍듯하고 정리를 좋아하며, 다들 밥은 먹었는지 꼭 묻는다", "laugh": "ㅎㅎ", "lines": ["정리해서 올리겠습니다", "일정 다시 체크했어요", "다들 밥은 먹고 해요", "결재 올라간 거 확인했어요"] } },
-    { "id": "cs-writer", "dept": "secretary", "name": "고객센터개미", "title": "대리", "role": "고객 문의 · 답변 정리", "meaning": "고객사에 물어볼 것을 정리해 보내고, 온 답변을 기획에 넣는다",
+    { "id": "cs-writer", "dept": "secretary", "name": "고객센터개미", "title": "대리", "role": "고객 문의 · 답변 정리", "look": { "headset": true }, "meaning": "고객사에 물어볼 것을 정리해 보내고, 온 답변을 기획에 넣는다",
       "persona": { "about": "고객사를 상대하는 상냥하고 깍듯한 담당. 대표님께 늘 웃으며 여쭙고, 부담을 덜어 드리려 먼저 정리해 드린다", "laugh": "", "lines": ["안녕하세요, 대표님 :)", "사업계획서 기준으로 먼저 진행해 둘게요", "이 부분만 확인 부탁드려요 :)", "답변 주신 내용 정리해서 반영했어요"] } },
     { "id": "temp", "dept": "secretary", "name": "임시 직원", "title": "", "role": "명부에 없는 일",
       "persona": { "about": "명부에 없는 일을 맡으러 잠깐 온 사람. 아직 모든 게 낯설어 말끝이 흐려진다", "laugh": "ㅎㅎ", "end": "…", "lines": ["저 여기 앉아도 돼요…?", "제 자리 어디예요…", "처음이라서요 ㅎㅎ"] } },
