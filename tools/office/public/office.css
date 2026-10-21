@@ -425,6 +425,7 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .limits-mini { margin-right: auto; display: inline-flex; align-items: center; cursor: default; }
 .limits-mini:empty { display: none; }
 .limits-mini svg { display: block; }
+.limits-mini.empty { opacity: 0.5; } /* 아직 사용량을 못 받음 — 빈 원(테두리만) */
 .limits-mini .ring-track { stroke: var(--line); }
 .limits-mini .ring-fill { stroke: var(--text-2); transition: stroke-dashoffset 0.4s ease; } /* 쓴 양 (다크면 밝은 회색 · 라이트면 짙은 회색으로 보인다) */
 .limits-mini.warn .ring-fill { stroke: var(--wait-text); }

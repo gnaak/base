@@ -3729,13 +3729,15 @@ function renderLimits() {
   if (!box) return;
   const su = limits?.session?.u;
   const wu = limits?.week?.u;
-  if (su == null && wu == null) { box.replaceChildren(); box.title = ''; return; }
-  const frac = Math.min(1, Math.max(su ?? 0, wu ?? 0)); // 한도에 더 가까운 쪽
+  const has = su != null || wu != null;
+  const frac = has ? Math.min(1, Math.max(su ?? 0, wu ?? 0)) : 0; // 한도에 더 가까운 쪽 (데이터 없으면 빈 원)
   box.innerHTML = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">`
     + `<circle class="ring-track" cx="10" cy="10" r="8" fill="none" stroke-width="4"/>`
     + `<circle class="ring-fill" cx="10" cy="10" r="8" fill="none" stroke-width="4" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${(RING_C * (1 - frac)).toFixed(2)}" transform="rotate(-90 10 10)"/></svg>`;
-  box.classList.toggle('warn', (frac >= 0.8 && frac < 0.95) || limits?.status === 'allowed_warning');
-  box.classList.toggle('danger', frac >= 0.95 || limits?.status === 'rejected');
+  box.classList.toggle('warn', has && ((frac >= 0.8 && frac < 0.95) || limits?.status === 'allowed_warning'));
+  box.classList.toggle('danger', has && (frac >= 0.95 || limits?.status === 'rejected'));
+  box.classList.toggle('empty', !has);
+  if (!has) { box.title = 'Claude Code 사용량 — 아직 못 받았어요.\n이 사무실을 다시 켜면(↻) 세션 · 주간 사용량이 차요.'; return; }
   const left = (x) => (x?.u != null ? `${Math.round((1 - x.u) * 100)}% 남음` : '—');
   const when = (x) => { if (!x?.resetsAt) return ''; const d = new Date(x.resetsAt * 1000); return ` · ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 리셋`; };
   box.title = `Claude Code 사용량\n5시간 세션 ${left(limits?.session)}${when(limits?.session)}\n주간 ${left(limits?.week)}${when(limits?.week)}`;
