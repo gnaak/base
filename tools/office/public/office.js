@@ -24,6 +24,7 @@ let busySince = 0;
 let queued = 0;
 let usage = { today: {}, total: {} };
 let usageRange = 'today';
+let limits = null; // Claude Code 사용량 — { session: {u, resetsAt}, week: {u, resetsAt}, status } (채팅창 아래 작게)
 const layouts = new Map(); // 층 -> 배치
 const backgrounds = new Map(); // 층 -> 배경 캔버스
 const people = new Map(); // 직원 id -> 상태 (place: desk · rest · meeting · board, at: 서 있던 곳)
@@ -3720,6 +3721,22 @@ function scheduleStats() {
   statsTimer = setTimeout(() => { statsTimer = null; renderStats(); }, 150);
 }
 
+// Claude Code 사용량 — 채팅창 버튼 줄 왼쪽에 "세션 36% · 주간 51%". 높으면 색이 바뀌고, 리셋 시각은 마우스를 올리면
+function renderLimits() {
+  const box = $('limits');
+  if (!box) return;
+  const pct = (x) => (x && x.u != null ? Math.round(x.u * 100) : null);
+  const s = pct(limits?.session);
+  const w = pct(limits?.week);
+  if (s == null && w == null) { box.textContent = ''; box.title = ''; return; }
+  box.textContent = [s != null ? `세션 ${s}%` : '', w != null ? `주간 ${w}%` : ''].filter(Boolean).join(' · ');
+  const hi = Math.max(s ?? 0, w ?? 0);
+  box.classList.toggle('warn', (hi >= 80 && hi < 95) || limits?.status === 'allowed_warning');
+  box.classList.toggle('danger', hi >= 95 || limits?.status === 'rejected');
+  const when = (x) => { if (!x?.resetsAt) return ''; const d = new Date(x.resetsAt * 1000); return ` (${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 리셋)`; };
+  box.title = `Claude Code 사용량\n5시간 세션 ${s ?? '—'}%${when(limits?.session)}\n주간 ${w ?? '—'}%${when(limits?.week)}`;
+}
+
 function renderStats() {
   const box = $('stats');
   if (!org || box.hidden) return;
@@ -4282,6 +4299,8 @@ function handle(event) {
       devServer = event.dev ?? devServer;
       connected = true;
       usage = event.usage ?? usage;
+      limits = event.limits ?? limits;
+      renderLimits();
       $('log').replaceChildren();
       $('approvals').replaceChildren();
       visits.clear();
@@ -4430,6 +4449,10 @@ function handle(event) {
     case 'usage':
       usage = event.usage;
       scheduleStats();
+      break;
+    case 'limits':
+      limits = event.limits;
+      renderLimits();
       break;
     case 'weather':
       showWeather(event.weather);

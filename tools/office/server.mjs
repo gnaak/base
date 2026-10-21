@@ -191,6 +191,7 @@ const sessionMode = new Map(); // 줄 -> 그 세션이 열린 모드 (main · ag
 const runs = new Set(); // 돌고 있는 일
 let meetingOn = false; // 회의 중이면 회의실 자리가 있는 직원이 회의실에 앉는다
 let weather = null;
+let limits = null; // Claude Code 사용량 — { session: {u, resetsAt}, week: {u, resetsAt}, status } (SDK rate_limit_event 의 unifiedWindows)
 
 // 채팅 기록 · 진행 상황 · 세션은 파일에 둬서 서버를 다시 켜도 이어진다
 const STATE_FILE = path.join(DATA, '.state.json');
@@ -202,13 +203,14 @@ try {
   for (const [lane, m] of Object.entries(saved.sessionMode ?? {})) sessionMode.set(lane, m);
   for (const [id, list] of Object.entries(saved.reports ?? {})) reports.set(id, list);
   gateDay = saved.gateDay ?? '';
+  limits = saved.limits ?? null;
 } catch { /* 처음 켰을 때는 파일이 없다 */ }
 let stateTimer = null;
 function saveState() {
   if (stateTimer) return;
   stateTimer = setTimeout(() => {
     stateTimer = null;
-    writeFile(STATE_FILE, JSON.stringify({ history, steps, sessions: Object.fromEntries(sessions), sessionMode: Object.fromEntries(sessionMode), reports: Object.fromEntries(reports), gateDay })).catch(() => {});
+    writeFile(STATE_FILE, JSON.stringify({ history, steps, sessions: Object.fromEntries(sessions), sessionMode: Object.fromEntries(sessionMode), reports: Object.fromEntries(reports), gateDay, limits })).catch(() => {});
   }, 1000);
 }
 
@@ -1050,6 +1052,7 @@ function snapshot() {
     history,
     steps,
     usage,
+    limits,
     weather,
     working: [...active].filter(([, keys]) => keys.size).map(([id]) => id),
     words: Object.fromEntries(lastWord),
@@ -1672,6 +1675,13 @@ const hook = (fn) => [{ hooks: [async (input) => { fn(input); return {}; }] }];
 
 function onMessage(ctx, msg) {
   if (DEBUG) console.log('[msg]', ctx.lane, msg.type, msg.subtype ?? '', msg.parent_tool_use_id ?? '');
+  if (msg.type === 'rate_limit_event') { // Claude Code 사용량 — 5시간 세션 · 7일 주간 사용률 (구독 한도)
+    const w = msg.rate_limit_info?.unifiedWindows;
+    const pick = (x) => (x && x.utilization != null ? { u: x.utilization, resetsAt: x.resetsAt ?? null } : null);
+    const next = { session: pick(w?.five_hour), week: pick(w?.seven_day), status: msg.rate_limit_info?.status ?? 'allowed' };
+    if (next.session || next.week) { limits = next; emit({ type: 'limits', limits }); saveState(); }
+    return;
+  }
   if (msg.type === 'system' && msg.subtype === 'init') {
     sessions.set(ctx.lane, msg.session_id);
     saveState();
@@ -2231,7 +2241,7 @@ function restartSelf() {
   for (const line of lanes.values()) line.queue.length = 0;
   for (const ctx of runs) ctx.abort.abort();
   const write = (file, data) => { try { writeFileSync(file, JSON.stringify(data)); } catch { /* 못 써도 다시 켠다 */ } };
-  write(STATE_FILE, { history, steps, sessions: Object.fromEntries(sessions), sessionMode: Object.fromEntries(sessionMode), reports: Object.fromEntries(reports), gateDay });
+  write(STATE_FILE, { history, steps, sessions: Object.fromEntries(sessions), sessionMode: Object.fromEntries(sessionMode), reports: Object.fromEntries(reports), gateDay, limits });
   write(USAGE_FILE, usage);
   write(STATS_FILE, stats);
   for (const res of clients) res.end();
