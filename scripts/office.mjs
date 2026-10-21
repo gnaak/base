@@ -204,6 +204,7 @@ async function connectSteps(code, base) {
   const { runnerKey } = await res.json();
   mkdirSync(dirname(HUB_FILE), { recursive: true });
   writeFileSync(HUB_FILE, JSON.stringify({ hub: base, runnerKey, at: new Date().toISOString() }, null, 2) + "\n", "utf8");
+  unforget();
   aside(`출입증 받았어요 — 이 PC 에서 켜는 다른 프로젝트 사무실도 이 건물(${base})에 저절로 붙어요`);
   report("key", "done");
   await down({ quiet: true });
@@ -271,6 +272,18 @@ export const autostart = async (mode = "on", root = ROOT, { quiet = false } = {}
   }
   if (!quiet) console.log(`PC 를 켜면 이 사무실을 저절로 켠다 (건물 연결이 있으면 붙는다) — ${entry.path}`);
   return true;
+};
+
+// 건물에서 뺀 폴더(내 프로젝트 칩의 ×)도 그 폴더에서 다시 connect 하면 다시 붙는다 — server.mjs 의 OFF_FILE 에서 이 폴더를 지운다
+const unforget = () => {
+  const file = `${(process.env.OFFICE_PROJECTS_FILE || join(homedir(), ".base", "projects.json")).replace(/\.json$/, "")}-off.json`;
+  const id = createHash("sha1").update(ROOT.toLowerCase()).digest("hex").slice(0, 12); // server.mjs projectInfo 와 같은 id
+  try {
+    const off = JSON.parse(readFileSync(file, "utf8"));
+    if (Array.isArray(off) && off.some((p) => p?.id === id)) writeFileSync(file, `${JSON.stringify(off.filter((p) => p?.id !== id), null, 2)}\n`, "utf8");
+  } catch {
+    /* 뺀 적이 없다 */
+  }
 };
 
 // 사무실이 뜬 것과 건물에 붙은 것은 다르다 — 사무실 로그(server.mjs runRelay)에 이번에 새로 찍힌 줄로 건물과의 긴 연결이 걸렸는지 본다.

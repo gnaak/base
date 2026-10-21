@@ -345,7 +345,7 @@ function makeRoom(d, x, y, w, h, crew, deptOf, racks = false) {
     const cy = y + Math.round(h / 2); // 책상 가운데 · 상석 · 테이블이 한 줄
     room.desks = crew(d.id).slice(0, 1).map((s) => ({ id: s.id, x: x + 24, y: y + pad, exec: true, dir: 'right', len: h - pad * 2 }));
     const tx = x + 100; // 책상 앞에 설 자리, 그 다음 상석
-    const tw = Math.min(150, door - 6 - tx); // 방이 좁아도(대표실 182) 테이블 · 소파가 40 넘게 — 골프백은 소파 아래 구석
+    const tw = Math.min(150, door - 10 - tx); // 문 앞 통로(keepDoorClear)에 안 걸리게 — 걸리면 위 소파만 밀려 아래 소파와 줄이 어긋난다
     f('rug', x + 70, cy - 40, tw + 38, 80, false, { style: 'persian' });
     f('bookcase_v', x + 2, y + 3, 14, h - 6);
     f('bookcase', x + 44, y + 3, door - 104 - x, 14); // 왼쪽 위 모서리는 방 이름표 자리
@@ -361,8 +361,8 @@ function makeRoom(d, x, y, w, h, crew, deptOf, racks = false) {
       { ref: top, dx: Math.round(tw / 2), dy: 19, label: '소파', pose: 'sit', dir: 'down', owner: me },
       { ref: bottom, dx: Math.round(tw / 2), dy: 19, label: '소파', pose: 'sit', dir: 'up', owner: me },
     );
-    f('putting', door + 4, y + 8, 20, h - 26, false); // 문 앞에서 아래로
-    f('golfbag', door - 14, y + h - 22, 12, 18);
+    f('putting', door + 4, y + 8, 20, h - 30, false); // 문 앞에서 아래로
+    f('golfbag', x + w - 14, y + h - 20, 12, 18); // 오른쪽 아래 구석 (매트 끝 아래)
   } else if (d.room === 'team') {
     // 팀 방: members 팀 자리를 줄로 앉힌다(문은 위 가운데라 첫 줄은 문 앞을 비우고 내려 앉는다). theme 으로 소품
     //   secretary — 팩스 · 파쇄기 · 서류함 · 화분 / pantry — 자판기 · 커피머신 · 정수기(쉬는 자리), 간식 테이블, 넓으면 소파.

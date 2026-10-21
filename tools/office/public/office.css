@@ -549,6 +549,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .project-bar .chip { display: inline-flex; align-items: center; gap: 5px; }
 .project-bar .chip.off { opacity: 0.45; }
 .project-bar .pb-dot { width: 6px; height: 6px; border-radius: 50%; background: #3f9d5a; } /* 일하는 중 */
+.project-bar .pb-x { margin-left: 1px; padding: 0 2px; font-size: 13px; line-height: 1; color: var(--sub); opacity: 0.6; cursor: pointer; } /* 건물에서 빼기 */
+.project-bar .pb-x:hover { opacity: 1; color: var(--bad); }
 
 /* 층별 안내 */
 .room-tag.center { transform: translateX(-50%); } /* 판 가운데에 얹는 이름표 (층별 안내) */

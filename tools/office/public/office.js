@@ -2406,7 +2406,7 @@ function sendPresence(force = false) {
 function applyMe(rebuild = false) {
   const founder = people.get('founder');
   if (me && founder) {
-    founder.look = lookOf(me.id, me.gender);
+    founder.look = { ...lookOf(me.id, me.gender), deskPhone: Boolean(founder.person.look?.deskPhone) }; // 모습만 내 캐릭터로 — 책상 전화기(청소 · 경비 부르기)는 명부 그대로
     founder.person = { ...founder.person, name: me.name, title: '대표' };
     restSprites.delete('founder');
     player.drawn = '';
@@ -2820,8 +2820,20 @@ function renderProjectBar() {
       if (p.online) pickProject(p.id);
       else addMessage({ type: 'system', text: `${p.name} 사무실이 꺼져 있어요. 그 프로젝트 폴더에서 node scripts/office.mjs 를 실행하면 붙어요` });
     };
+    const x = el('span', 'pb-x', '×');
+    x.title = '건물에서 빼기 (PC 폴더는 그대로)';
+    x.onclick = (e) => { e.stopPropagation(); forgetChip(p); };
+    b.append(x);
     bar.append(b);
   }
+}
+
+// 칩의 × — 그 프로젝트를 건물에서 뺀다 (PC 폴더 · 만든 것은 그대로). 그 폴더의 사무실은 켜져도 붙지 않는다 — 다시 붙이려면 그 폴더에서 connect
+async function forgetChip(p) {
+  const text = `'${p.name}' 을(를) 내 프로젝트에서 빼요. PC 의 폴더 · 만든 것은 그대로예요.\n그 폴더의 사무실은 켜져도 건물에 붙지 않아요 (다시 붙이려면 그 폴더에서 '내 PC 연결' 의 줄을 다시 붙여 넣기).`;
+  if (!(await confirmModal({ title: '건물에서 빼기', text, ok: '빼기', danger: true }))) return;
+  const res = await api('/project/forget', { id: p.id });
+  if (!res.ok) addMessage({ type: 'system', text: await res.text() });
 }
 
 function pickProject(id) {

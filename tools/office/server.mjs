@@ -863,11 +863,45 @@ function deleteProject(body) {
   return { status: 202, type: 'application/json; charset=utf-8', body: JSON.stringify(db) };
 }
 // 이 PC 에서 켜졌던 프로젝트들 (add: 지금 이 사무실을 맨 앞에 적는다 — 없어진 폴더는 뺀다)
+// 건물에서 뺀 프로젝트 — 칩의 × (폴더는 그대로). 그 폴더의 사무실은 켜져도 건물에 붙지 않는다 (다시 붙이려면 그 폴더에서 connect).
+// projects.json 과 따로 둔다: 예전 사무실 코드는 이 파일을 모르니 projects.json 에서는 아예 빼야 칩에서 사라진다
+const OFF_FILE = PROJECTS_FILE.replace(/\.json$/, '') + '-off.json';
+const offIds = () => {
+  try { return new Set(JSON.parse(readFileSync(OFF_FILE, 'utf8')).map((p) => p?.id).filter(Boolean)); } catch { return new Set(); }
+};
+function forgetProject(id) {
+  id = String(id ?? '');
+  if (!/^[0-9a-f]{8,40}$/.test(id)) return { status: 400, body: '프로젝트가 없어요' };
+  let list = [];
+  try { list = JSON.parse(readFileSync(PROJECTS_FILE, 'utf8')); } catch { /* 목록이 없다 */ }
+  if (!Array.isArray(list)) list = [];
+  const me = projectInfo();
+  const hit = list.find((p) => p?.id === id) ?? (id === me.id ? { id, name: me.name, path: REPO } : { id });
+  let off = [];
+  try { off = JSON.parse(readFileSync(OFF_FILE, 'utf8')); } catch { /* 처음 */ }
+  if (!Array.isArray(off)) off = [];
+  try {
+    mkdirSync(path.dirname(PROJECTS_FILE), { recursive: true });
+    writeFileSync(OFF_FILE, `${JSON.stringify([{ id, name: hit.name, path: hit.path, at: new Date().toISOString() }, ...off.filter((p) => p?.id !== id)].slice(0, 100), null, 2)}\n`);
+    writeFileSync(PROJECTS_FILE, `${JSON.stringify(list.filter((p) => p?.id !== id), null, 2)}\n`);
+  } catch (err) {
+    return { status: 500, body: `목록을 고치지 못했어요 - ${err.message}` };
+  }
+  if (id === me.id) { // 이 사무실 자신 — 소식은 더 보내지 않고(건물이 방을 다시 만들지 않게), 이 답이 간 뒤 긴 연결을 끊는다. runRelay 는 다시 붙지 않는다
+    relayOff = true;
+    setTimeout(() => relayAbort?.abort(), 300);
+    console.log('건물에서 뺐다 — 다시 붙이려면 이 폴더에서 node scripts/office.mjs connect');
+  }
+  return { status: 200, body: 'ok' };
+}
+
 function knownProjects(add = false) {
   let list = [];
   try { list = JSON.parse(readFileSync(PROJECTS_FILE, 'utf8')); } catch { /* 처음 */ }
   if (!Array.isArray(list)) list = [];
-  if (add) {
+  const off = offIds();
+  list = list.filter((p) => !off.has(p?.id));
+  if (add && !off.has(projectInfo().id)) {
     const me = { ...projectInfo(), path: REPO, at: new Date().toISOString() };
     list = [me, ...list.filter((p) => p?.id && p.id !== me.id && p.path && existsSync(p.path))].slice(0, 30);
     try {
@@ -886,7 +920,7 @@ function relayQueue(ev) {
 async function relayFlush() {
   const events = outbox;
   outbox = [];
-  if (events.length && link) await relayPush(events);
+  if (events.length && link && !relayOff) await relayPush(events);
 }
 const relayPush = (events) => fetch(`${link.hub}/relay/push?${linkQuery()}`, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events }),
@@ -915,6 +949,8 @@ setInterval(() => {
   relayQueue({ type: 'project', project });
 }, 10_000).unref();
 
+let relayAbort = null; // 건물에서 빼면 지금 긴 연결을 끊는다
+let relayOff = false;
 async function runRelay() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let wait = 1000;
@@ -925,11 +961,14 @@ async function runRelay() {
     try { saved = JSON.parse(await readFile(HUB_LINK, 'utf8')); } catch { /* 아직 건물에 연결하지 않은 PC */ }
     if (!saved?.hub || !saved?.runnerKey || saved.runnerKey === refused) { link = null; await sleep(15_000); continue; }
     const project = projectInfo();
+    if (offIds().has(project.id)) { link = null; await sleep(15_000); continue; } // 건물에서 뺀 폴더
     knownProjects(true);
     link = { hub: saved.hub, runnerKey: saved.runnerKey, project };
     sentProject = JSON.stringify(project); // 붙을 때 hello 가 싣고 간다
+    relayAbort = new AbortController();
+    relayOff = false;
     try {
-      const res = await fetch(`${link.hub}/relay/pull?${linkQuery()}&n=${encodeURIComponent(project.name)}`, { headers: { Accept: 'text/event-stream' } });
+      const res = await fetch(`${link.hub}/relay/pull?${linkQuery()}&n=${encodeURIComponent(project.name)}`, { headers: { Accept: 'text/event-stream' }, signal: relayAbort.signal });
       if (res.status === 403) { // 건물이 이 PC 열쇠를 모른다 — 새 코드로 connect 할 때까지 기다린다
         console.log(`건물 연결이 풀렸다 (${link.hub}) — 건물에서 새 코드를 받아 node scripts/office.mjs connect`);
         refused = saved.runnerKey;
@@ -956,7 +995,7 @@ async function runRelay() {
       }
     } catch (err) {
       const why = String(err?.cause?.code ?? err?.message ?? err);
-      if (why !== failed || DEBUG) console.error(`건물에 닿지 못했다 — ${link?.hub} (${why}) · 다시 시도한다`);
+      if (!relayAbort.signal.aborted && (why !== failed || DEBUG)) console.error(`건물에 닿지 못했다 — ${link?.hub} (${why}) · 다시 시도한다`);
       failed = why;
     }
     await sleep(wait);
@@ -1970,7 +2009,25 @@ function fromHook(h) {
   }
 }
 
-const HUB_POSTS = new Set(['/move', '/say', '/gate', '/signup', '/login', '/logout', '/me', '/account', '/pair', '/ticket', '/admin/list', '/admin/decide', '/admin/reset', '/admin/remove']);
+const HUB_POSTS = new Set(['/move', '/say', '/gate', '/signup', '/login', '/logout', '/me', '/account', '/pair', '/ticket', '/project/forget', '/admin/list', '/admin/decide', '/admin/reset', '/admin/remove']);
+
+// 건물: 내 프로젝트 칩의 × — 그 프로젝트 사무실(켜져 있으면 그것, 꺼져 있으면 켜진 내 다른 사무실)에 알려 그 PC 목록에서 빼고, 건물의 방 · 칩에서도 뺀다
+async function forgetHubProject(req, body) {
+  const a = accountOf(req);
+  if (!a) return { status: 403, body: '먼저 로그인해 주세요' };
+  const id = String(body?.id ?? '');
+  const mine = roomsOf(a.id);
+  const target = mine.find((r) => r.project.id === id);
+  const via = target?.pull ? target : mine.find((r) => r.pull);
+  if (!via) return { status: 409, body: '켜진 내 PC 사무실이 있어야 뺄 수 있어요 - PC 에서 사무실을 켜 주세요' };
+  const r = await askRunner(via, { type: 'post', path: '/project/forget', body: { id } });
+  if (r.status === 404) return { status: 409, body: "그 PC 사무실이 예전 것이라 빼기를 몰라요 - 설정 톱니의 '사무실 새 단장' 뒤에 다시 해 주세요" };
+  if (r.status !== 200) return r;
+  if (target) rooms.delete(target.key);
+  for (const other of roomsOf(a.id)) other.known = other.known.filter((p) => p.id !== id);
+  projectsChanged(a.id);
+  return { status: 200, body: 'ok' };
+}
 const send = (res, r) => reply(res, r.status, r.body, r.type);
 
 async function handlePost(pathname, body, res, req = null) {
@@ -2017,6 +2074,8 @@ async function handlePost(pathname, body, res, req = null) {
       return send(res, startDev());
     case '/office/refresh':
       return send(res, refreshOffice());
+    case '/project/forget': // 건물: 칩의 × · PC 사무실: 건물이 넘겨준 빼기
+      return send(res, HUB ? await forgetHubProject(req, body) : forgetProject(body?.id));
     case '/chat': {
       if (NO_STAFF) return reply(res, 403, '직원이 없는 사무실이에요. 이 폴더의 .claude 가 지워져서 일을 맡길 수 없어요');
       const text = String(body.text ?? '').trim().slice(0, 8000);
