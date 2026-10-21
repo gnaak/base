@@ -1774,7 +1774,7 @@ async function run(lane, text, target, scene) {
   const hasAgent = s && AGENTS.has(agentOf(s));
   const talkOnly = Boolean(s && !hasAgent && !s.skills?.length); // 도구 · 스킬이 없는 직원 (안내개미)
   // 일꾼(스킬 든 직원)은 모드에 스킬 · 지시(brief)의 지문을 넣는다 — 그게 바뀌면 옛 대화를 잇지 않고 새 지시로 다시 시작한다
-  const workSig = () => createHash('sha1').update(`${s.brief ?? ''}|${(s.skills ?? []).join(',')}`).digest('hex').slice(0, 8);
+  const workSig = () => createHash('sha1').update(`${s.brief ?? ''}|${(s.skills ?? []).join(',')}|${s.model ?? ''}`).digest('hex').slice(0, 8);
   const mode = !s ? 'main' : hasAgent ? 'agent' : talkOnly ? 'talk' : `work:${workSig()}`;
   if (target && sessionMode.get(lane) !== mode) sessions.delete(lane);
   sessionMode.set(lane, mode);
@@ -1828,7 +1828,10 @@ async function run(lane, text, target, scene) {
       });
     } else if (hasAgent) options.agent = agentOf(s); // 그 직원이 세션 주인이 된다
     // 스킬은 있지만 에이전트 파일이 없는 직원(경비개미 = security) — 실장을 거치지 않고 claude_code 세션으로 그 스킬을 직접 돌린다
-    else if (s) options.systemPrompt = { type: 'preset', preset: 'claude_code', append: `${OFFICE_NOTE}\n\n${personaNote(s.id)}\n맡은 일은 네 담당 스킬로 직접 처리한다: ${s.skills.map((k) => `/${k}`).join(' · ')}.${s.brief ? `\n${s.brief}` : ''}` };
+    else if (s) { // 스킬 든 직원(경비개미) — claude_code 세션으로 그 스킬을 직접. model 을 정해 두면 그 모델로 (경비개미는 승인받은 보안 점검이라 sonnet — opus 5.5 안전장치가 과하게 막는다)
+      options.systemPrompt = { type: 'preset', preset: 'claude_code', append: `${OFFICE_NOTE}\n\n${personaNote(s.id)}\n맡은 일은 네 담당 스킬로 직접 처리한다: ${s.skills.map((k) => `/${k}`).join(' · ')}.${s.brief ? `\n${s.brief}` : ''}` };
+      if (s.model) options.model = s.model;
+    }
     else options.systemPrompt = { type: 'preset', preset: 'claude_code', append: OFFICE_NOTE };
     const session = query({ prompt, options });
     for await (const msg of session) onMessage(ctx, msg);
