@@ -3721,20 +3721,24 @@ function scheduleStats() {
   statsTimer = setTimeout(() => { statsTimer = null; renderStats(); }, 150);
 }
 
-// Claude Code 사용량 — 채팅창 버튼 줄 왼쪽에 "세션 36% · 주간 51%". 높으면 색이 바뀌고, 리셋 시각은 마우스를 올리면
+// Claude Code 사용량 — 채팅창 버튼 줄 왼쪽에 작은 원형 게이지. 12시부터 시계방향으로 쓴 만큼 찬다(세션 · 주간 중 더 많이 쓴 쪽).
+// 마우스를 올리면 "5시간 세션 N% 남음 · 주간 M% 남음"과 리셋 시각
+const RING_C = 2 * Math.PI * 8; // r=8 둘레
 function renderLimits() {
   const box = $('limits');
   if (!box) return;
-  const pct = (x) => (x && x.u != null ? Math.round(x.u * 100) : null);
-  const s = pct(limits?.session);
-  const w = pct(limits?.week);
-  if (s == null && w == null) { box.textContent = ''; box.title = ''; return; }
-  box.textContent = [s != null ? `세션 ${s}%` : '', w != null ? `주간 ${w}%` : ''].filter(Boolean).join(' · ');
-  const hi = Math.max(s ?? 0, w ?? 0);
-  box.classList.toggle('warn', (hi >= 80 && hi < 95) || limits?.status === 'allowed_warning');
-  box.classList.toggle('danger', hi >= 95 || limits?.status === 'rejected');
-  const when = (x) => { if (!x?.resetsAt) return ''; const d = new Date(x.resetsAt * 1000); return ` (${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 리셋)`; };
-  box.title = `Claude Code 사용량\n5시간 세션 ${s ?? '—'}%${when(limits?.session)}\n주간 ${w ?? '—'}%${when(limits?.week)}`;
+  const su = limits?.session?.u;
+  const wu = limits?.week?.u;
+  if (su == null && wu == null) { box.replaceChildren(); box.title = ''; return; }
+  const frac = Math.min(1, Math.max(su ?? 0, wu ?? 0)); // 한도에 더 가까운 쪽
+  box.innerHTML = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">`
+    + `<circle class="ring-track" cx="10" cy="10" r="8" fill="none" stroke-width="4"/>`
+    + `<circle class="ring-fill" cx="10" cy="10" r="8" fill="none" stroke-width="4" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${(RING_C * (1 - frac)).toFixed(2)}" transform="rotate(-90 10 10)"/></svg>`;
+  box.classList.toggle('warn', (frac >= 0.8 && frac < 0.95) || limits?.status === 'allowed_warning');
+  box.classList.toggle('danger', frac >= 0.95 || limits?.status === 'rejected');
+  const left = (x) => (x?.u != null ? `${Math.round((1 - x.u) * 100)}% 남음` : '—');
+  const when = (x) => { if (!x?.resetsAt) return ''; const d = new Date(x.resetsAt * 1000); return ` · ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 리셋`; };
+  box.title = `Claude Code 사용량\n5시간 세션 ${left(limits?.session)}${when(limits?.session)}\n주간 ${left(limits?.week)}${when(limits?.week)}`;
 }
 
 function renderStats() {

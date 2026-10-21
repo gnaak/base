@@ -421,11 +421,14 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .composer textarea::-webkit-scrollbar { display: none; }
 .composer textarea:focus { outline: none; border-color: var(--focus); }
 .composer .row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; }
-/* Claude Code 사용량 (5시간 세션 · 7일 주간) — 버튼 줄 왼쪽에 작게 */
-.limits-mini { margin-right: auto; font-size: 11px; color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+/* Claude Code 사용량 — 버튼 줄 왼쪽에 작은 원형 게이지 (12시부터 시계방향, 쓴 만큼 찬다) */
+.limits-mini { margin-right: auto; display: inline-flex; align-items: center; cursor: default; }
 .limits-mini:empty { display: none; }
-.limits-mini.warn { color: var(--wait-text); }
-.limits-mini.danger { color: var(--bad); font-weight: 600; }
+.limits-mini svg { display: block; }
+.limits-mini .ring-track { stroke: var(--line); }
+.limits-mini .ring-fill { stroke: var(--text-2); transition: stroke-dashoffset 0.4s ease; } /* 쓴 양 (다크면 밝은 회색 · 라이트면 짙은 회색으로 보인다) */
+.limits-mini.warn .ring-fill { stroke: var(--wait-text); }
+.limits-mini.danger .ring-fill { stroke: var(--bad); }
 
 .btn {
   height: 32px; padding: 0 12px; font: inherit; font-size: 13px; border-radius: 6px; cursor: pointer;
