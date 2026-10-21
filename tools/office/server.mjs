@@ -1807,7 +1807,8 @@ async function run(lane, text, target, scene) {
       stderr: (data) => process.stderr.write(`[claude] ${data}`),
     };
     const s = target ? STAFF.get(target) : null;
-    if (s && !AGENTS.has(agentOf(s))) { // 말만 하는 직원
+    const hasAgent = s && AGENTS.has(agentOf(s));
+    if (s && !hasAgent && !s.skills?.length) { // 말만 하는 직원 — 도구 · 스킬이 없다 (안내개미)
       if (await folderLocked()) { // 프로젝트 설정(잠금 훅) 없이 도는 세션이라, 잠긴 폴더면 여기서 막는다
         emit({ type: 'chat', who: target, text: '출입 확인부터 해 주세요~ 로비 게이트에서 오늘 비밀번호를 찍으면 얘기할 수 있어요.' }, true);
         return;
@@ -1816,7 +1817,9 @@ async function run(lane, text, target, scene) {
         systemPrompt: talkPrompt(s), model: 'sonnet', tools: [], settingSources: [], strictMcpConfig: true,
         canUseTool: async () => ({ behavior: 'deny', message: '말만 하는 자리다.' }),
       });
-    } else if (s) options.agent = agentOf(s); // 그 직원이 세션 주인이 된다
+    } else if (hasAgent) options.agent = agentOf(s); // 그 직원이 세션 주인이 된다
+    // 스킬은 있지만 에이전트 파일이 없는 직원(경비개미 = security) — 실장을 거치지 않고 claude_code 세션으로 그 스킬을 직접 돌린다
+    else if (s) options.systemPrompt = { type: 'preset', preset: 'claude_code', append: `${OFFICE_NOTE}\n\n${personaNote(s.id)}\n맡은 일은 네 담당 스킬로 직접 처리한다: ${s.skills.map((k) => `/${k}`).join(' · ')}.` };
     else options.systemPrompt = { type: 'preset', preset: 'claude_code', append: OFFICE_NOTE };
     const session = query({ prompt, options });
     for await (const msg of session) onMessage(ctx, msg);

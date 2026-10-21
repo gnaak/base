@@ -4879,7 +4879,7 @@ function phoneAt(wx, wy) {
 
 const PHONE_CALLS = [
   { label: '청소개미 부르기', hint: '안 쓰는 파일을 찾아 치워요 (커밋은 안 해요)', text: '청소개미, 안 쓰는 파일 한 번 정리해 줘' },
-  { label: '경비개미 부르기', hint: '보안 취약점을 점검해요 (남의 사이트는 동의서부터)', text: '실장, 경비개미 보내서 보안 점검 한 번 돌아 줘' }, // "경비개미, …" 는 잡담(talk)으로 간다 — 점검은 실장이 security 스킬로
+  { label: '경비개미 부르기', hint: '보안 취약점을 점검해요 (남의 사이트는 동의서부터)', text: '경비개미, 보안 점검 한 번 돌아 줘' }, // 경비개미는 스킬(security)을 든 직원이라 실장을 거치지 않고 바로 점검한다
 ];
 function openPhone(box) {
   closePhone();
