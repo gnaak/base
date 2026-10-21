@@ -3835,26 +3835,6 @@ function legend(pairs) {
   }
   return l;
 }
-// 단계(PRD phase) — PROGRESS.md 의 단계마다 상태 · 걸린 시간 · 그동안 쓴 토큰. 지금 어디까지 왔는지 한눈에 (개미별 아닌 작업별)
-function phaseView(d) {
-  if (!d.phases?.length) return [el('p', 'data-empty', '아직 기획(PROGRESS.md) 전이에요.\n/plan 으로 단계를 정하면 여기에 단계별 진행 · 걸린 시간 · 토큰이 보여요')];
-  const phases = d.phases;
-  const doneList = phases.filter((p) => p.state === 'done');
-  const sum = statCards([['끝낸 단계', `${doneList.length}/${phases.length}`], ['걸린 시간 합', dur(doneList.reduce((n, p) => n + (p.ms || 0), 0))]]);
-  const ICON = { done: '✅', doing: '🔄', failed: '❌', todo: '⬜' };
-  const list = el('div', 'phase-list');
-  for (const p of phases) {
-    const row = el('div', `phase-row ${p.state}`);
-    const head = el('div', 'phase-head');
-    head.append(el('span', 'phase-ic', ICON[p.state] ?? '⬜'), el('span', 'phase-name', p.n == null ? p.name : `${p.n}. ${p.name}`)); // 기획 행은 번호 없이
-    const meta = el('div', 'phase-meta');
-    meta.append(el('span', 'phase-time', p.ms != null ? (p.running ? `${dur(p.ms)}째` : dur(p.ms)) : '—'));
-    if (p.tokens) meta.append(el('span', 'phase-tok', `${fmt(p.tokens)} 토큰`));
-    row.append(head, meta);
-    list.append(row);
-  }
-  return [section('단계 (PROGRESS.md)', sum, list)];
-}
 function tokenView(d) {
   const hours = [];
   for (let i = 23; i >= 0; i -= 1) {
@@ -4030,7 +4010,7 @@ function renderData() {
   const box = $('data');
   if (box.hidden) return;
   const chips = el('div', 'stats-range');
-  for (const [key, name] of [['phases', '단계'], ['tokens', '토큰'], ['timeline', '타임라인'], ['files', '코드 지도'], ['git', 'git']]) {
+  for (const [key, name] of [['tokens', '토큰'], ['timeline', '타임라인'], ['files', '코드 지도'], ['git', 'git']]) {
     const b = el('button', `chip${dataView === key ? ' active' : ''}`, name);
     b.type = 'button';
     b.onclick = () => { dataView = key; store.set('office.data.view', key); loadData(); };
@@ -4039,7 +4019,7 @@ function renderData() {
   const body = el('div', 'data-body');
   if (dataView === 'git') body.append(...gitView(dataGit));
   else if (!dataStats) body.append(el('p', 'data-empty', '불러오는 중…'));
-  else body.append(...({ phases: phaseView, tokens: tokenView, timeline: timelineView, files: filesView }[dataView] ?? tokenView)(dataStats));
+  else body.append(...({ tokens: tokenView, timeline: timelineView, files: filesView }[dataView] ?? tokenView)(dataStats));
   box.replaceChildren(chips, body);
 }
 

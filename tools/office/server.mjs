@@ -809,65 +809,6 @@ function stageOf() {
   return { done: phases.filter((p) => p.state === 'done').length, total: phases.length, now };
 }
 
-// 단계별 진행 — PROGRESS.md 의 phase 에 "[개발] N단계 …" 커밋 시각을 맞춰 걸린 시간(이전 단계 끝 → 이 단계 끝)과 그동안의 토큰을 낸다 (데이터 탭 "단계")
-let phaseGitCache = null;
-function phaseCommits() {
-  if (phaseGitCache && Date.now() - phaseGitCache.at < 60_000) return Promise.resolve(phaseGitCache.data);
-  return new Promise((resolve) => {
-    execFile('git', ['log', '-n', '500', '--format=%ct\t%s'], { cwd: REPO, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, out) => {
-      const ended = new Map(); // phase n -> 그 단계를 끝낸(커밋한) 시각(ms)
-      let planAt = 0;
-      let firstAt = 0;
-      if (!err) for (const line of out.split('\n')) {
-        const tab = line.indexOf('\t');
-        if (tab < 0) continue;
-        const at = Number(line.slice(0, tab)) * 1000;
-        if (!at) continue;
-        firstAt = at; // git log 는 최신부터 — 마지막 줄(가장 오래된 커밋)로 끝난다
-        const subject = line.slice(tab + 1);
-        const m = subject.match(/^\[개발\]\s*(\d+)\s*단계/); // "[개발] N단계 - …" · "[개발] N단계 ❌ - …"
-        if (m) { const n = Number(m[1]); if (!ended.has(n)) ended.set(n, at); } // 가장 최근(처음 만난) 것 — 다시 돌렸어도 마지막 커밋
-        else if (/^\[기획\]/.test(subject) && !planAt) planAt = at; // 가장 최근 기획 — 1단계 시작점
-      }
-      const data = { ended, planAt, firstAt };
-      phaseGitCache = { at: Date.now(), data };
-      resolve(data);
-    });
-  });
-}
-// 기획(/plan) 단계 — PROGRESS.md 가 있으면 기획은 끝난 것. 없으면 PRD 산출물로 어디까지 왔는지 (리서치 → 기획서 → 페이지 맵 → 디자인)
-function planningStage(hasPhases) {
-  if (hasPhases) return { state: 'done' };
-  const has = (p) => existsSync(path.join(REPO, p));
-  for (const [p, step] of [['PRD/04_DESIGN.md', '디자인'], ['PRD/03_PAGE.md', '페이지 맵'], ['PRD/02_PRD.md', '기획서'], ['PRD/01_research', '리서치'], ['PRD/00_brief.md', '인터뷰 정리']]) {
-    if (has(p)) return { state: 'doing', step };
-  }
-  return { state: 'none' }; // 아직 기획 시작 전
-}
-async function phaseStats() {
-  const phases = readPhases().sort((a, b) => a.n - b.n);
-  const plan = planningStage(phases.length > 0);
-  if (!phases.length && plan.state === 'none') return null;
-  const { ended, planAt, firstAt } = await phaseCommits();
-  const now = Date.now();
-  const runs = stats.runs ?? [];
-  const tok = (from, to) => (from && to ? runs.filter((r) => r.at >= from && r.at <= to).reduce((n, r) => n + (r.tokens || 0), 0) : 0);
-  const rows = [];
-  if (plan.state !== 'none') { // 기획 행 (맨 위) — 개발 전 리서치 · 기획서 단계
-    const to = plan.state === 'done' ? planAt || firstAt : now;
-    const ms = firstAt && to ? Math.max(0, to - firstAt) : null;
-    rows.push({ n: null, name: plan.step ? `기획 · ${plan.step}` : '기획', state: plan.state, ms, tokens: tok(firstAt, to), running: plan.state === 'doing' });
-  }
-  let prevEnd = planAt || firstAt;
-  for (const p of phases) {
-    const endedAt = ended.get(p.n) ?? null;
-    const to = endedAt ?? (p.state === 'doing' ? now : null);
-    const ms = prevEnd && to ? Math.max(0, to - prevEnd) : null;
-    rows.push({ n: p.n, name: p.name, state: p.state, ms, tokens: tok(prevEnd, to), running: p.state === 'doing' });
-    if (endedAt) prevEnd = endedAt;
-  }
-  return rows;
-}
 // 건물 설치 줄(install.ps1 · install.sh)이 받은 폴더에 남기는 표시 — 건물 화면의 "프로젝트 지우기" 는 이 폴더만 지운다
 const FROM_HUB = path.join(REPO, '.claude', 'autopilot', 'from-hub');
 
@@ -1959,8 +1900,7 @@ async function handleGet(pathname, params) {
   }
   if (pathname === '/stats' || pathname === '/git') { // 데이터 탭
     if (HUB) return { status: 403, body: '건물 서버에는 없어요' };
-    if (pathname === '/git') return asJson(await gitStats());
-    return asJson({ ...stats, spans: stats.spans.filter((s) => s.start > Date.now() - 2 * 86_400_000), usage, phases: await phaseStats() });
+    return asJson(pathname === '/git' ? await gitStats() : { ...stats, spans: stats.spans.filter((s) => s.start > Date.now() - 2 * 86_400_000), usage });
   }
   if (pathname === '/profile') {
     const card = await profile(params.get('id') ?? '');
