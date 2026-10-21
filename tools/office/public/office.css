@@ -67,6 +67,9 @@ input, textarea, select { font-family: inherit; letter-spacing: inherit; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-size: 14px; }
+/* 드래그로 글자를 고르는 건 채팅 · 대표 책상(aside.ceo: 채팅 · 보고 · 진행 상황 · 데이터)과 입력칸에서만 — 사무실 그림 · 라벨 · 창은 안 골라지게 */
+body { -webkit-user-select: none; user-select: none; }
+aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 /* 스크롤은 되지만 막대는 안 보이게 */
 .log, .steps, .stats, .approval pre { scrollbar-width: none; }
 .log::-webkit-scrollbar, .steps::-webkit-scrollbar, .stats::-webkit-scrollbar, .approval pre::-webkit-scrollbar { display: none; }
