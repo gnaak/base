@@ -810,6 +810,19 @@ function stageOf() {
   return { done: phases.filter((p) => p.state === 'done').length, total: phases.length, now };
 }
 
+// 대표 책상 서류 뭉치 — 기획 산출물(/plan 이 만든 것)을 읽는다. 생성된 것만, 화이트리스트라 경로 조작이 안 된다
+const DOC_LIST = [
+  ['PROJECT.md', '프로젝트'], ['PROGRESS.md', '진행'], ['DECISIONS.md', '결정'], ['PRD/00_brief.md', '브리프'],
+  ['PRD/01_research/competitors.md', '리서치 · 경쟁'], ['PRD/01_research/ux.md', '리서치 · UX'], ['PRD/01_research/design.md', '리서치 · 디자인'],
+  ['PRD/01_research/integrations.md', '리서치 · 연동'], ['PRD/01_research/regulations.md', '리서치 · 규제'],
+  ['PRD/02_PRD.md', 'PRD'], ['PRD/03_PAGE.md', '페이지 맵'], ['PRD/04_DESIGN.md', '디자인'],
+];
+const docList = () => DOC_LIST.filter(([f]) => existsSync(path.join(REPO, f))).map(([f, label]) => ({ f, label }));
+function docContent(f) {
+  if (!DOC_LIST.some(([p]) => p === f)) return { status: 404, body: '없는 문서' };
+  try { return asJson({ f, text: readFileSync(path.join(REPO, f), 'utf8').slice(0, 300_000) }); } catch { return { status: 404, body: '아직 없는 문서예요' }; }
+}
+
 // 건물 설치 줄(install.ps1 · install.sh)이 받은 폴더에 남기는 표시 — 건물 화면의 "프로젝트 지우기" 는 이 폴더만 지운다
 const FROM_HUB = path.join(REPO, '.claude', 'autopilot', 'from-hub');
 
@@ -1905,6 +1918,14 @@ async function handleGet(pathname, params) {
     if (HUB) return { status: 403, body: '건물 서버에는 없어요' };
     return asJson(pathname === '/git' ? await gitStats() : { ...stats, spans: stats.spans.filter((s) => s.start > Date.now() - 2 * 86_400_000), usage });
   }
+  if (pathname === '/docs') { // 대표 책상 서류 뭉치 — 생성된 기획 산출물 목록
+    if (HUB) return { status: 403, body: '건물 서버에는 없어요' };
+    return asJson({ docs: docList() });
+  }
+  if (pathname === '/doc') { // 그 문서 내용 (화이트리스트만)
+    if (HUB) return { status: 403, body: '건물 서버에는 없어요' };
+    return docContent(params.get('f') ?? '');
+  }
   if (pathname === '/profile') {
     const card = await profile(params.get('id') ?? '');
     return card ? asJson(card) : { status: 404, body: '없는 직원' };
@@ -2167,7 +2188,7 @@ const server = http.createServer(async (req, res) => {
     const prog = HUB && req.method === 'POST' ? url.pathname.match(/^\/i\/([0-9A-Z]{6})\/progress$/i) : null;
     if (prog) return send(res, installProgress(prog[1].toUpperCase(), await readJson(req, 4096))); // 설치 진행 (설치 줄 · connect 가 보낸다 — 토큰 대신 코드)
     if (HUB && req.method === 'GET' && /^\/t\/[0-9A-Z]{6}\.tar\.gz$/i.test(url.pathname)) return serveTemplate(res, url.pathname.slice(3, 9).toUpperCase()); // 템플릿 압축본
-    if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile'].includes(url.pathname)) {
+    if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile', '/docs', '/doc'].includes(url.pathname)) {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
       const room = HUB && url.pathname !== '/news' ? ownRoom(req) : null; // 내 PC 가 붙어 있으면 내 PC 의 직원 카드 · 데이터
       return send(res, room?.pull ? await askRunner(room, { type: 'get', path: url.pathname, query: url.search }) : await handleGet(url.pathname, url.searchParams));

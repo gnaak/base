@@ -305,6 +305,8 @@ function findTarget() {
   if (board && Math.hypot(player.x - (board.x + board.w / 2), player.y - (board.y + board.h + 14)) < 28) return { kind: 'directory' };
   const phone = phoneBox(player.floor);
   if (phone && Math.hypot(player.x - (phone.x + 5), player.y - (phone.y + 5)) < 18) return { kind: 'phone' };
+  const docs = docsBox(player.floor);
+  if (docs && Math.hypot(player.x - (docs.x + docs.w / 2), player.y - (docs.y + docs.h / 2)) < 18) return { kind: 'docs' };
   for (const d of L.doors ?? []) { // 문 칸 앞뒤 14 안
     if (inside(player.x, player.y, { x: d.x - 4, y: d.y - 14, w: d.w + 8, h: d.h + 28 })) return { kind: 'door', door: d };
   }
@@ -402,6 +404,7 @@ function act(down = false) {
     else openPhone(phoneBox(player.floor));
     return;
   }
+  if (target.kind === 'docs') { openDocs(); return; }
   if (target.kind === 'use') {
     if (player.using) standUp();
     else useRest(target.i, target.s);
@@ -1494,6 +1497,26 @@ function drawDevMonitor(ctx, now) {
   }
 }
 
+// ── 대표 책상 서류 뭉치: 기획 산출물 ───────────────────
+// 대표 책상(세로 임원 책상) 아래쪽 서류 자리에 놓인 서류 뭉치. 누르면 /plan 이 만든 문서(브리프 · PRD · 페이지 맵 …)를 읽는다
+function docsBox(floor = floorNo) {
+  const spot = spots.get('founder');
+  if (!spot || spot.floor !== floor || spot.kind !== 'exec' || spot.dir !== 'right') return null;
+  return { x: spot.x + 18, y: spot.y + spot.len - 18, w: 14, h: 14 };
+}
+const docsAt = (x, y) => { const b = docsBox(); return Boolean(b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); };
+function drawDocs(ctx) {
+  const b = docsBox();
+  if (!b) return;
+  const p = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  p('rgba(0,0,0,0.18)', b.x + 2, b.y + 12, 12, 2); // 그림자
+  p('#aeb6c6', b.x + 3, b.y + 3, 10, 11); // 겹친 서류
+  p('#d7dbe3', b.x + 2, b.y + 1, 10, 11);
+  p('#fafbfe', b.x + 1, b.y - 1, 10, 11); // 맨 위 장
+  for (let i = 0; i < 4; i += 1) p('#9aa3b4', b.x + 3, b.y + 1 + i * 2, i === 2 ? 5 : 6, 1); // 글줄
+  p('#3d6fe0', b.x + 1, b.y - 1, 10, 1); // 윗변 파란 줄 — 누를 수 있다는 표시
+}
+
 // 직원이 보고를 올리면 서류를 들고 실장 자리로 가서 건네고 돌아온다 (실장 자신 · 사람 · 자리 없는 직원은 빼고)
 function deliverReport(id) {
   const to = 'chief';
@@ -2294,6 +2317,7 @@ function render(now) {
   if (L.outside) drawBus(ctx, L);
   drawPutt(ctx);
   drawDevMonitor(ctx, now);
+  drawDocs(ctx);
   drawNight(ctx, L);
   if (L.outside) drawWeatherFx(ctx, L, now);
   syncFloatTags(now);
@@ -4784,8 +4808,9 @@ $('scene').addEventListener('mousemove', (e) => {
   const p = worldAt(e);
   setHover(personAt(p.x, p.y));
   const monitor = devMonitorAt(p.x, p.y);
-  $('scene').style.cursor = phoneAt(p.x, p.y) || monitor ? 'pointer' : '';
-  $('scene').title = !monitor ? '' : devServer.up ? `만든 화면 열기 · localhost:${devServer.web}` : '만든 화면 켜기 (개발 서버)';
+  const docs = docsAt(p.x, p.y);
+  $('scene').style.cursor = phoneAt(p.x, p.y) || monitor || docs ? 'pointer' : '';
+  $('scene').title = docs ? '기획 서류 보기' : !monitor ? '' : devServer.up ? `만든 화면 열기 · localhost:${devServer.web}` : '만든 화면 켜기 (개발 서버)';
 });
 $('scene').addEventListener('mouseleave', () => setHover(null));
 // ── 층 탭: 외부 · 로비 · 사무실 ─────────────────────────
@@ -4798,7 +4823,11 @@ function placeSpot(no) {
   const f1 = layouts.get(no);
   if (no === OUT && outside) return { floor: OUT, ...mid(outside.stairs), dy: 14 };
   if (no === LOBBY && lobby) return { floor: LOBBY, ...mid(lobby.links[OUT] ?? lobby.stairs), dy: -14 };
-  if (f1) return { inside: true, floor: no, ...mid(f1.stairs) };
+  if (f1) { // 사무실은 입구(계단)가 아니라 대표실 내 자리(의자 곁)로 데려간다
+    const me = spots.get('founder');
+    if (me && me.floor === no) return { inside: true, floor: no, ...chairPoint(me) };
+    return { inside: true, floor: no, ...mid(f1.stairs) };
+  }
   return null;
 }
 
@@ -4878,6 +4907,42 @@ function openPhone(box) {
 }
 function closePhone() { $('phone-menu')?.remove(); }
 
+// 기획 서류 리더 — 왼쪽 목록(생성된 것만) · 오른쪽 내용(마크다운). 서버가 화이트리스트로 내려준다
+async function openDocs() {
+  if ($('docs-modal')) return;
+  const box = el('div', 'gate-modal docs-modal');
+  box.id = 'docs-modal';
+  const { head } = modalHead(box, '기획 서류', true);
+  const body = el('div', 'docs-body');
+  const side = el('div', 'docs-list');
+  const view = el('div', 'docs-view');
+  body.append(side, view);
+  box.append(head, body);
+  $('stage-wrap').append(box);
+  const getJson = (url) => fetch(url, { headers: officeHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const r = await getJson('/docs');
+  if (!r?.docs?.length) {
+    view.append(el('p', 'docs-empty', '아직 생성된 기획 서류가 없어요.\n/start · /plan 을 돌리면 브리프 · PRD · 페이지 맵 · 디자인 … 이 여기 쌓여요'));
+    return;
+  }
+  const open = async (doc, btn) => {
+    for (const b of side.querySelectorAll('button')) b.classList.toggle('on', b === btn);
+    view.textContent = '불러오는 중…';
+    const d = await getJson(`/doc?f=${encodeURIComponent(doc.f)}`);
+    if (!d) { view.textContent = '문서를 못 읽었어요.'; return; }
+    view.innerHTML = DOMPurify.sanitize(marked.parse(d.text), PURIFY);
+    addCopyButtons(view);
+    view.scrollTop = 0;
+  };
+  for (const doc of r.docs) {
+    const btn = el('button', '', doc.label);
+    btn.type = 'button';
+    btn.onclick = () => open(doc, btn);
+    side.append(btn);
+  }
+  side.querySelector('button').click(); // 첫 문서 바로 열기
+}
+
 // 작은 메뉴(전화 · 설정)를 방향키로 — 위아래(W · S 도)로 고르고 Enter 로 누른다. 메뉴에 있는 동안 방향키는 걷지 않는다
 function menuKeys(menu) {
   menu.addEventListener('keydown', (e) => {
@@ -4897,6 +4962,7 @@ $('scene').addEventListener('click', (e) => {
   const phone = phoneAt(p.x, p.y);
   if (phone) { openPhone(phone); return; }
   if (devMonitorAt(p.x, p.y)) { openDevScreen(); return; } // 대표 자리 모니터 → 만든 화면 (꺼져 있으면 켠다)
+  if (docsAt(p.x, p.y)) { openDocs(); return; } // 대표 책상 서류 뭉치 → 기획 산출물
   closePhone();
   const id = personAt(p.x, p.y);
   if (id) openProfile(id);
