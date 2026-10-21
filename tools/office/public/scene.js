@@ -341,7 +341,7 @@ function makeRoom(d, x, y, w, h, crew, deptOf, racks = false) {
     // 문은 위쪽 벽 오른쪽 끝, 문 앞에서 아래로 퍼팅 매트. 직원은 여기서 쉬지 않는다
     room.door = x + w - 34;
     const door = room.door;
-    const pad = Math.max(36, Math.round(h * 0.22)); // 위 책장과 책상 사이로 걸어 나갈 틈
+    const pad = Math.max(22, Math.round(h * 0.14)); // 위 책장과 책상 사이 틈 — 책상을 길게 해 모니터(가운데) 밑에 서류가 안 겹치게
     const cy = y + Math.round(h / 2); // 책상 가운데 · 상석 · 테이블이 한 줄
     room.desks = crew(d.id).slice(0, 1).map((s) => ({ id: s.id, x: x + 24, y: y + pad, exec: true, dir: 'right', len: h - pad * 2 }));
     const tx = x + 100; // 책상 앞에 설 자리, 그 다음 상석
