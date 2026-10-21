@@ -77,7 +77,7 @@ cd frontend && npm run check:types && npm run lint
 cd frontend && npm test                              # vitest
 cd frontend && npm run build
 cd frontend && npm run e2e                           # 푸시 전 /verify · autopilot 마무리에서만 (전용 포트 3100/8100 부터 빈 번호 · DB db_base_e2e)
-node --test .claude/hooks/autopilot-gate.test.mjs .claude/hooks/lock.test.mjs scripts/dev.test.mjs scripts/fresh-git.test.mjs scripts/teams.test.mjs scripts/clean.test.mjs   # .claude/hooks · scripts 를 건드렸다면
+node --test .claude/hooks/autopilot-gate.test.mjs .claude/hooks/lock.test.mjs scripts/dev.test.mjs scripts/fresh-git.test.mjs scripts/teams.test.mjs scripts/clean.test.mjs scripts/office.test.mjs   # .claude/hooks · scripts 를 건드렸다면
 ./infra/.bin/<버전>/terraform -chdir=infra test     # infra/ 를 건드렸다면 (키 불필요, mock)
 bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드렸다면 (Windows 는 wsl bash …)
 ```

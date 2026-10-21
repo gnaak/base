@@ -7,14 +7,16 @@
 //   node scripts/office.mjs stop       끈다
 //   node scripts/office.mjs connect <코드> --hub <건물 주소>   건물(같이 쓰는 사무실 서버)에 이 PC 를 붙인다 (PC 에 한 번 — 프로젝트 사무실마다 저절로)
 //   node scripts/office.mjs disconnect 이 PC 의 건물 연결을 끊는다
+//   node scripts/office.mjs autostart [off]   PC 를 켜면(로그인하면) 이 사무실을 저절로 켠다 · off 로 끈다 (connect 가 붙고 나서 켠다)
 //
 // /start 가 첫 인사 때 부른다. 처음이면 tools/office 의 패키지부터 받는다 (npm ci, 300MB 쯤 — 캐시가 있으면 수십 초, 처음 PC 는 몇 분).
 // 창 없이 뒤에서 돌고, 이 스크립트(와 Claude Code 의 셸 명령)가 끝나도 산다 — 띄우기 · 끄기는 dev.mjs 와 같다.
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { homedir, uptime } from "node:os";
+import { dirname, join, posix, resolve, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { alive, freePort, killTree, launch, listening, openBrowser, tail, waitFor } from "./dev.mjs";
 
@@ -24,12 +26,18 @@ const DIR = join(ROOT, ".claude", "autopilot"); // .gitignore 에 있다
 const STATE = join(DIR, "office.json");
 const LOG = join(DIR, "office.log");
 
+// PC 를 껐다 켜기 전에 남은 기록이면 버린다 — 그 번호 · 프로세스 번호는 이제 다른 사무실(먼저 켜진 다른 프로젝트)이나 다른 프로그램 것일 수 있다.
+// 켜진 직후 시계가 맞춰지며 몇 분 움직여도 지금 켜져 있는 사무실을 버리지 않게 10분 여유
+export const beforeBoot = (s, now = Date.now(), up = uptime()) => !s?.startedAt || new Date(s.startedAt).getTime() < now - up * 1000 - 10 * 60_000;
 const loadState = () => {
   try {
-    return JSON.parse(readFileSync(STATE, "utf8"));
+    const s = JSON.parse(readFileSync(STATE, "utf8"));
+    if (!beforeBoot(s)) return s;
+    rmSync(STATE);
   } catch {
-    return null;
+    /* 기록이 없다 */
   }
+  return null;
 };
 
 // 설치 줄(install.ps1 · install.sh)이 이 스크립트를 부르니 같은 모양으로 — 단계는 하늘색 "> ", 기다리는 동안의 한 줄은 회색.
@@ -202,8 +210,66 @@ async function connectSteps(code, base) {
   if (started !== 0) return started;
   say("건물과 내 사무실을 잇는 중");
   report("link", "doing");
-  return linked(from);
+  const done = await linked(from);
+  if (done === 0 && (await autostart("on", ROOT, { quiet: true }))) aside("PC 를 켜면 이 사무실이 저절로 켜져 건물에 붙어요");
+  return done;
 }
+
+// PC 를 켜면(로그인하면) 이 프로젝트 사무실을 창 없이 켠다 — 건물 열쇠(~/.base/hub.json)가 있으면 사무실이 켜지면서 저절로 건물에 붙는다.
+// Windows: 시작프로그램 폴더의 .vbs (창 없이 · UTF-16 이라 한글 경로도). Mac: ~/Library/LaunchAgents 의 plist. 프로젝트 폴더마다 하나
+export const startupEntry = (root = ROOT, { platform = process.platform, node = process.execPath, home = homedir(), appData = process.env.APPDATA } = {}) => {
+  const { basename, dirname, join } = platform === "win32" ? win32 : posix; // 그 운영체제의 경로 모양으로 (시험은 한 PC 에서 둘 다 본다)
+  const script = join(root, "scripts", "office.mjs");
+  if (platform === "win32") {
+    const startup = join(appData || join(home, "AppData", "Roaming"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
+    const content = [
+      `' 개미AI 사무실 - 로그인하면 ${root} 의 사무실을 창 없이 켠다. 끄기: 그 폴더에서 node scripts/office.mjs autostart off`,
+      `CreateObject("WScript.Shell").Run """${node}"" ""${script}""", 0, False`,
+    ].join("\r\n");
+    return { path: join(startup, `개미AI 사무실 - ${basename(root)}.vbs`), content: `﻿${content}\r\n`, encoding: "utf16le" };
+  }
+  if (platform === "darwin") {
+    const label = `kr.antai.office.${createHash("sha1").update(root).digest("hex").slice(0, 10)}`;
+    const x = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const content = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${label}</string>
+  <key>ProgramArguments</key><array><string>${x(node)}</string><string>${x(script)}</string></array>
+  <key>WorkingDirectory</key><string>${x(root)}</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>${x(dirname(node))}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>AbandonProcessGroup</key><true/>
+</dict>
+</plist>
+`;
+    return { path: join(home, "Library", "LaunchAgents", `${label}.plist`), content, encoding: "utf8" };
+  }
+  return null;
+};
+
+export const autostart = async (mode = "on", root = ROOT, { quiet = false } = {}) => {
+  const entry = startupEntry(root);
+  if (!entry) {
+    if (!quiet) console.log("이 운영체제는 PC 를 켤 때 저절로 켜기를 아직 못 한다 — 켤 때 node scripts/office.mjs 를 한 번 실행한다");
+    return false;
+  }
+  if (mode === "off") {
+    if (existsSync(entry.path)) rmSync(entry.path);
+    if (!quiet) console.log("PC 를 켜도 이 사무실을 저절로 켜지 않는다");
+    return true;
+  }
+  try {
+    mkdirSync(dirname(entry.path), { recursive: true });
+    writeFileSync(entry.path, entry.content, entry.encoding);
+  } catch (err) {
+    if (!quiet) console.log(`저절로 켜기를 등록하지 못했다 — ${entry.path} (${err.message})`);
+    return false;
+  }
+  if (!quiet) console.log(`PC 를 켜면 이 사무실을 저절로 켠다 (건물 연결이 있으면 붙는다) — ${entry.path}`);
+  return true;
+};
 
 // 사무실이 뜬 것과 건물에 붙은 것은 다르다 — 사무실 로그(server.mjs runRelay)에 이번에 새로 찍힌 줄로 건물과의 긴 연결이 걸렸는지 본다.
 // 여기서 확인하지 않으면 설치 줄은 "끝" 을 찍는데 건물 화면은 그대로라, 무엇이 막혔는지 아무도 모른다
@@ -256,6 +322,7 @@ if (isMain) {
     status: () => status(),
     connect: () => connect(arg, hub),
     disconnect: () => disconnect(),
+    autostart: async () => ((await autostart(arg === "off" ? "off" : "on")) ? 0 : 1),
   }[command] ?? (() => up({ open }));
   process.exitCode = await run();
 }

@@ -149,6 +149,9 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
   `node scripts/office.mjs connect <코드> --hub <건물 주소>`. 건물이 준 PC 열쇠를 `~/.base/hub.json` 에 두고, 그 PC 에서 켜는 사무실(프로젝트 폴더)은
   다 그 열쇠로 건물에 긴 연결을 걸어 자기 프로젝트를 알린다 (밖으로 나가는 연결이라 공유기 · 방화벽 설정 없음 · 나중에 켠 사무실도 15초 안에 붙는다).
   끊기: `node scripts/office.mjs disconnect`. 한 사람이 PC 여러 대여도 된다 (PC 열쇠 5개까지)
+- **PC 를 켜면 저절로** — connect 가 붙고 나면 그 프로젝트 폴더를 로그인할 때 켜지게 등록한다 (Windows 시작프로그램의 `개미AI 사무실 - <폴더>.vbs` · Mac `~/Library/LaunchAgents`).
+  창 없이 사무실을 켜고, 열쇠가 있으니 건물에 붙는다. 다른 폴더도 켜지게: 그 폴더에서 `node scripts/office.mjs autostart` · 끄기 `autostart off`.
+  켜기 전(재부팅 전)에 남은 켜짐 기록은 버린다 — 그 번호를 먼저 켜진 다른 프로젝트 사무실이 쓰고 있을 수 있다
 - **프로젝트 = 방** — 건물의 방은 사람 × 프로젝트. 프로젝트 이름은 `PROJECT.md` 맨 위 제목(`# …`), 기획 전이면 폴더 이름.
   오른쪽 위 **내 프로젝트 칩**에서 고르면 그 프로젝트의 사무실 · 채팅 · 결재 · 현황표 · 데이터가 보이고, 맡긴 일은 그 프로젝트 폴더의 Claude Code 가 한다.
   켰던 적 있는 프로젝트는 `~/.base/projects.json` 에 적혀 꺼진 것도 흐린 칩으로 보인다 (그 폴더에서 `node scripts/office.mjs` 로 켜면 붙는다).
