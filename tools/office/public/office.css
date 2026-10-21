@@ -592,7 +592,8 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .docs-view pre { position: relative; margin: 8px 0; padding: 8px 48px 8px 10px; background: var(--bg); border-radius: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .docs-view pre code { padding: 0; background: none; }
 .docs-view table { border-collapse: collapse; font-size: 12px; margin: 8px 0; width: 100%; }
-.docs-view th, .docs-view td { border: 1px solid var(--line); padding: 4px 7px; text-align: left; }
+.docs-view th, .docs-view td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; } /* 한국어는 단어 단위로 꺾는다 (음절 중간 X) · 칸 위 정렬 */
+.docs-view th { background: var(--panel-2); font-weight: 700; white-space: nowrap; }
 .docs-view a { color: var(--work); }
 .docs-view hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .docs-view blockquote { margin: 6px 0; padding-left: 10px; border-left: 2px solid var(--line); color: var(--sub); }
