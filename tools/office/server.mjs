@@ -186,6 +186,7 @@ const taskTool = new Map(); // task_id -> 그 직원을 부른 tool_use id
 const toolOwner = new Map(); // 직원을 부른 tool_use id -> 직원 id (직원이 쓴 메시지의 parent_tool_use_id)
 const lanes = new Map(); // 'chief' | 'direct:<직원 id>' -> { ctx, queue }. 줄마다 한 번에 하나씩 돈다
 const sessions = new Map(); // 줄 -> Claude Code 세션 id (이어서 대화)
+const sessionMode = new Map(); // 줄 -> 그 세션이 열린 모드 (main · agent · work · talk). 직원 역할이 바뀌면 옛 대화를 잇지 않으려고 본다
 const runs = new Set(); // 돌고 있는 일
 let meetingOn = false; // 회의 중이면 회의실 자리가 있는 직원이 회의실에 앉는다
 let weather = null;
@@ -197,6 +198,7 @@ try {
   history.push(...(saved.history ?? []));
   steps.push(...(saved.steps ?? []));
   for (const [lane, id] of Object.entries(saved.sessions ?? {})) sessions.set(lane, id);
+  for (const [lane, m] of Object.entries(saved.sessionMode ?? {})) sessionMode.set(lane, m);
   for (const [id, list] of Object.entries(saved.reports ?? {})) reports.set(id, list);
   gateDay = saved.gateDay ?? '';
 } catch { /* 처음 켰을 때는 파일이 없다 */ }
@@ -205,7 +207,7 @@ function saveState() {
   if (stateTimer) return;
   stateTimer = setTimeout(() => {
     stateTimer = null;
-    writeFile(STATE_FILE, JSON.stringify({ history, steps, sessions: Object.fromEntries(sessions), reports: Object.fromEntries(reports), gateDay })).catch(() => {});
+    writeFile(STATE_FILE, JSON.stringify({ history, steps, sessions: Object.fromEntries(sessions), sessionMode: Object.fromEntries(sessionMode), reports: Object.fromEntries(reports), gateDay })).catch(() => {});
   }, 1000);
 }
 
@@ -1767,6 +1769,13 @@ async function run(lane, text, target, scene) {
   if (!target && MEETING_SKILLS.some((s) => text.startsWith(`/${s}`))) setMeeting(true);
   const typed = target ? '' : slashSkill(text); // "/deploy" 처럼 바로 친 스킬은 Skill 도구를 거치지 않는다
   for (const id of SKILL_STAFF.get(typed) ?? []) startWork(id, `skill:${typed}:${ctx.since}`, ctx);
+  // 직원을 직접 부른 lane 은 역할(말만 talk · 일꾼 work · 에이전트 agent)로 세션을 연다. 역할이 바뀌면(경비개미가 말만 하던 자리 → 일꾼) 옛 대화를 잇지 않는다
+  const s = target ? STAFF.get(target) : null;
+  const hasAgent = s && AGENTS.has(agentOf(s));
+  const talkOnly = Boolean(s && !hasAgent && !s.skills?.length); // 도구 · 스킬이 없는 직원 (안내개미)
+  const mode = !s ? 'main' : hasAgent ? 'agent' : talkOnly ? 'talk' : 'work';
+  if (target && sessionMode.get(lane) !== mode) sessions.delete(lane);
+  sessionMode.set(lane, mode);
   try {
     const options = {
       cwd: REPO,
@@ -1806,9 +1815,7 @@ async function run(lane, text, target, scene) {
       },
       stderr: (data) => process.stderr.write(`[claude] ${data}`),
     };
-    const s = target ? STAFF.get(target) : null;
-    const hasAgent = s && AGENTS.has(agentOf(s));
-    if (s && !hasAgent && !s.skills?.length) { // 말만 하는 직원 — 도구 · 스킬이 없다 (안내개미)
+    if (talkOnly) { // 말만 하는 직원 — 도구 · 스킬이 없다 (안내개미)
       if (await folderLocked()) { // 프로젝트 설정(잠금 훅) 없이 도는 세션이라, 잠긴 폴더면 여기서 막는다
         emit({ type: 'chat', who: target, text: '출입 확인부터 해 주세요~ 로비 게이트에서 오늘 비밀번호를 찍으면 얘기할 수 있어요.' }, true);
         return;
@@ -2191,7 +2198,7 @@ function restartSelf() {
   for (const line of lanes.values()) line.queue.length = 0;
   for (const ctx of runs) ctx.abort.abort();
   const write = (file, data) => { try { writeFileSync(file, JSON.stringify(data)); } catch { /* 못 써도 다시 켠다 */ } };
-  write(STATE_FILE, { history, steps, sessions: Object.fromEntries(sessions), reports: Object.fromEntries(reports), gateDay });
+  write(STATE_FILE, { history, steps, sessions: Object.fromEntries(sessions), sessionMode: Object.fromEntries(sessionMode), reports: Object.fromEntries(reports), gateDay });
   write(USAGE_FILE, usage);
   write(STATS_FILE, stats);
   for (const res of clients) res.end();
