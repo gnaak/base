@@ -2723,6 +2723,7 @@ function openSettings() {
   else if (me) item(`내 계정 · 이름 · 비밀번호 (${me.name})`, () => openAccountModal());
   if (hub) item('내 PC 연결 · 프로젝트 추가', () => openPcModal());
   const cur = hub && hubRoom?.online ? myProjects.find((p) => p.id === myProject) : null;
+  if (cur) item('사무실 새 단장 - 새 직원 · 사무실 받아 오기', () => askRefresh());
   if (cur) item(`'${cur.name}' 프로젝트 지우기`, () => openDeleteProject(cur));
   if (canNotify) item(Notification.permission === 'granted' ? '알림 켜짐 (눌러서 시험)' : Notification.permission === 'denied' ? '알림이 막혀 있어요' : '알림 켜기 - 다른 탭에서도 결재 · 끝난 일', () => turnOnNotify());
   if (hub && amAdmin) item('회원 관리', () => openMembers());
@@ -2732,6 +2733,15 @@ function openSettings() {
   menu.style.top = `${r.bottom + 6}px`;
   menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
   document.body.append(menu);
+}
+
+// 사무실 새 단장 — 내 PC 사무실이 건물의 새 템플릿(직원 · 사무실 그림)을 받아 덮고 다시 켠다. 일하는 중이면 끝난 뒤에 (진행은 채팅에)
+async function askRefresh() {
+  const text = '건물의 새 직원 · 사무실 그림을 내 PC 사무실로 받아 와요.\n일하는 중이면 끝난 뒤에 하고, 사무실이 잠깐 다시 켜져요.\n만들고 있는 앱 코드 · 기획서는 그대로예요.';
+  if (!(await confirmModal({ title: '사무실 새 단장', text, ok: '새 단장' }))) return;
+  const res = await api('/office/refresh', {});
+  if (res.status === 404) addMessage({ type: 'system', text: "이 PC 사무실이 예전 것이라 새 단장 단추를 몰라요 - '내 PC 연결' 에서 새 줄을 받아 한 번 더 붙여 넣으면 새 단장돼요 (만든 것은 그대로)" });
+  else if (!res.ok) addMessage({ type: 'system', text: await res.text() });
 }
 
 // 프로젝트 지우기 — 그 PC 의 프로젝트 폴더를 통째로 지운다 (되돌릴 수 없다). 이름을 똑같이 적어야 지운다.

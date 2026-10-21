@@ -8,16 +8,18 @@
 //   node scripts/office.mjs connect <코드> --hub <건물 주소>   건물(같이 쓰는 사무실 서버)에 이 PC 를 붙인다 (PC 에 한 번 — 프로젝트 사무실마다 저절로)
 //   node scripts/office.mjs disconnect 이 PC 의 건물 연결을 끊는다
 //   node scripts/office.mjs autostart [off]   PC 를 켜면(로그인하면) 이 사무실을 저절로 켠다 · off 로 끈다 (connect 가 붙고 나서 켠다)
+//   node scripts/office.mjs refresh [--file <tar.gz>] [--no-restart]   사무실 새 단장 — 건물의 템플릿에서 사무실 · 직원을 받아 덮고 다시 켠다
 //
 // /start 가 첫 인사 때 부른다. 처음이면 tools/office 의 패키지부터 받는다 (npm ci, 300MB 쯤 — 캐시가 있으면 수십 초, 처음 PC 는 몇 분).
 // 창 없이 뒤에서 돌고, 이 스크립트(와 Claude Code 의 셸 명령)가 끝나도 산다 — 띄우기 · 끄기는 dev.mjs 와 같다.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, uptime } from "node:os";
 import { dirname, join, posix, resolve, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { alive, freePort, killTree, launch, listening, openBrowser, tail, waitFor } from "./dev.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -299,6 +301,132 @@ export const linked = async (from, seconds = 30) => {
   return 1;
 };
 
+// ── 사무실 새 단장 ──────────────────────────────────────
+// 건물의 템플릿(여왕개미가 올린 base 압축본)에서 사무실 · 직원(.claude 의 에이전트 · 스킬 · 훅 · 명령) · 이 스크립트를 받아 덮고 사무실을 다시 켠다.
+// 프로젝트 코드(backend · frontend · CLAUDE.md · PRD …)와 받은 폴더 잠금(.claude/hooks/lock.json)은 건드리지 않는다. 건물 설치 줄로 받은 폴더만.
+// 건물 화면의 "사무실 새 단장"(server.mjs 가 일이 끝난 뒤 부른다) · 이미 받은 폴더에 설치 줄을 다시 붙여 넣을 때(--file --no-restart)
+export const REFRESH = ["tools/office/", ".claude/agents/", ".claude/skills/", ".claude/hooks/", ".claude/commands/", ".claude/README.md", "scripts/office.mjs", "scripts/dev.mjs"];
+export const refreshable = (name) =>
+  !name.split("/").includes("..") && name !== ".claude/hooks/lock.json" && REFRESH.some((p) => (p.endsWith("/") ? name.startsWith(p) : name === p));
+
+// git archive 의 tar.gz 에서 keep 이 고른 파일만 root 에 쓴다 — 운영체제 tar 는 Windows · Mac · git bash 가 서로 달라 직접 읽는다
+export const untar = (gz, root, keep) => {
+  const tar = gunzipSync(gz);
+  const written = [];
+  let paxPath = null;
+  for (let off = 0; off + 512 <= tar.length; ) {
+    const h = tar.subarray(off, off + 512);
+    if (h.every((b) => b === 0)) break;
+    const field = (at, len) => h.subarray(at, at + len).toString("utf8").replace(/\0[\s\S]*$/, "");
+    const size = parseInt(field(124, 12).trim() || "0", 8);
+    const type = h[156] ? String.fromCharCode(h[156]) : "0";
+    const body = tar.subarray(off + 512, off + 512 + size);
+    off += 512 + Math.ceil(size / 512) * 512;
+    if (type === "x") { // 긴 이름은 바로 앞의 pax 머리에 있다
+      paxPath = body.toString("utf8").match(/^\d+ path=(.*)$/m)?.[1] ?? null;
+      continue;
+    }
+    const prefix = field(345, 155);
+    const name = paxPath ?? (prefix ? `${prefix}/${field(0, 100)}` : field(0, 100));
+    paxPath = null;
+    if (type !== "0" || !keep(name)) continue; // 폴더 · 링크 · 전체 머리(g)는 건너뛴다 — 폴더는 파일을 쓸 때 만든다
+    const dest = join(root, ...name.split("/"));
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, body);
+    if (process.platform !== "win32") chmodSync(dest, parseInt(field(100, 8).trim() || "644", 8) & 0o777);
+    written.push(name);
+  }
+  return written;
+};
+
+const hashOf = (file) => (existsSync(file) ? createHash("sha1").update(readFileSync(file)).digest("hex") : "");
+const staffNames = () => {
+  try {
+    const org = JSON.parse(readFileSync(join(OFFICE, "staff.json"), "utf8"));
+    return new Map(org.staff.filter((s) => !s.human).map((s) => [s.id, s.name]));
+  } catch {
+    return new Map();
+  }
+};
+
+// 프로젝트가 git 이면 새 단장한 것만 따로 커밋한다 — 하던 일(다른 파일의 변경)은 섞지 않는다. .claude 는 프로젝트 git 밖이다
+const commitOffice = () => {
+  const paths = ["tools/office", "scripts/office.mjs", "scripts/dev.mjs"];
+  const git = (...a) => spawnSync("git", a, { cwd: ROOT, encoding: "utf8", windowsHide: true });
+  if (git("rev-parse", "--is-inside-work-tree").stdout?.trim() !== "true") return false;
+  git("add", "--", ...paths);
+  if (git("diff", "--cached", "--quiet", "--", ...paths).status === 0) return false;
+  return git("commit", "-q", "-m", "[기타] 사무실 - 새 단장", "--", ...paths).status === 0;
+};
+
+// 떠 있으면 사무실이 스스로 다시 켜게 한다 (화면의 ↻ 와 같다 — 같은 번호, 기록을 쓰고). 꺼져 있으면 켠다
+const restartOffice = async () => {
+  const s = loadState();
+  if (!s || !(await listening(s.port))) return up({});
+  try {
+    const html = await (await fetch(`http://127.0.0.1:${s.port}/`)).text();
+    const token = html.match(/name="office-token" content="([^"]+)"/)?.[1] ?? "";
+    const r = await fetch(`http://127.0.0.1:${s.port}/restart`, { method: "POST", headers: { "Content-Type": "application/json", "X-Office-Token": token }, body: "{}" });
+    if (r.status === 409) {
+      console.log("일하는 중이라 다시 켜지 않았다 — 일이 끝나면 화면의 ↻ 로 다시 켠다");
+      return 0;
+    }
+    if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+    return 0;
+  } catch (err) {
+    console.log(`사무실을 다시 켜지 못했다 — ${err.message} · 직접: node scripts/office.mjs stop 다음 node scripts/office.mjs`);
+    return 1;
+  }
+};
+
+export const refresh = async ({ file = "", restart = true } = {}) => {
+  if (!existsSync(join(DIR, "from-hub"))) {
+    console.log("건물 설치 줄로 받은 폴더만 새 단장한다 — 이 폴더는 직접 고친다");
+    return 1;
+  }
+  let gz;
+  if (file) gz = readFileSync(file);
+  else {
+    let link;
+    try {
+      link = JSON.parse(readFileSync(HUB_FILE, "utf8"));
+    } catch {
+      console.log("건물에 연결돼 있지 않다 — 건물의 '내 PC 연결' 로 먼저 붙인다");
+      return 1;
+    }
+    let res;
+    try {
+      res = await fetch(`${link.hub}/relay/template?k=${encodeURIComponent(link.runnerKey)}`);
+    } catch (err) {
+      console.log(`건물에 닿지 못했다 — ${link.hub} (${err?.cause?.code ?? err?.message ?? err})`);
+      return 1;
+    }
+    if (!res.ok) {
+      console.log(`건물에서 템플릿을 받지 못했다 — ${await res.text()}`);
+      return 1;
+    }
+    gz = Buffer.from(await res.arrayBuffer());
+  }
+  const lock = join(OFFICE, "package-lock.json");
+  const before = { lock: hashOf(lock), staff: staffNames() };
+  const files = untar(gz, ROOT, refreshable);
+  if (!files.length) {
+    console.log("템플릿에 사무실 파일이 없다");
+    return 1;
+  }
+  if (hashOf(lock) !== before.lock && !(await npmCi())) {
+    console.log("사무실 짐(패키지)을 다시 받지 못했다 — 인터넷을 확인하고 다시 한다");
+    return 1;
+  }
+  const committed = commitOffice();
+  const after = staffNames();
+  const added = [...after].filter(([id]) => !before.staff.has(id)).map(([, name]) => name);
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(join(DIR, "refreshed.json"), JSON.stringify({ at: new Date().toISOString(), files: files.length, added, committed }) + "\n", "utf8");
+  console.log(`새 단장 — 파일 ${files.length}개${added.length ? ` · 새 직원 ${added.join(" · ")}` : ""}${committed ? " · 커밋했다" : ""}`);
+  return restart ? restartOffice() : 0;
+};
+
 export const disconnect = async () => {
   if (!existsSync(HUB_FILE)) {
     console.log("건물에 연결돼 있지 않다.");
@@ -313,9 +441,10 @@ export const disconnect = async () => {
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isMain) {
   const args = process.argv.slice(2);
-  const hubAt = args.indexOf("--hub");
-  const hub = hubAt >= 0 ? args[hubAt + 1] : "";
-  const [command, arg] = args.filter((a, i) => !a.startsWith("--") && !(hubAt >= 0 && i === hubAt + 1));
+  const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] ?? "" : "");
+  const hub = valueOf("--hub");
+  const file = valueOf("--file");
+  const [command, arg] = args.filter((a, i) => !a.startsWith("--") && !["--hub", "--file"].includes(args[i - 1]));
   const open = args.includes("--open");
   const run = {
     stop: () => down(),
@@ -323,6 +452,7 @@ if (isMain) {
     connect: () => connect(arg, hub),
     disconnect: () => disconnect(),
     autostart: async () => ((await autostart(arg === "off" ? "off" : "on")) ? 0 : 1),
+    refresh: () => refresh({ file, restart: !args.includes("--no-restart") }),
   }[command] ?? (() => up({ open }));
   process.exitCode = await run();
 }

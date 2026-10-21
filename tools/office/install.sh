@@ -78,8 +78,19 @@ BROKEN=''
 if [ -f "$DIR/scripts/office.mjs" ] && [ -z "$TEMPLATE" ] && [ -f "$DIR/.claude/autopilot/from-hub" ] && [ ! -f "$DIR/tools/office/node_modules/.package-lock.json" ]; then BROKEN=1; fi
 if [ -f "$DIR/scripts/office.mjs" ] && [ -z "$BROKEN" ]; then
   aside '이미 받은 폴더예요 - 그대로 써요'
-  # 건물 확인 잠금(.claude/hooks/lock.mjs)만 새 것으로 — 여왕개미가 내보낸 PC 를 막는 장치가 예전 폴더에도 들어가게
-  [ -z "$TEMPLATE" ] && { curl -fsSL "$HUB/t/$CODE.tar.gz" | tar -xzm -C "$DIR" .claude/hooks/lock.mjs 2>/dev/null || true; }
+  # 건물 확인 잠금(.claude/hooks/lock.mjs)은 새 것으로 — 여왕개미가 내보낸 PC 를 막는 장치가 예전 폴더에도 들어가게.
+  # 건물에서 받은 폴더면 사무실 새 단장까지 (새 직원 · 사무실 그림 · 새 단장 단추 — 만든 앱 코드는 그대로)
+  if [ -z "$TEMPLATE" ]; then
+    TGZ="$(mktemp)"
+    if curl -fsSL "$HUB/t/$CODE.tar.gz" -o "$TGZ"; then
+      tar -xzmf "$TGZ" -C "$DIR" .claude/hooks/lock.mjs 2>/dev/null || true
+      if [ -f "$DIR/.claude/autopilot/from-hub" ]; then
+        aside '새 직원 · 사무실 받아 오는 중 (사무실 새 단장)'
+        { tar -xzmf "$TGZ" -C "$DIR" scripts/office.mjs 2>/dev/null && (cd "$DIR" && node scripts/office.mjs refresh --file "$TGZ" --no-restart); } || true
+      fi
+    fi
+    rm -f "$TGZ"
+  fi
 elif [ -n "$TEMPLATE" ]; then # 건물이 git 저장소 주소를 주면 (공개 저장소)
   git clone --depth 1 "$TEMPLATE" "$DIR" || fail '사무실 도면(템플릿)을 받지 못했어요'
 else # 아니면 건물이 내려주는 압축본 (프라이빗 저장소) — git 기록은 /start 가 새로 만든다

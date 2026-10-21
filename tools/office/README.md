@@ -150,6 +150,11 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
   `node scripts/office.mjs connect <코드> --hub <건물 주소>`. 건물이 준 PC 열쇠를 `~/.base/hub.json` 에 두고, 그 PC 에서 켜는 사무실(프로젝트 폴더)은
   다 그 열쇠로 건물에 긴 연결을 걸어 자기 프로젝트를 알린다 (밖으로 나가는 연결이라 공유기 · 방화벽 설정 없음 · 나중에 켠 사무실도 15초 안에 붙는다).
   끊기: `node scripts/office.mjs disconnect`. 한 사람이 PC 여러 대여도 된다 (PC 열쇠 5개까지)
+- **사무실 새 단장** — 사무실 안(직원 · 자리 · 그림)은 건물이 아니라 **각자 PC 폴더**의 `staff.json` · 코드로 그린다. 그래서 base 에 직원을 더해 건물 템플릿을 올려도
+  예전에 받은 PC 에는 안 보인다. 설정 톱니의 "사무실 새 단장" → PC 사무실이 `node scripts/office.mjs refresh` 로 건물의 템플릿(`/relay/template`, 승인된 회원의 PC 열쇠)에서
+  `tools/office` · `.claude` 의 에이전트 · 스킬 · 훅 · 명령 · `scripts/office.mjs` · `scripts/dev.mjs` 만 받아 덮는다 (받은 폴더 잠금 `lock.json` · 만든 앱 코드 · CLAUDE.md 는 그대로).
+  일하는 중이면 끝난 뒤에 하고, 사무실 파일만 따로 커밋한 뒤 ↻ 처럼 다시 켜서 새 직원을 채팅에 알린다. 건물 설치 줄로 받은 폴더만.
+  새 단장 단추를 모르는 예전 PC 는 '내 PC 연결' 의 새 줄을 한 번 더 붙여 넣으면 같은 새 단장을 한다
 - **PC 를 켜면 저절로** — connect 가 붙고 나면 그 프로젝트 폴더를 로그인할 때 켜지게 등록한다 (Windows 시작프로그램의 `개미AI 사무실 - <폴더>.vbs` · Mac `~/Library/LaunchAgents`).
   창 없이 사무실을 켜고, 열쇠가 있으니 건물에 붙는다. 다른 폴더도 켜지게: 그 폴더에서 `node scripts/office.mjs autostart` · 끄기 `autostart off`.
   켜기 전(재부팅 전)에 남은 켜짐 기록은 버린다 — 그 번호를 먼저 켜진 다른 프로젝트 사무실이 쓰고 있을 수 있다

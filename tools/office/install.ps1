@@ -76,11 +76,19 @@ try {
   $broken = $have -and -not $Template -and (Test-Path (Join-Path $Dir '.claude\autopilot\from-hub')) -and -not (Test-Path (Join-Path $Dir 'tools\office\node_modules\.package-lock.json'))
   if ($have -and -not $broken) {
     Aside '이미 받은 폴더예요 - 그대로 써요'
-    if (-not $Template) { # 건물 확인 잠금(.claude/hooks/lock.mjs)만 새 것으로 — 여왕개미가 내보낸 PC 를 막는 장치가 예전 폴더에도 들어가게
+    # 건물 확인 잠금(.claude/hooks/lock.mjs)은 새 것으로 — 여왕개미가 내보낸 PC 를 막는 장치가 예전 폴더에도 들어가게.
+    # 건물에서 받은 폴더면 사무실 새 단장까지 (새 직원 · 사무실 그림 · 새 단장 단추 — 만든 앱 코드는 그대로)
+    if (-not $Template) {
       $tgz = Join-Path $env:TEMP "office-template-$Code.tar.gz"
       try {
         Invoke-WebRequest "$Hub/t/$Code.tar.gz" -OutFile $tgz -UseBasicParsing
         tar -xzmf $tgz -C $Dir .claude/hooks/lock.mjs 2>$null
+        if (Test-Path (Join-Path $Dir '.claude\autopilot\from-hub')) {
+          Aside '새 직원 · 사무실 받아 오는 중 (사무실 새 단장)'
+          tar -xzmf $tgz -C $Dir scripts/office.mjs 2>$null
+          Push-Location $Dir
+          try { node scripts/office.mjs refresh --file $tgz --no-restart | Out-Host } finally { Pop-Location }
+        }
       } catch { } finally { Remove-Item $tgz -Force -ErrorAction SilentlyContinue }
     }
   } elseif ($Template) { # 건물이 git 저장소 주소를 주면 (공개 저장소)

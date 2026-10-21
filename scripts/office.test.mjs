@@ -1,6 +1,59 @@
 import { strict as assert } from "node:assert";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { beforeBoot, startupEntry } from "./office.mjs";
+import { gzipSync } from "node:zlib";
+import { beforeBoot, refreshable, startupEntry, untar } from "./office.mjs";
+
+// tar 한 덩어리: 512 머리(이름 0 · 크기 124 · 종류 156 · 앞이름 345) + 512 단위로 채운 내용
+const entry = (name, body = "", type = "0", prefix = "") => {
+  const h = Buffer.alloc(512);
+  h.write(name, 0, 100, "utf8");
+  h.write(Buffer.byteLength(body).toString(8).padStart(11, "0"), 124, "ascii");
+  h.write(type, 156, "ascii");
+  if (prefix) h.write(prefix, 345, 155, "utf8");
+  const data = Buffer.alloc(Math.ceil(Buffer.byteLength(body) / 512) * 512);
+  data.write(body, "utf8");
+  return Buffer.concat([h, data]);
+};
+const pax = (path) => {
+  const rec = (n) => `${n} path=${path}\n`;
+  let n = Buffer.byteLength(rec(0));
+  while (Buffer.byteLength(rec(n)) !== n) n = Buffer.byteLength(rec(n));
+  return entry("PaxHeader", rec(n), "x");
+};
+
+test("새 단장할 파일 — 사무실 · 직원 · 이 스크립트만, 받은 폴더 잠금 · 프로젝트 코드는 아니다", () => {
+  for (const ok of ["tools/office/server.mjs", "tools/office/public/office.js", ".claude/agents/plan/cs-writer.md", ".claude/hooks/lock.mjs", ".claude/README.md", "scripts/office.mjs", "scripts/dev.mjs"]) {
+    assert.equal(refreshable(ok), true, ok);
+  }
+  for (const no of [".claude/hooks/lock.json", ".claude/settings.json", "CLAUDE.md", "backend/app/main.py", "scripts/teams.mjs", "tools/office/../../CLAUDE.md", "tools/officeX/a.js"]) {
+    assert.equal(refreshable(no), false, no);
+  }
+});
+
+test("압축본 풀기 — 고른 파일만, 앞이름(prefix) · 긴 이름(pax) 도", () => {
+  const root = mkdtempSync(join(tmpdir(), "refresh-"));
+  const long = `.claude/skills/${"a".repeat(90)}/${"b".repeat(40)}.md`;
+  const gz = gzipSync(Buffer.concat([
+    entry("pax_global_header", "52 comment=0123456789abcdef0123456789abcdef01234567\n", "g"),
+    entry("tools/office/", "", "5"),
+    entry("tools/office/staff.json", '{"staff":[]}'),
+    entry("server.mjs", "// 새 서버", "0", "tools/office"),
+    pax(long),
+    entry(long.slice(0, 99), "긴 이름"),
+    entry(".claude/hooks/lock.json", '{"locked":true}'),
+    entry("backend/app/main.py", "print(1)"),
+    Buffer.alloc(1024),
+  ]));
+  const written = untar(gz, root, refreshable);
+  assert.deepEqual(written.sort(), [long, "tools/office/server.mjs", "tools/office/staff.json"].sort());
+  assert.equal(readFileSync(join(root, "tools/office/server.mjs"), "utf8"), "// 새 서버");
+  assert.equal(readFileSync(join(root, ...long.split("/")), "utf8"), "긴 이름");
+  assert.ok(!existsSync(join(root, ".claude/hooks/lock.json")), "받은 폴더 잠금은 다시 들어오지 않는다");
+  assert.ok(!existsSync(join(root, "backend")));
+});
 
 const HOUR = 3_600_000;
 

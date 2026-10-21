@@ -611,6 +611,9 @@ async function serveInstaller(req, res, code, mac = false, dir = '') {
 function serveTemplate(res, code) {
   const c = pairCodes.get(code);
   if (!c || c.until < Date.now()) return reply(res, 404, '연결 코드가 없거나 시간이 지났어요');
+  return sendTemplate(res);
+}
+function sendTemplate(res) {
   const file = process.env.OFFICE_TEMPLATE_FILE || path.join(DATA, 'template.tar.gz');
   if (!existsSync(file)) return reply(res, 404, '건물에 템플릿이 아직 없어요 (건물 관리자에게 알려 주세요)');
   res.writeHead(200, { 'Content-Type': 'application/gzip', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -676,6 +679,10 @@ async function handleRelay(req, res, url) {
     const k = String(url.searchParams.get('k') ?? '');
     const state = owner && hubState.accounts[owner]?.status === 'approved' ? 'ok' : hubState.revoked?.[keyHash(k)] ? 'revoked' : 'unknown';
     return send(res, asJson({ state }));
+  }
+  if (req.method === 'GET' && url.pathname === '/relay/template') { // 사무실 새 단장(scripts/office.mjs refresh) — 승인된 회원의 PC 만
+    if (!owner || hubState.accounts[owner]?.status !== 'approved') return reply(res, 403, '승인된 회원의 PC 만 새 단장할 수 있어요');
+    return sendTemplate(res);
   }
   if (!owner) return reply(res, 403, '연결이 풀렸어요 - 건물에서 새 코드를 받아 다시 연결해 주세요');
   const pid = String(url.searchParams.get('p') ?? '');
@@ -1790,6 +1797,7 @@ async function run(lane, text, target, scene) {
       const next = line.queue.shift();
       run(lane, next.text, target, next.scene);
     }
+    if (refreshWanted && !runs.size) startRefresh(); // 일이 다 끝났다 — 미뤄 둔 새 단장
   }
 }
 
@@ -2007,6 +2015,8 @@ async function handlePost(pathname, body, res, req = null) {
       return send(res, removeMember(req, body));
     case '/dev/start':
       return send(res, startDev());
+    case '/office/refresh':
+      return send(res, refreshOffice());
     case '/chat': {
       if (NO_STAFF) return reply(res, 403, '직원이 없는 사무실이에요. 이 폴더의 .claude 가 지워져서 일을 맡길 수 없어요');
       const text = String(body.text ?? '').trim().slice(0, 8000);
@@ -2213,6 +2223,49 @@ function startDev() {
   return { status: 202, body: '켜는 중이에요' };
 }
 
+// ── 사무실 새 단장 ───────────────────────────────────
+// 건물 화면의 "사무실 새 단장" — 건물의 템플릿에서 사무실 · 직원(.claude)을 받아 덮고 다시 켠다 (scripts/office.mjs refresh).
+// 일하는 중이면 지금 일이 끝난 뒤에. 다시 켜진 서버가 refreshed.json 을 보고 무엇이 바뀌었는지 채팅에 알린다
+const REFRESHED = path.join(REPO, '.claude', 'autopilot', 'refreshed.json');
+let refreshWanted = false;
+let refreshing = false;
+function refreshOffice() {
+  if (!link) return { status: 400, body: '건물에 연결된 사무실만 새 단장할 수 있어요' };
+  if (!existsSync(path.join(REPO, '.claude', 'autopilot', 'from-hub'))) return { status: 400, body: '건물 설치 줄로 받은 폴더만 새 단장할 수 있어요 - 이 폴더는 직접 고쳐 주세요' };
+  if (refreshing || refreshWanted) return { status: 202, body: '새 단장을 준비하고 있어요' };
+  if (runs.size) {
+    refreshWanted = true;
+    emit({ type: 'system', text: '지금 하는 일이 끝나면 사무실을 새 단장할게요 (잠깐 다시 켜져요)' }, true);
+    return { status: 202, body: '일이 끝나면 새 단장해요' };
+  }
+  startRefresh();
+  return { status: 202, body: '새 단장 중이에요' };
+}
+function startRefresh() {
+  refreshWanted = false;
+  refreshing = true;
+  emit({ type: 'system', text: '사무실 새 단장 중이에요 - 건물에서 새 직원 · 사무실을 받아 오고 잠깐 다시 켜져요' }, true);
+  const log = path.join(REPO, '.claude', 'autopilot', 'refresh.log');
+  let out = 'ignore';
+  try { out = openSync(log, 'w'); } catch { /* 기록 없이 */ }
+  // 다시 켜지는 동안 이 서버가 먼저 끝나도 살아 있게 따로 띄운다 (출력은 파일로 — 파이프면 이 서버가 끝날 때 끊긴다)
+  const child = spawn(process.execPath, ['scripts/office.mjs', 'refresh'], { cwd: REPO, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  child.on('exit', (code) => {
+    refreshing = false;
+    if (!code) return; // 잘 끝났으면 곧 새 서버가 알린다
+    let why = '';
+    try { why = readFileSync(log, 'utf8').trim().split('\n').slice(-2).join(' / '); } catch { /* 기록이 없다 */ }
+    emit({ type: 'system', text: `새 단장을 못 했어요 - ${why || `끝난 코드 ${code}`}` }, true);
+  });
+  child.unref();
+}
+function announceRefresh() {
+  let r;
+  try { r = JSON.parse(readFileSync(REFRESHED, 'utf8')); rmSync(REFRESHED); } catch { return; }
+  const added = r.added?.length ? ` 새 직원: ${r.added.join(' · ')}.` : '';
+  emit({ type: 'system', text: `사무실 새 단장을 마쳤어요.${added} 받아 온 파일 ${r.files ?? 0}개` }, true);
+}
+
 // 포트가 차 있으면(다른 폴더의 사무실이 떠 있으면) 다음 번호로 — 10번까지 (8888 → 8889 → …)
 function listen(port, left = 10) {
   usePort(port);
@@ -2225,6 +2278,7 @@ function listen(port, left = 10) {
     setInterval(fetchWeather, 30 * 60_000);
     checkDev();
     setInterval(checkDev, 10_000);
+    announceRefresh();
   };
   const onError = (err) => {
     server.off('listening', onListening); // 실패한 시도의 "뜨면 할 일" 은 버린다 (안 그러면 다음 포트에서 두 번 돈다)
