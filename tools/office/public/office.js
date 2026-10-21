@@ -1461,14 +1461,24 @@ function drawPutt(ctx) {
 }
 
 // ── 대표 자리 모니터: 만든 화면 ─────────────────────────
-// 개발 서버(node scripts/dev.mjs)가 떠 있으면 대표 책상의 듀얼 모니터가 초록으로 켜지고, 누르면 그 화면(localhost:3000 …)이 새 탭으로 열린다
-function devMonitorRect() {
+// 개발 서버(node scripts/dev.mjs)가 떠 있으면 대표 책상의 듀얼 모니터가 초록으로 켜지고, 누르면 그 화면(localhost:3000 …)이 새 탭으로 열린다.
+// 꺼져 있을 때 누르면 개발 서버를 켠다 (PC 를 껐다 켜면 꺼져 있다 — 켜지면 불이 들어온다)
+function devMonitorRect(lit = true) {
   const s = spots.get('founder');
-  if (!devServer.up || !s || s.floor !== floorNo || s.kind !== 'exec') return null;
+  if ((lit && !devServer.up) || !s || s.floor !== floorNo || s.kind !== 'exec') return null;
   if (s.dir === 'right') { const c = Math.round(s.len / 2); return { x: s.x + 22, y: s.y + c - 23, w: 14, h: 46 }; } // 옆으로 앉는 책상: 모니터 둘이 세로로
   return { x: s.x + 8, y: s.y + 2, w: 32, h: 14 };
 }
-const devMonitorAt = (x, y) => { const r = devMonitorRect(); return Boolean(r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h); };
+const devMonitorAt = (x, y) => { const r = devMonitorRect(false); return Boolean(r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h); };
+let devAsked = 0; // 켜 달라고 누른 때 — 2분 안에 또 누르면 기다리라고만
+async function openDevScreen() {
+  if (devServer.up) { window.open(`http://localhost:${devServer.web}`, '_blank', 'noopener'); return; }
+  if (Date.now() - devAsked < 120_000) { addMessage({ type: 'system', text: '화면을 켜는 중이에요 - 켜지면 모니터에 불이 들어와요' }); return; }
+  devAsked = Date.now();
+  addMessage({ type: 'system', text: '만든 화면(개발 서버)을 켜는 중이에요 - 1분쯤 걸려요. 켜지면 모니터에 불이 들어와요' });
+  const res = await api('/dev/start', {});
+  if (res.status >= 400) { devAsked = 0; addMessage({ type: 'system', text: await res.text() }); }
+}
 function drawDevMonitor(ctx, now) {
   const r = devMonitorRect();
   if (!r) return;
@@ -4783,7 +4793,7 @@ $('scene').addEventListener('mousemove', (e) => {
   setHover(personAt(p.x, p.y));
   const monitor = devMonitorAt(p.x, p.y);
   $('scene').style.cursor = phoneAt(p.x, p.y) || monitor ? 'pointer' : '';
-  $('scene').title = monitor ? `만든 화면 열기 · localhost:${devServer.web}` : '';
+  $('scene').title = !monitor ? '' : devServer.up ? `만든 화면 열기 · localhost:${devServer.web}` : '만든 화면 켜기 (개발 서버)';
 });
 $('scene').addEventListener('mouseleave', () => setHover(null));
 // ── 층 탭: 외부 · 로비 · 사무실 ─────────────────────────
@@ -4875,7 +4885,7 @@ $('scene').addEventListener('click', (e) => {
   const p = worldAt(e);
   const phone = phoneAt(p.x, p.y);
   if (phone) { openPhone(phone); return; }
-  if (devMonitorAt(p.x, p.y)) { window.open(`http://localhost:${devServer.web}`, '_blank', 'noopener'); return; } // 대표 자리 모니터 → 만든 화면
+  if (devMonitorAt(p.x, p.y)) { openDevScreen(); return; } // 대표 자리 모니터 → 만든 화면 (꺼져 있으면 켠다)
   closePhone();
   const id = personAt(p.x, p.y);
   if (id) openProfile(id);

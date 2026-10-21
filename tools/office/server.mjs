@@ -2005,6 +2005,8 @@ async function handlePost(pathname, body, res, req = null) {
       return send(res, resetPassword(req, body));
     case '/admin/remove':
       return send(res, removeMember(req, body));
+    case '/dev/start':
+      return send(res, startDev());
     case '/chat': {
       if (NO_STAFF) return reply(res, 403, '직원이 없는 사무실이에요. 이 폴더의 .claude 가 지워져서 일을 맡길 수 없어요');
       const text = String(body.text ?? '').trim().slice(0, 8000);
@@ -2187,6 +2189,28 @@ async function checkDev() {
     dev = next;
     emit({ type: 'dev', ...dev });
   }
+}
+
+// 꺼진 모니터를 누르면 개발 서버를 켠다 — PC 를 껐다 켰거나 이어서 하는 중이면 화면이 꺼져 있다 (개미들은 검사만 하고 화면은 띄우지 않는다).
+// scripts/dev.mjs 가 둘 다 띄우고 2분 안에 끝난다. 켜지면 모니터에 불, 못 켜면 그 까닭(로그 끝)을 채팅에
+let devStarting = false;
+function startDev() {
+  if (dev.up) return asJson({ up: true, web: dev.web });
+  if (!existsSync(path.join(REPO, 'scripts', 'dev.mjs'))) return { status: 404, body: '이 프로젝트에는 화면을 켜는 스크립트(scripts/dev.mjs)가 없어요' };
+  if (devStarting) return { status: 202, body: '켜는 중이에요' };
+  devStarting = true;
+  let out = '';
+  const child = spawn(process.execPath, ['scripts/dev.mjs'], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  for (const s of [child.stdout, child.stderr]) s.on('data', (b) => { out = (out + b).slice(-4000); });
+  const done = async (code) => {
+    devStarting = false;
+    await checkDev();
+    if (dev.up) emit({ type: 'system', text: `만든 화면을 켰어요 - 대표 자리 모니터를 누르면 열려요 (localhost:${dev.web})` }, true);
+    else emit({ type: 'system', text: `화면을 켜지 못했어요${code ? ` (끝난 코드 ${code})` : ''} - ${out.trim().split('\n').slice(-3).join(' / ') || '까닭을 못 받았어요'}` }, true);
+  };
+  child.on('error', () => done(-1));
+  child.on('close', (code) => done(code));
+  return { status: 202, body: '켜는 중이에요' };
 }
 
 // 포트가 차 있으면(다른 폴더의 사무실이 떠 있으면) 다음 번호로 — 10번까지 (8888 → 8889 → …)

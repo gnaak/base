@@ -51,7 +51,7 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
 
 `PROGRESS.md` 에서 ✅ · ❌ 가 아닌 첫 phase (phase 0 "준비"는 사람이 할 일이라 건너뛴다).
 
-1. `PROGRESS.md` 그 phase 를 `- 상태: 🔄 진행중`
+1. `PROGRESS.md` 그 phase 를 `- 상태: 🔄 진행중` · `node scripts/dev.mjs` 포그라운드로 (떠 있으면 주소만 — PC 를 껐다 켰거나 이어 가는 창이면 화면이 꺼져 있다)
 2. **읽기** — `PROJECT.md` 의 그 phase(목표 · 기능 · 페이지 · 설정값 · 모듈 · 완료 기준 · 개발에서 다룰 것),
    `PRD/02_PRD.md` 의 그 F-ID, `PRD/03_PAGE.md` 의 그 P-ID, phase 1 이면 `PRD/04_DESIGN.md`
 3. **구현** — 2 에서 읽었으니 **탐색 에이전트(be-researcher · fe-researcher)를 부르지 않는다**:
