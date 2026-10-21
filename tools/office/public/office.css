@@ -439,6 +439,9 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .btn.main { background: var(--main); color: var(--main-text); border-color: var(--main); }
 .btn.bad { color: var(--bad); }
 .btn:disabled { opacity: 0.45; cursor: default; filter: none; }
+/* 보내기 ▷ ↔ 중지 ■ — 아이콘만, 정사각 */
+.send-btn { width: 32px; padding: 0; display: inline-grid; place-items: center; }
+.send-btn svg { display: block; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 @keyframes bob { 50% { transform: translate(-50%, calc(-100% - 2px)); } }

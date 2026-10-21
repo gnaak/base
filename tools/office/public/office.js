@@ -2675,7 +2675,7 @@ function openMeModal(first = false) {
 // 건물 서버: 일 맡기기 · 결재 · 다시 켜기 · 데이터를 감춘다
 function applyHub() {
   const on = Boolean(hubRoom?.online); // 내 PC 사무실이 붙어 있으면 여기서 일을 맡긴다 (내 PC 로 넘어간다)
-  for (const id of ['reset', 'stop']) if (hub) $(id).disabled = !on;
+  if (hub) $('reset').disabled = !on;
   composerMode = '';
   syncComposer(); // 채팅 칸은 서 있는 곳에 따라 (로비 채팅 · 일 맡기기)
   $('restart-btn').hidden = hub; // 건물 서버는 다시 켜지 않는다 (내 PC 사무실은 그 PC 에서)
@@ -4280,8 +4280,8 @@ function setBusy(on, count = 0, since = 0) {
   busy = on;
   queued = count;
   busySince = on ? since || busySince || Date.now() : 0;
-  $('stop').disabled = !on;
-  $('reset').disabled = on;
+  $('reset').disabled = on; // 일하는 중엔 새 대화 못 연다
+  renderSendBtn(); // 보내기 ▷ ↔ 중지 ■
   updateHud();
   updateProgressHead();
 }
@@ -4292,7 +4292,7 @@ function handle(event) {
     case 'hello': {
       const first = !org;
       org = event.org;
-      for (const id of ['input', 'send', 'reset', 'stop']) $(id).disabled = Boolean(org.noStaff); // 직원이 없는 사무실 (.claude 가 지워진 폴더) — 맡길 데가 없다
+      for (const id of ['input', 'send', 'reset']) $(id).disabled = Boolean(org.noStaff); // 직원이 없는 사무실 (.claude 가 지워진 폴더) — 맡길 데가 없다
       $('input').placeholder = org.noStaff ? '직원이 없는 사무실이에요' : '';
       if (org.company?.name) { // 회사 이름은 staff.json 에서
         document.title = org.company.name;
@@ -4724,6 +4724,22 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => keys.clear());
 $('input').addEventListener('focus', () => keys.clear());
 
+// 보내기 단추 — Claude Code 처럼 ▷(보내기) ↔ ■(중지) 하나로. 일하는 중엔 ■ 를 누르면 멈추고, 엔터는 언제나 보낸다(큐에 쌓인다)
+const ICON_SEND = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+const ICON_STOP = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>';
+function renderSendBtn() {
+  const b = $('send');
+  if (!b) return;
+  b.innerHTML = busy ? ICON_STOP : ICON_SEND;
+  b.classList.toggle('stopping', busy);
+  b.title = busy ? '중지' : '보내기';
+  b.setAttribute('aria-label', busy ? '중지' : '보내기');
+}
+$('send').addEventListener('click', () => {
+  if (busy) api('/stop'); // 일하는 중엔 중지
+  else $('composer').requestSubmit(); // 아니면 보낸다
+});
+
 $('composer').addEventListener('submit', async (e) => {
   e.preventDefault();
   const input = $('input');
@@ -4731,9 +4747,8 @@ $('composer').addEventListener('submit', async (e) => {
   if (!text) return;
   input.value = '';
   lastPrefill = '';
-  input.blur(); // 보내고 나면 Esc 처럼 채팅 칸에서 빠져나와 바로 걷는다
-  document.activeElement?.blur?.(); // 보내기 단추로 보냈을 때
   showTab('desk');
+  input.focus(); // 보낸 뒤에도 채팅 칸을 활성으로 — 바로 다음 말을 이어 쓸 수 있다 (걸으려면 Esc)
   if (inLobbyChat()) { // 건물의 로비 · 밖: 같이 있는 사람에게만 (Claude 에게 가지 않는다)
     const res = await api('/say', { text, floor: player.floor });
     if (!res.ok) addMessage({ type: 'system', text: `못 보냈어요 · ${await res.text()}` });
@@ -4751,7 +4766,7 @@ $('input').addEventListener('keydown', (e) => {
   }
 });
 
-$('stop').addEventListener('click', () => api('/stop'));
+renderSendBtn(); // 처음엔 ▷ (보내기)
 
 // 화면 밝기: 다크(기본) · 라이트. 이 브라우저에 기억한다 (사무실 그림은 그대로, 둘레 · 대표 책상만 바뀐다)
 const THEME_KEY = 'office-theme';
