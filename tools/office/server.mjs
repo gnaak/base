@@ -793,17 +793,64 @@ function dropDatabases(names) {
 }
 // PROGRESS.md (plan 스킬 양식): "## phase N: 이름" 아래 "- 상태: ⬜ 대기 / 🔄 진행중 / ✅ 완료 / ❌ 실패".
 // 몇 개 끝났는지와 지금 phase — 진행중 > 실패 > 첫 대기 순 (다 끝났으면 now 없음). 기획 전이면 null
-function stageOf() {
+function readPhases() {
   let text = '';
-  try { text = readFileSync(path.join(REPO, 'PROGRESS.md'), 'utf8'); } catch { return null; }
-  const phases = [...text.matchAll(/^##\s*phase\s*(\d+)\s*[:：]\s*(.+?)\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/gim)].map(([, n, title, body]) => {
+  try { text = readFileSync(path.join(REPO, 'PROGRESS.md'), 'utf8'); } catch { return []; }
+  return [...text.matchAll(/^##\s*phase\s*(\d+)\s*[:：]\s*(.+?)\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/gim)].map(([, n, title, body]) => {
     const s = body.match(/상태\s*:\s*(.+)/)?.[1] ?? '';
     const state = /✅|완료/.test(s) ? 'done' : /🔄|진행/.test(s) ? 'doing' : /❌|실패/.test(s) ? 'failed' : 'todo';
     return { n: Number(n), name: title.slice(0, 40), state };
   });
+}
+function stageOf() {
+  const phases = readPhases();
   if (!phases.length) return null;
   const now = phases.find((p) => p.state === 'doing') ?? phases.find((p) => p.state === 'failed') ?? phases.find((p) => p.state === 'todo') ?? null;
   return { done: phases.filter((p) => p.state === 'done').length, total: phases.length, now };
+}
+
+// 단계별 진행 — PROGRESS.md 의 phase 에 "[개발] N단계 …" 커밋 시각을 맞춰 걸린 시간(이전 단계 끝 → 이 단계 끝)과 그동안의 토큰을 낸다 (데이터 탭 "단계")
+let phaseGitCache = null;
+function phaseCommits() {
+  if (phaseGitCache && Date.now() - phaseGitCache.at < 60_000) return Promise.resolve(phaseGitCache.data);
+  return new Promise((resolve) => {
+    execFile('git', ['log', '-n', '500', '--format=%ct\t%s'], { cwd: REPO, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, out) => {
+      const ended = new Map(); // phase n -> 그 단계를 끝낸(커밋한) 시각(ms)
+      let planAt = 0;
+      let firstAt = 0;
+      if (!err) for (const line of out.split('\n')) {
+        const tab = line.indexOf('\t');
+        if (tab < 0) continue;
+        const at = Number(line.slice(0, tab)) * 1000;
+        if (!at) continue;
+        firstAt = at; // git log 는 최신부터 — 마지막 줄(가장 오래된 커밋)로 끝난다
+        const subject = line.slice(tab + 1);
+        const m = subject.match(/^\[개발\]\s*(\d+)\s*단계/); // "[개발] N단계 - …" · "[개발] N단계 ❌ - …"
+        if (m) { const n = Number(m[1]); if (!ended.has(n)) ended.set(n, at); } // 가장 최근(처음 만난) 것 — 다시 돌렸어도 마지막 커밋
+        else if (/^\[기획\]/.test(subject) && !planAt) planAt = at; // 가장 최근 기획 — 1단계 시작점
+      }
+      const data = { ended, startAt: planAt || firstAt };
+      phaseGitCache = { at: Date.now(), data };
+      resolve(data);
+    });
+  });
+}
+async function phaseStats() {
+  const phases = readPhases().sort((a, b) => a.n - b.n);
+  if (!phases.length) return null;
+  const { ended, startAt } = await phaseCommits();
+  const now = Date.now();
+  const runs = stats.runs ?? [];
+  let prevEnd = startAt;
+  return phases.map((p) => {
+    const endedAt = ended.get(p.n) ?? null;
+    const from = prevEnd;
+    const to = endedAt ?? (p.state === 'doing' ? now : null);
+    const ms = from && to ? Math.max(0, to - from) : null;
+    const tokens = from && to ? runs.filter((r) => r.at >= from && r.at <= to).reduce((n, r) => n + (r.tokens || 0), 0) : 0;
+    if (endedAt) prevEnd = endedAt;
+    return { n: p.n, name: p.name, state: p.state, ms, tokens, running: p.state === 'doing' };
+  });
 }
 // 건물 설치 줄(install.ps1 · install.sh)이 받은 폴더에 남기는 표시 — 건물 화면의 "프로젝트 지우기" 는 이 폴더만 지운다
 const FROM_HUB = path.join(REPO, '.claude', 'autopilot', 'from-hub');
@@ -1828,7 +1875,7 @@ async function run(lane, text, target, scene) {
       });
     } else if (hasAgent) options.agent = agentOf(s); // 그 직원이 세션 주인이 된다
     // 스킬은 있지만 에이전트 파일이 없는 직원(경비개미 = security) — 실장을 거치지 않고 claude_code 세션으로 그 스킬을 직접 돌린다
-    else if (s) { // 스킬 든 직원(경비개미) — claude_code 세션으로 그 스킬을 직접. model 을 정해 두면 그 모델로 (경비개미는 승인받은 보안 점검이라 sonnet — opus 5.5 안전장치가 과하게 막는다)
+    else if (s) { // 스킬 든 직원(경비개미) — claude_code 세션으로 그 스킬을 직접. model 을 정해 두면 그 모델로 — 별칭(sonnet · opus) 아니면 정식 ID (경비개미는 승인받은 보안 점검이라 claude-opus-4-8 — opus 5.5 안전장치가 과하게 막는다)
       options.systemPrompt = { type: 'preset', preset: 'claude_code', append: `${OFFICE_NOTE}\n\n${personaNote(s.id)}\n맡은 일은 네 담당 스킬로 직접 처리한다: ${s.skills.map((k) => `/${k}`).join(' · ')}.${s.brief ? `\n${s.brief}` : ''}` };
       if (s.model) options.model = s.model;
     }
@@ -1896,7 +1943,8 @@ async function handleGet(pathname, params) {
   }
   if (pathname === '/stats' || pathname === '/git') { // 데이터 탭
     if (HUB) return { status: 403, body: '건물 서버에는 없어요' };
-    return asJson(pathname === '/git' ? await gitStats() : { ...stats, spans: stats.spans.filter((s) => s.start > Date.now() - 2 * 86_400_000), usage });
+    if (pathname === '/git') return asJson(await gitStats());
+    return asJson({ ...stats, spans: stats.spans.filter((s) => s.start > Date.now() - 2 * 86_400_000), usage, phases: await phaseStats() });
   }
   if (pathname === '/profile') {
     const card = await profile(params.get('id') ?? '');

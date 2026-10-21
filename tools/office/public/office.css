@@ -331,6 +331,19 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .data-bar { position: absolute; left: 8px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--main); max-width: calc(100% - 16px); }
 .data-row.area .data-bar.plus { background: var(--ok); bottom: 5px; }
 .data-row.area .data-bar.minus { background: var(--bad); bottom: 2px; }
+/* 단계 뷰 — 작업(PRD phase)별 상태 · 걸린 시간 · 토큰 */
+.phase-list { display: flex; flex-direction: column; gap: 4px; }
+.phase-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 7px 10px; border-radius: 5px; background: var(--soft); font-size: 12px; }
+.phase-row.doing { box-shadow: inset 0 0 0 1px var(--main); } /* 지금 진행 중인 단계 */
+.phase-row.failed { box-shadow: inset 0 0 0 1px var(--bad); }
+.phase-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.phase-ic { flex: none; font-size: 12px; }
+.phase-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phase-row.todo .phase-name { color: var(--sub); }
+.phase-meta { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.phase-time { color: var(--text-2); }
+.phase-row.doing .phase-time { color: var(--main); }
+.phase-tok { color: var(--faint); }
 .pills { display: flex; flex-wrap: wrap; gap: 4px; }
 .pill { padding: 2px 8px; border-radius: 10px; background: var(--chip-bg); font-size: 11px; }
 .tl { display: flex; flex-direction: column; gap: 3px; }
