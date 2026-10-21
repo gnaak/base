@@ -491,6 +491,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .phone-menu strong { font-size: 11px; color: var(--sub); font-weight: 600; }
 .phone-menu button { text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; background: var(--btn-2); color: inherit; font: inherit; cursor: pointer; }
 .phone-menu button:hover { background: var(--btn-2-hover); }
+.phone-menu button:focus { outline: none; background: var(--btn-2-hover); box-shadow: inset 0 0 0 1px var(--main); } /* 방향키로 고른 것 */
 
 /* 창(비밀번호 · 캐릭터 · 내 PC · 층별 안내) 안: 단추를 누르거나 글을 고를 때 하얗게 뜨지 않게 */
 .gate-modal .btn:not(.main):hover { background: var(--btn-2-hover); filter: none; }

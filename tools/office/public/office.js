@@ -399,7 +399,7 @@ function act(down = false) {
   if (down) return;
   if (target.kind === 'phone') {
     if ($('phone-menu')) closePhone();
-    else openPhone(phoneBox(player.floor), true);
+    else openPhone(phoneBox(player.floor));
     return;
   }
   if (target.kind === 'use') {
@@ -2733,6 +2733,8 @@ function openSettings() {
   menu.style.top = `${r.bottom + 6}px`;
   menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
   document.body.append(menu);
+  menuKeys(menu);
+  menu.querySelector('button')?.focus();
 }
 
 // 사무실 새 단장 — 내 PC 사무실이 건물의 새 템플릿(직원 · 사무실 그림)을 받아 덮고 다시 켠다. 일하는 중이면 끝난 뒤에 (진행은 채팅에)
@@ -4879,7 +4881,7 @@ const PHONE_CALLS = [
   { label: '청소개미 부르기', hint: '안 쓰는 파일을 찾아 치워요 (커밋은 안 해요)', text: '청소개미, 안 쓰는 파일 한 번 정리해 줘' },
   { label: '경비개미 부르기', hint: '보안 취약점을 점검해요 (남의 사이트는 동의서부터)', text: '실장, 경비개미 보내서 보안 점검 한 번 돌아 줘' }, // "경비개미, …" 는 잡담(talk)으로 간다 — 점검은 실장이 security 스킬로
 ];
-function openPhone(box, focus = false) {
+function openPhone(box) {
   closePhone();
   const menu = el('div', 'phone-menu');
   menu.id = 'phone-menu';
@@ -4899,9 +4901,24 @@ function openPhone(box, focus = false) {
   menu.style.left = `${(box.x + box.w + 4) * scale}px`;
   menu.style.top = `${box.y * scale}px`;
   $('overlay').append(menu);
-  if (focus) menu.querySelector('button')?.focus(); // E 로 열었으면 Enter 로 바로 건다
+  menuKeys(menu);
+  menu.querySelector('button')?.focus(); // 열면 첫 단추에 — 방향키로 고르고 Enter 로 건다
 }
 function closePhone() { $('phone-menu')?.remove(); }
+
+// 작은 메뉴(전화 · 설정)를 방향키로 — 위아래(W · S 도)로 고르고 Enter 로 누른다. 메뉴에 있는 동안 방향키는 걷지 않는다
+function menuKeys(menu) {
+  menu.addEventListener('keydown', (e) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, KeyS: 1, KeyD: 1, ArrowUp: -1, ArrowLeft: -1, KeyW: -1, KeyA: -1 }[e.code];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const btns = [...menu.querySelectorAll('button:not(:disabled)')];
+    const i = btns.indexOf(document.activeElement);
+    const next = i < 0 ? (step > 0 ? 0 : btns.length - 1) : (i + step + btns.length) % btns.length; // 끝에서 넘어가면 처음으로
+    btns[next]?.focus();
+  });
+}
 
 $('scene').addEventListener('click', (e) => {
   const p = worldAt(e);
