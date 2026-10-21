@@ -1597,7 +1597,8 @@ function canUseTool(ctx) {
 // ── 질문 (AskUserQuestion) ─────────────────────────────
 // 직원이 선택지로 물으면 결재가 아니라 대표 책상에 질문 카드 — VS Code 처럼 선택지 단추 + 직접 입력.
 // 고른 답을 answers(질문 글 → 답)로 돌려준다. 묻고 답한 것은 채팅에 남긴다 — 비밀번호를 묻는 질문의 답만 가린다
-const secretQuestion = (q) => /비밀번호|비번|암호|패스워드|password|passphrase|토큰|token|secret|시크릿|(^|\s|api)키(?!보드)|\bkeys?\b|credential|접속 ?정보|웹후크|webhook/i.test(`${q.header} ${q.question}`);
+// 답을 가릴 질문(비밀번호 · 토큰 · 키 …). "키" 는 신장(키/몸무게 · 자녀 키)도 돼서, 암호키 뜻일 때(앞에 수식어가 붙을 때)만 — 키주 같은 제품 질문이 가려지지 않게
+const secretQuestion = (q) => /비밀번호|비번|암호|패스워드|password|passphrase|토큰|token|secret|시크릿|credential|접속 ?정보|웹훅|웹후크|webhook|\bkeys?\b|(api|access|auth|secret|private|public|session|인증|공개|개인|서명|세션|액세스|엑세스|시크릿|비밀|암호)[\s_-]*키(?!보드)/i.test(`${q.header} ${q.question}`);
 function askQuestions(ctx, input, signal) {
   const id = randomUUID();
   const by = recentTool.get(toolKey('AskUserQuestion', input)) ?? ctx.main;
