@@ -19,16 +19,19 @@ $ARGUMENTS
 
 변경분이 비어 있으면 그렇게 보고하고 끝낸다 (`full` 을 권한다).
 
-## 1. 기계 검사 — 메인이 직접
+## 1. 기계 검사 — 메인이 직접 (독립인 것은 병렬로)
 
 루트 `CLAUDE.md` 의 검증 명령. 변경분 대상이면 바뀐 쪽만 (backend / frontend / infra / `.claude/hooks` · `scripts`).
 
-- backend 가 바뀌었으면 ruff 와 `pytest` 둘 다
-- `npm run e2e` — `frontend/` · `backend/` 가 바뀌었거나 `full` 이면. E2E DB(`db_base_e2e`)가 없으면 `frontend/CLAUDE.md` "E2E" 의 처음 한 번을 안내하고 이 줄만 건너뛴다
-- `terraform test` — `infra/` 가 바뀌었고 배포를 앞뒀으면. 무인 실행에선 빼고 CI(push 마다 돈다)에 맡긴다
-- **`quick`** — 빌드 · E2E 는 빼고 린트 · 타입 · 단위 테스트만. 화면 흐름 · 앞 phase 를 깬 건 마무리의 `full` 이 잡는다
+**backend 검사와 frontend 검사는 서로 독립이라 한 메시지에서 병렬로 돌린다** — Bash 를 따로따로(+2 · 4 의 에이전트도 같은 메시지에) 띄우고 결과를 모아 보고한다. 묶음:
 
-실패하면 실패한 명령 · 첫 에러를 그대로 보고에 넣고 다음 단계도 계속한다 (한 번에 다 보이게).
+- backend (바뀌었으면): `cd backend && uv run ruff check . && uv run pytest` — Bash 하나
+- frontend 빠른 것: `cd frontend && npm run check:types && npm run lint && npm test && npm run build` — Bash 하나
+- **E2E**: `cd frontend && npm run e2e` — 제일 긴 것(5분)이라 **따로 한 Bash 로 같이 띄워** 위 검사 · 에이전트와 겹친다. `frontend/` · `backend/` 가 바뀌었거나 `full` 이면. 전용 포트(3100/8100) · `db_base_e2e` 라 보던 개발 서버와 안 부딪힌다. DB 가 없으면 `frontend/CLAUDE.md` "E2E" 의 처음 한 번을 안내하고 이 줄만 건너뛴다 (E2E 자체는 로그인 빈도 제한 때문에 `workers: 1` — 내부는 한 줄로 돈다)
+- `terraform test` — `infra/` 가 바뀌었고 배포를 앞뒀으면. 무인 실행에선 빼고 CI(push 마다 돈다)에 맡긴다
+- **`quick`** — 빌드 · E2E 는 빼고 린트 · 타입 · 단위 테스트만(backend · frontend 병렬). 화면 흐름 · 앞 phase 를 깬 건 마무리의 `full` 이 잡는다
+
+실패하면 실패한 명령 · 첫 에러를 그대로 보고에 넣고 다음 단계도 계속한다 (한 번에 다 보이게). 한 묶음이 실패해도 다른 병렬 묶음은 끝까지 돌린다.
 
 ## 2. 보안 검토 — `sec-reviewer` (`quick` 이면 건너뛴다)
 
