@@ -829,28 +829,44 @@ function phaseCommits() {
         if (m) { const n = Number(m[1]); if (!ended.has(n)) ended.set(n, at); } // 가장 최근(처음 만난) 것 — 다시 돌렸어도 마지막 커밋
         else if (/^\[기획\]/.test(subject) && !planAt) planAt = at; // 가장 최근 기획 — 1단계 시작점
       }
-      const data = { ended, startAt: planAt || firstAt };
+      const data = { ended, planAt, firstAt };
       phaseGitCache = { at: Date.now(), data };
       resolve(data);
     });
   });
 }
+// 기획(/plan) 단계 — PROGRESS.md 가 있으면 기획은 끝난 것. 없으면 PRD 산출물로 어디까지 왔는지 (리서치 → 기획서 → 페이지 맵 → 디자인)
+function planningStage(hasPhases) {
+  if (hasPhases) return { state: 'done' };
+  const has = (p) => existsSync(path.join(REPO, p));
+  for (const [p, step] of [['PRD/04_DESIGN.md', '디자인'], ['PRD/03_PAGE.md', '페이지 맵'], ['PRD/02_PRD.md', '기획서'], ['PRD/01_research', '리서치'], ['PRD/00_brief.md', '인터뷰 정리']]) {
+    if (has(p)) return { state: 'doing', step };
+  }
+  return { state: 'none' }; // 아직 기획 시작 전
+}
 async function phaseStats() {
   const phases = readPhases().sort((a, b) => a.n - b.n);
-  if (!phases.length) return null;
-  const { ended, startAt } = await phaseCommits();
+  const plan = planningStage(phases.length > 0);
+  if (!phases.length && plan.state === 'none') return null;
+  const { ended, planAt, firstAt } = await phaseCommits();
   const now = Date.now();
   const runs = stats.runs ?? [];
-  let prevEnd = startAt;
-  return phases.map((p) => {
+  const tok = (from, to) => (from && to ? runs.filter((r) => r.at >= from && r.at <= to).reduce((n, r) => n + (r.tokens || 0), 0) : 0);
+  const rows = [];
+  if (plan.state !== 'none') { // 기획 행 (맨 위) — 개발 전 리서치 · 기획서 단계
+    const to = plan.state === 'done' ? planAt || firstAt : now;
+    const ms = firstAt && to ? Math.max(0, to - firstAt) : null;
+    rows.push({ n: null, name: plan.step ? `기획 · ${plan.step}` : '기획', state: plan.state, ms, tokens: tok(firstAt, to), running: plan.state === 'doing' });
+  }
+  let prevEnd = planAt || firstAt;
+  for (const p of phases) {
     const endedAt = ended.get(p.n) ?? null;
-    const from = prevEnd;
     const to = endedAt ?? (p.state === 'doing' ? now : null);
-    const ms = from && to ? Math.max(0, to - from) : null;
-    const tokens = from && to ? runs.filter((r) => r.at >= from && r.at <= to).reduce((n, r) => n + (r.tokens || 0), 0) : 0;
+    const ms = prevEnd && to ? Math.max(0, to - prevEnd) : null;
+    rows.push({ n: p.n, name: p.name, state: p.state, ms, tokens: tok(prevEnd, to), running: p.state === 'doing' });
     if (endedAt) prevEnd = endedAt;
-    return { n: p.n, name: p.name, state: p.state, ms, tokens, running: p.state === 'doing' };
-  });
+  }
+  return rows;
 }
 // 건물 설치 줄(install.ps1 · install.sh)이 받은 폴더에 남기는 표시 — 건물 화면의 "프로젝트 지우기" 는 이 폴더만 지운다
 const FROM_HUB = path.join(REPO, '.claude', 'autopilot', 'from-hub');

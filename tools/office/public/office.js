@@ -3846,7 +3846,7 @@ function phaseView(d) {
   for (const p of phases) {
     const row = el('div', `phase-row ${p.state}`);
     const head = el('div', 'phase-head');
-    head.append(el('span', 'phase-ic', ICON[p.state] ?? '⬜'), el('span', 'phase-name', `${p.n}. ${p.name}`));
+    head.append(el('span', 'phase-ic', ICON[p.state] ?? '⬜'), el('span', 'phase-name', p.n == null ? p.name : `${p.n}. ${p.name}`)); // 기획 행은 번호 없이
     const meta = el('div', 'phase-meta');
     meta.append(el('span', 'phase-time', p.ms != null ? (p.running ? `${dur(p.ms)}째` : dur(p.ms)) : '—'));
     if (p.tokens) meta.append(el('span', 'phase-tok', `${fmt(p.tokens)} 토큰`));

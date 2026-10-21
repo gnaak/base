@@ -332,8 +332,8 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .data-row.area .data-bar.plus { background: var(--ok); bottom: 5px; }
 .data-row.area .data-bar.minus { background: var(--bad); bottom: 2px; }
 /* 단계 뷰 — 작업(PRD phase)별 상태 · 걸린 시간 · 토큰 */
-.phase-list { display: flex; flex-direction: column; gap: 4px; }
-.phase-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 7px 10px; border-radius: 5px; background: var(--soft); font-size: 12px; }
+.phase-list { display: flex; flex-direction: column; gap: 7px; margin-top: 2px; }
+.phase-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 11px 12px; border-radius: 7px; background: var(--soft); font-size: 12px; }
 .phase-row.doing { box-shadow: inset 0 0 0 1px var(--main); } /* 지금 진행 중인 단계 */
 .phase-row.failed { box-shadow: inset 0 0 0 1px var(--bad); }
 .phase-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
