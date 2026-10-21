@@ -4879,7 +4879,8 @@ function phoneAt(wx, wy) {
 
 const PHONE_CALLS = [
   { label: '청소개미 부르기', hint: '안 쓰는 파일을 찾아 치워요 (커밋은 안 해요)', text: '청소개미, 안 쓰는 파일 한 번 정리해 줘' },
-  { label: '경비개미 부르기', hint: '보안 취약점을 점검해요 (남의 사이트는 동의서부터)', text: '경비개미, 보안 점검 한 번 돌아 줘' }, // 경비개미는 스킬(security)을 든 직원이라 실장을 거치지 않고 바로 점검한다
+  // 경비개미는 바깥 사이트 담당 — 대상 사이트가 있어야 해서 바로 보내지 않고 입력칸에 채워 준다 (사람이 주소를 넣고 보낸다)
+  { label: '경비개미 부르기', hint: '바깥 사이트 보안 점검 (서면 동의 받은 곳만)', text: '경비개미, (사이트 주소) 보안 점검 나가 줘 - 서면 동의 받았음', prefill: true },
 ];
 function openPhone(box) {
   closePhone();
@@ -4892,6 +4893,7 @@ function openPhone(box) {
     btn.title = call.hint;
     btn.addEventListener('click', async () => {
       closePhone();
+      if (call.prefill) { prefill(call.text); return; } // 대상을 적어야 하는 부름(경비개미) — 입력칸에 채워 주고 사람이 보낸다
       showTab('desk');
       const res = await api('/chat', { text: call.text, scene: sceneFor() });
       if (!res.ok) addMessage({ type: 'system', text: `못 걸었어요 · ${await res.text()}` });
