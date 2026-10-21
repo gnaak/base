@@ -3935,38 +3935,6 @@ function timelineView(d) {
   }
   return [sum, section(`오늘 ${hhmm(from)}부터 지금까지`, axis, chart, legend([['work', '일함 (개미 색)'], ['wait', '결재 · 질문으로 대표를 기다림']]))];
 }
-function filesView(d) {
-  const files = Object.entries(d.files ?? {});
-  if (!files.length) return [el('p', 'data-empty', '직원이 파일을 읽거나 고치면 여기 쌓여요')];
-  const folders = Object.create(null); // 폴더 이름이 constructor 같은 이름이어도 꼬이지 않게
-  for (const [p, f] of files) {
-    const parts = p.split('/');
-    const key = parts.length > 2 ? parts.slice(0, 2).join('/') : parts.length === 2 ? parts[0] : '(맨 위)';
-    const g = (folders[key] ??= { r: 0, e: 0, files: [] });
-    g.r += f.r;
-    g.e += f.e;
-    g.files.push([p, f]);
-  }
-  const map = el('div', 'tmap');
-  for (const [name, g] of Object.entries(folders).sort((a, b) => b[1].r + b[1].e - (a[1].r + a[1].e)).slice(0, 24)) {
-    const n = g.r + g.e;
-    const cell = el('div', 'tmap-cell');
-    cell.style.flexGrow = String(n);
-    cell.style.background = `color-mix(in srgb, var(--main) ${Math.round(18 + (g.e / Math.max(1, n)) * 70)}%, var(--soft))`; // 많이 고칠수록 진하다
-    cell.append(el('strong', '', name), el('span', '', `${n}번 · 고침 ${g.e}`));
-    cell.title = g.files.sort((a, b) => b[1].r + b[1].e - (a[1].r + a[1].e)).slice(0, 8).map(([p, f]) => `${p}  (읽음 ${f.r} · 고침 ${f.e})`).join('\n');
-    map.append(cell);
-  }
-  const list = el('div', 'data-list');
-  for (const [p, f] of files.sort((a, b) => b[1].e * 3 + b[1].r - (a[1].e * 3 + a[1].r)).slice(0, 10)) {
-    const who = Object.entries(f.by ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => whoName(id)).join(' · ');
-    const row = el('div', 'data-row');
-    row.append(el('span', 'data-name', p), el('span', 'data-num', `읽음 ${f.r} · 고침 ${f.e}`), el('small', '', who));
-    row.title = p;
-    list.append(row);
-  }
-  return [section('폴더 (넓을수록 많이 봄 · 진할수록 많이 고침)', map), section('많이 고친 파일', list)];
-}
 function gitView(g) {
   if (!g) return [el('p', 'data-empty', '불러오는 중…')];
   if (g.error) return [el('p', 'data-empty', g.error)];
@@ -4010,7 +3978,7 @@ function renderData() {
   const box = $('data');
   if (box.hidden) return;
   const chips = el('div', 'stats-range');
-  for (const [key, name] of [['tokens', '토큰'], ['timeline', '타임라인'], ['files', '코드 지도'], ['git', 'git']]) {
+  for (const [key, name] of [['tokens', '토큰'], ['timeline', '타임라인'], ['git', 'git']]) {
     const b = el('button', `chip${dataView === key ? ' active' : ''}`, name);
     b.type = 'button';
     b.onclick = () => { dataView = key; store.set('office.data.view', key); loadData(); };
@@ -4019,7 +3987,7 @@ function renderData() {
   const body = el('div', 'data-body');
   if (dataView === 'git') body.append(...gitView(dataGit));
   else if (!dataStats) body.append(el('p', 'data-empty', '불러오는 중…'));
-  else body.append(...({ tokens: tokenView, timeline: timelineView, files: filesView }[dataView] ?? tokenView)(dataStats));
+  else body.append(...({ tokens: tokenView, timeline: timelineView }[dataView] ?? tokenView)(dataStats));
   box.replaceChildren(chips, body);
 }
 

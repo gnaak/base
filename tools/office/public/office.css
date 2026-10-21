@@ -341,10 +341,6 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .tl-seg.wait { top: 3px; bottom: 3px; background: var(--wait); }
 .tl-axis { position: relative; height: 14px; margin-left: 90px; font-size: 9px; color: var(--faint); }
 .tl-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-.tmap { display: flex; flex-wrap: wrap; gap: 3px; }
-.tmap-cell { flex-basis: 72px; min-width: 72px; min-height: 46px; padding: 5px 6px; border-radius: 4px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; color: var(--text); }
-.tmap-cell strong { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tmap-cell span { font-size: 10px; color: var(--text-2); }
 
 .approvals { display: flex; flex-direction: column; gap: 8px; }
 .approvals:not(:empty) { padding: 12px 16px; border-bottom: 1px solid var(--line); background: rgba(242, 184, 75, 0.08); }
