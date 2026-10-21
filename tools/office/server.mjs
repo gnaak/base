@@ -1190,6 +1190,19 @@ function trim(map, max) {
   while (map.size > max) map.delete(map.keys().next().value);
 }
 
+// 스킬 개미(검사개미 · 배포개미 …)는 스킬이 긴 run(autopilot)에 묶여, 한 번 쓰면 run 끝까지 "일하는 중"으로 남는다
+// (스킬은 inline 이라 끝을 알리는 신호가 없다). 스킬은 길어야 몇 분이니, 15분 넘게 열린 스킬 막대는 끝난 것으로 보고 닫는다.
+// 다시 쓰면 그 스킬 키가 새로 열려 막대도 다시 뜬다. agent: 키(에이전트로 도는 직원)는 SubagentStop 이 닫으니 건드리지 않는다
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, keys] of active) {
+    if (!STAFF.get(id)?.skills?.length) continue; // 스킬 개미만
+    const span = openSpans.get(`${id}:work`);
+    if (!span || now - span.start < 15 * 60_000) continue;
+    for (const key of [...keys]) if (key.startsWith('skill:')) stopWork(id, key);
+  }
+}, 60_000).unref();
+
 // ── 직접 부르기 ─────────────────────────────────────
 // "깐깐개미 과장, …" "기획팀 깐깐개미 과장, …"처럼 직원 이름으로 시작하면 그 직원에게 바로 간다.
 // 팀 이름만 부르거나("기획팀, …") 실장을 부르면 실장이 나눠 맡긴다.
