@@ -361,7 +361,6 @@ function talkText(id) {
   const state = people.get(id);
   if (!state) return '';
   const { person } = state;
-  if (id === 'chief') return '실장, ';
   if (id === 'temp') return '';
   return `[${person.name}] `; // 말 걸기: [안내개미] … — 서버가 이 머리로 그 직원에게 바로 보낸다
 }
@@ -3321,7 +3320,7 @@ function buildOverlay() {
     const tag = el('button', 'dept-tag', name);
     tag.type = 'button';
     tag.style.setProperty('--dept', color);
-    tag.title = `${name}에 일 맡기기 (실장이 나눠 맡깁니다)`;
+    tag.title = `${name}\n누르면 이 팀에 일 맡기기 · 실장이 나눠 맡겨요`;
     tag.onclick = () => prefill(`${name}, `);
     overlay.append(tag);
     overlayItems.push({ node: tag, x, y, anchor: 'left' });
@@ -4864,7 +4863,7 @@ try { theme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } 
 function applyTheme() { // 아이콘은 CSS 가 바꾼다 (다크면 해 · 라이트면 달)
   document.documentElement.dataset.theme = theme;
   const tip = theme === 'light' ? '다크 모드로' : '라이트 모드로';
-  $('theme-btn').dataset.tip = tip;
+  $('theme-btn').dataset.tip = `화면 밝기\n${tip} 바꿔요`;
   $('theme-btn').setAttribute('aria-label', tip);
 }
 applyTheme();
@@ -5605,28 +5604,52 @@ setAdminFolded(store.get('office.admin.folded') === '1');
 $('settings-btn').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(); });
 document.addEventListener('click', (e) => { if (!e.target.closest?.('#settings-menu')) closeSettings(); });
 
-// 커스텀 호버 말풍선 — 브라우저 기본 툴팁(title) 대신 (우측 위 아이콘 줄 등 data-tip 가 붙은 것). 위 줄 아이콘은 아래로 뜬다
+// 커스텀 호버 말풍선 — 브라우저 기본 툴팁(title)은 쓰지 않는다. 화면 어디서든 title 이 붙는 순간 data-tip 으로 옮겨(기본 툴팁이 안 뜨게)
+// 우리 말풍선으로 띄운다 — 코드 곳곳의 title 을 하나씩 고치지 않아도, 앞으로 새로 붙는 title 도 저절로. 아래 공간이 없으면 위로 뜬다
 let tipEl = null;
+let tipFor = null;
 function showTip(target) {
   const text = target.dataset.tip;
   if (!text) return;
   if (!tipEl) { tipEl = el('div', 'tip'); tipEl.hidden = true; document.body.append(tipEl); }
-  tipEl.textContent = text;
+  tipFor = target;
+  const [title, ...rest] = text.split('\n'); // 여러 줄이면 첫 줄은 굵은 제목, 나머지는 설명 (사용량 카드와 같은 모양)
+  if (rest.length) tipEl.replaceChildren(el('div', 'tip-title', title), el('div', 'tip-sub', rest.join('\n')));
+  else tipEl.textContent = text;
   tipEl.hidden = false;
   const r = target.getBoundingClientRect();
   const tr = tipEl.getBoundingClientRect();
   const left = Math.max(8, Math.min(r.left + r.width / 2 - tr.width / 2, window.innerWidth - tr.width - 8));
+  const below = r.bottom + 6 + tr.height <= window.innerHeight - 4;
   tipEl.style.left = `${Math.round(left)}px`;
-  tipEl.style.top = `${Math.round(r.bottom + 6)}px`;
+  tipEl.style.top = `${Math.round(below ? r.bottom + 6 : r.top - tr.height - 6)}px`;
 }
-const hideTip = () => { if (tipEl) tipEl.hidden = true; };
-for (const t of document.querySelectorAll('[data-tip]')) {
-  t.addEventListener('mouseenter', () => showTip(t));
-  t.addEventListener('mouseleave', hideTip);
-  t.addEventListener('focus', () => showTip(t));
-  t.addEventListener('blur', hideTip);
-  t.addEventListener('click', hideTip); // 누르면 숨긴다 (메뉴 · 창이 뜰 때 걸리적거리지 않게)
-}
+const hideTip = () => { tipFor = null; if (tipEl) tipEl.hidden = true; };
+const tipFromTitle = (n) => { // 기본 툴팁 → 우리 말풍선. 아이콘만 있는 단추는 읽어 주는 이름(aria-label)으로도 남긴다
+  const v = n.getAttribute('title');
+  n.removeAttribute('title');
+  if (!v) return;
+  n.dataset.tip = v;
+  if (!n.hasAttribute('aria-label') && !n.textContent.trim()) n.setAttribute('aria-label', v);
+  if (tipFor === n) showTip(n); // 떠 있는 중에 글이 바뀌었다
+};
+new MutationObserver((list) => {
+  for (const m of list) {
+    if (m.type === 'attributes') { if (m.target.hasAttribute?.('title')) tipFromTitle(m.target); continue; }
+    for (const n of m.addedNodes) {
+      if (n.nodeType !== 1 || n.closest?.('svg')) continue;
+      if (n.hasAttribute('title')) tipFromTitle(n);
+      for (const c of n.querySelectorAll('[title]')) if (!c.closest('svg')) tipFromTitle(c);
+    }
+  }
+}).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] });
+for (const n of document.body.querySelectorAll('[title]')) if (!n.closest('svg')) tipFromTitle(n);
+document.addEventListener('mouseover', (e) => { const t = e.target.closest?.('[data-tip]'); if (t && t !== tipFor) showTip(t); });
+document.addEventListener('mouseout', (e) => { const t = e.target.closest?.('[data-tip]'); if (t && !t.contains(e.relatedTarget)) hideTip(); });
+document.addEventListener('focusin', (e) => { const t = e.target.closest?.('[data-tip]'); if (t) showTip(t); });
+document.addEventListener('focusout', hideTip);
+document.addEventListener('pointerdown', hideTip, true); // 누르면 숨긴다 (메뉴 · 창이 뜰 때 걸리적거리지 않게)
+window.addEventListener('scroll', hideTip, true);
 setInterval(sendPresence, 150);
 clearSteps();
 

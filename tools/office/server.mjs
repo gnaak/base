@@ -1242,6 +1242,18 @@ function splitTarget(text) {
 }
 const directTarget = (text) => splitTarget(text)?.id ?? null;
 
+// 실장을 부른 말 — "[실장] …" · "실장, …". 화면엔 다른 직원처럼 [실장] 머리로 보이지만, 실장은 직접 부르는 자리(DIRECT)가 아니라
+// 메인 세션이라 줄은 그대로 실장이다 (directTarget 은 null)
+function chiefCall(text) {
+  const name = STAFF.get('chief')?.name ?? '실장';
+  const t = text.trim();
+  const tag = t.match(/^\[([^\]]{1,24})\]\s*/);
+  if (tag) return tag[1].trim() === name ? { id: 'chief', rest: t.slice(tag[0].length).trim() } : null;
+  if (!t.startsWith(name)) return null;
+  const rest = t.slice(name.length);
+  return !rest || /^[\s,.!?~·:]|^(님|아|야|씨)/.test(rest) ? { id: 'chief', rest: rest.replace(/^(님|아|야|씨)?[\s,.!?~·:]*/, '').trim() } : null;
+}
+
 // 대표의 말 뒤에 붙이는 그 직원의 지금 모습. scene은 화면이 보내 준 것(쉬러 가는 중, 대표가 옆에 있음)
 function officeNote(id, scene) {
   const s = STAFF.get(id);
@@ -2177,7 +2189,7 @@ function submit(text, scene) {
 async function run(lane, text, target, scene) {
   const ctx = { lane, main: target ?? 'chief', direct: Boolean(target), abort: new AbortController(), since: Date.now(), live: 0, liveCached: 0, tokens: 0, cached: 0, started: [], tasks: new Set() };
   // 일을 시작하기 전의 모습으로 메모를 쓴다. 실장을 부른 말에도 실장 모습을 붙인다
-  const note = target ? officeNote(target, scene) : /^실장/.test(text) ? officeNote('chief', scene) : '';
+  const note = target ? officeNote(target, scene) : chiefCall(text) || /^실장/.test(text) ? officeNote('chief', scene) : '';
   const prompt = [text, note, officeClock()].filter(Boolean).join('\n\n');
   ctx.inbox = makeInbox(userMsg(prompt)); // 일하는 중에 온 말도 이 세션으로 (submit)
   lanes.get(lane).ctx = ctx;
@@ -2580,7 +2592,7 @@ async function handlePost(pathname, body, res, req = null) {
       if (NO_STAFF) return reply(res, 403, '직원이 없는 사무실이에요. 이 폴더의 .claude 가 지워져서 일을 맡길 수 없어요');
       const text = String(body.text ?? '').trim().slice(0, 8000);
       if (!text) return reply(res, 400, '빈 메시지');
-      const hit = splitTarget(text); // 직원을 불렀으면 화면엔 [이름] 나머지 말
+      const hit = splitTarget(text) ?? chiefCall(text); // 직원(실장 포함)을 불렀으면 화면엔 [이름] 나머지 말
       emit({ type: 'chat', who: 'ceo', text, ...(hit ? { to: hit.id, body: hit.rest } : {}) }, true);
       submit(text, cleanScene(body.scene));
       return reply(res, 202, 'ok');
