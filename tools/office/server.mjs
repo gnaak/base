@@ -626,6 +626,68 @@ function sendTemplate(res) {
   createReadStream(file).pipe(res);
 }
 
+// ── 건물의 GitHub 로그인 — 내 PC 사무실이 없어도 내 GitHub 로 받을 수 있는 레포를 보여 준다 ──────
+// 건물 주인이 GitHub OAuth 앱을 한 번 등록한다 (OFFICE_GITHUB_CLIENT_ID · OFFICE_GITHUB_CLIENT_SECRET, 콜백 <건물>/github/callback).
+// 사람마다 등록하지 않는다 — 각자 승인만. 토큰은 목록(내 레포 · 조직 레포)만 받고 바로 버린다(어디에도 남기지 않는다).
+// 목록은 그 사람 화면에만 15분 둔다. state 는 그 사람 · 한 번 · 10분
+const GH_ID = process.env.OFFICE_GITHUB_CLIENT_ID ?? '';
+const GH_SECRET = process.env.OFFICE_GITHUB_CLIENT_SECRET ?? '';
+const ghStates = new Map(); // state -> { id, until }
+const ghLists = new Map(); // 사람 id -> { me, repos, at }
+function githubLoginStart(req) {
+  const a = accountOf(req);
+  if (a?.status !== 'approved') return { status: 403, body: '여왕개미님 승인 뒤에 쓸 수 있어요' };
+  if (!GH_ID || !GH_SECRET) return { status: 503, body: 'GitHub 로그인이 아직 설정 안 됐어요 (건물 주인이 OAuth 앱을 등록해야 해요)' };
+  for (const [k, v] of ghStates) if (v.until < Date.now()) ghStates.delete(k);
+  if (ghStates.size > 500) return { status: 429, body: '잠시 뒤에 다시' };
+  const state = randomBytes(16).toString('hex');
+  ghStates.set(state, { id: a.id, until: Date.now() + 10 * 60_000 });
+  const q = new URLSearchParams({ client_id: GH_ID, redirect_uri: `${originOf(req)}/github/callback`, scope: 'repo', state, allow_signup: 'false' });
+  return asJson({ url: `https://github.com/login/oauth/authorize?${q}` });
+}
+function githubMyList(req) {
+  const a = accountOf(req);
+  const l = a && ghLists.get(a.id);
+  return l && Date.now() - l.at < 15 * 60_000 ? asJson({ me: l.me, repos: l.repos }) : { status: 404, body: '없음' };
+}
+async function githubCallback(req, res, url) {
+  const page = (title, text) => { // 승인 창 — 우리 말로 알리고 저절로 닫힌다 (닫을 수 없으면 건물 첫 화면으로)
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(title)}</title>`
+      + `<body style="margin:0;display:grid;place-items:center;height:100vh;background:#161925;color:#e8e9ee;font:15px/1.6 system-ui,sans-serif;text-align:center">`
+      + `<div><strong style="font-size:17px">${escapeHtml(title)}</strong><br><span style="color:#cfd2dc">${escapeHtml(text)}</span></div><script src="/gh-done.js"></script></body>`);
+  };
+  const st = ghStates.get(url.searchParams.get('state') ?? '');
+  ghStates.delete(url.searchParams.get('state') ?? '');
+  if (!st || st.until < Date.now()) return page('다시 해 주세요', '로그인 요청이 오래됐어요. 건물에서 GitHub 로 고르기를 다시 눌러 주세요');
+  if (url.searchParams.get('error') || !url.searchParams.get('code')) return page('로그인을 취소했어요', '이 창은 닫아도 돼요');
+  let token = '';
+  try {
+    const r = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: GH_ID, client_secret: GH_SECRET, code: url.searchParams.get('code'), redirect_uri: `${originOf(req)}/github/callback` }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    token = (await r.json().catch(() => ({}))).access_token ?? '';
+  } catch { /* 아래에서 실패로 */ }
+  if (!token) return page('로그인을 못 했어요', '건물에서 다시 눌러 주세요');
+  try {
+    const me = (await ghApi(token, '/user')).data?.login ?? '';
+    const repos = [];
+    for (let p = 1; p <= 3; p++) { // 최근에 올린 순으로 300개까지
+      const r = await ghApi(token, `/user/repos?per_page=100&page=${p}&sort=pushed&affiliation=owner,collaborator,organization_member`);
+      if (!r.ok || !Array.isArray(r.data)) break;
+      repos.push(...r.data.map((x) => ({ full: x.full_name, owner: x.owner?.login ?? '', name: x.name, private: Boolean(x.private), desc: String(x.description ?? '').slice(0, 120), at: x.pushed_at ?? '' })));
+      if (r.data.length < 100) break;
+    }
+    ghLists.set(st.id, { me, repos, at: Date.now() });
+    for (const v of ownerViewers.get(st.id) ?? []) writeSse(v, { type: 'ghrepos', me, repos });
+    return page('GitHub 로그인됐어요', `${me} · 레포 ${repos.length}개를 건물 창에 보여 줬어요. 이 창은 저절로 닫혀요`);
+  } finally {
+    token = ''; // 목록만 받고 버린다
+  }
+}
+
 function issueTicket(req, body) {
   const a = accountOf(req);
   if (!a) return { status: 403, body: '없는 사람' };
@@ -2319,6 +2381,7 @@ const STATIC = {
   '/about.css': ['public/about.css', 'text/css; charset=utf-8'],
   '/about.js': ['public/about.js', 'text/javascript; charset=utf-8'],
   '/og.png': ['public/og.png', 'image/png'], // 링크 미리보기 그림 (1200×630)
+  '/gh-done.js': ['public/gh-done.js', 'text/javascript; charset=utf-8'], // GitHub 승인 창이 저절로 닫히게
   '/vendor/marked.js': ['node_modules/marked/lib/marked.esm.js', 'text/javascript; charset=utf-8'],
   '/vendor/purify.js': ['node_modules/dompurify/dist/purify.es.mjs', 'text/javascript; charset=utf-8'],
 };
@@ -2503,7 +2566,7 @@ function fromHook(h) {
   }
 }
 
-const HUB_POSTS = new Set(['/move', '/say', '/gate', '/signup', '/login', '/logout', '/me', '/account', '/pair', '/ticket', '/project/forget', '/admin/list', '/admin/decide', '/admin/reset', '/admin/remove']);
+const HUB_POSTS = new Set(['/move', '/say', '/gate', '/signup', '/login', '/logout', '/me', '/account', '/pair', '/ticket', '/project/forget', '/admin/list', '/admin/decide', '/admin/reset', '/admin/remove', '/github/login', '/github/mylist']);
 
 // 건물: 내 프로젝트 칩의 × — 그 프로젝트 사무실(켜져 있으면 그것, 꺼져 있으면 켜진 내 다른 사무실)에 알려 그 PC 목록에서 빼고, 건물의 방 · 칩에서도 뺀다
 async function forgetHubProject(req, body) {
@@ -2554,6 +2617,10 @@ async function handlePost(pathname, body, res, req = null) {
       return send(res, lobbySay(req, body));
     case '/pair':
       return send(res, pairCode(req));
+    case '/github/login': // 건물의 GitHub 로그인 시작 — 승인 주소
+      return send(res, githubLoginStart(req));
+    case '/github/mylist': // 15분 안에 받은 내 레포 목록 (다시 열 때 로그인 없이)
+      return send(res, githubMyList(req));
     case '/ticket':
       return send(res, issueTicket(req, body));
     case '/admin/list':
@@ -2669,6 +2736,7 @@ const server = http.createServer(async (req, res) => {
       const room = HUB && url.pathname !== '/news' ? ownRoom(req) : null; // 내 PC 가 붙어 있으면 내 PC 의 직원 카드 · 데이터
       return send(res, room?.pull ? await askRunner(room, { type: 'get', path: url.pathname, query: url.search }) : await handleGet(url.pathname, url.searchParams));
     }
+    if (HUB && req.method === 'GET' && url.pathname === '/github/callback') return await githubCallback(req, res, url); // GitHub 승인 창이 돌아오는 곳
     if (req.method === 'GET' && (url.pathname === '/guides' || url.pathname.startsWith('/guides/'))) return await serveGuide(req, res, url.pathname);
     if (req.method === 'GET' && STATIC[url.pathname]) return await serveStatic(req, res, url.pathname);
     if (req.method === 'GET' && ['/robots.txt', '/sitemap.xml', '/llms.txt'].includes(url.pathname)) return await serveCrawl(req, res, url.pathname);

@@ -43,6 +43,8 @@ let overlayItems = [];
 const player = { floor: 1, x: 0, y: 0, dir: 'up', seated: true, moving: false, walk: 0, placed: false, target: null, canvas: null, drawn: '' };
 let devServer = { up: false, web: 0 }; // scripts/dev.mjs 가 띄운 화면 — 떠 있으면 대표 자리 모니터에 불
 let github = null; // { git, remote, repoUrl, branch, dirty, hasCommit, placeholder, slug } — 내 PC 사무실의 git 상태 (hello 로 옴). GitHub 올리기 버튼 · 모달
+let gp = { list: '', note: '', repos: [], me: '', owner: null, page: 0, filter: '', pick: '', open: false }; // 건물의 GitHub 로그인으로 받은 내 레포 (연결 창 — 내 PC 사무실이 없어도)
+let gpRender = null; // 연결 창이 떠 있으면 그 고르기 칸을 다시 그린다
 // 대표실 퍼팅 (미니게임) — 아래 "미니게임: 퍼팅"
 const putt = { on: false, phase: '', t: 0, aim: 0, power: 0, ball: null, mat: null, brk: 0, streak: 0, best: 0, msg: '' };
 try { putt.best = Number(localStorage.getItem('office-putt-best')) || 0; } catch { /* 기억 못 하면 0 부터 */ }
@@ -4489,6 +4491,10 @@ function handle(event) {
     case 'ghteam': // 레포 협업자 목록 · 팀원 초대
       applyTeamEvent(event);
       break;
+    case 'ghrepos': // 건물의 GitHub 로그인이 끝났다 — 연결 창에 내 레포 목록 (개인 · 조직)
+      gp = { ...gp, list: 'done', repos: event.repos ?? [], me: event.me ?? '', owner: null, page: 0, filter: '', open: true };
+      gpRender?.();
+      break;
     case 'approval_done':
       document.querySelector(`.approval[data-id="${CSS.escape(event.id)}"]`)?.remove();
       refreshPerson('founder');
@@ -4732,8 +4738,46 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
   const repoRow = el('div', 'pc-row');
   repoRow.append(repo, repoMsg);
   const repoBlock = el('div', 'pc-block');
-  repoBlock.append(el('p', 'pc-title', 'GitHub 레포에서 받기 (선택) - 팀원이 올린 프로젝트면 주인/이름. 코드 · 기획은 레포에서, 개미(.claude)는 템플릿에서 받아요'), repoRow);
+  repoBlock.append(el('p', 'pc-title', 'GitHub 레포에서 받기 (선택) - 내 GitHub 로 고르거나 주인/이름을 넣어요. 코드 · 기획은 레포에서, 개미(.claude)는 템플릿에서 받아요'), repoRow);
+  // 내 GitHub 로 고르기 — 건물의 GitHub 로그인 (내 PC 사무실이 없어도). 승인하면 개인 · 조직 → 레포 목록이 여기 뜬다
+  const ghBtn = el('button', 'btn pc-ghbtn', 'GitHub 로 고르기');
+  ghBtn.type = 'button';
+  repoRow.insertBefore(ghBtn, repoMsg);
+  const pickBox = el('div', 'pc-pick');
+  repoBlock.append(pickBox);
+  gpRender = () => {
+    if (!pickBox.isConnected) { gpRender = null; return; }
+    ghBtn.textContent = gp.list === 'done' ? (gp.open ? '목록 접기' : `GitHub · ${gp.me}`) : 'GitHub 로 고르기';
+    pickBox.replaceChildren();
+    if (gp.list === 'doing' || gp.list === 'failed') pickBox.append(el('div', `pc-ghnote${gp.list === 'failed' ? ' bad' : ''}`, gp.note));
+    if (gp.list === 'done' && gp.open) pickBox.append(repoPicker(gp, () => gpRender?.(), (r) => { // 고르면 접는다 — 다음은 설치 줄 복사
+      gp.pick = r.full;
+      gp.open = false;
+      repo.value = r.full;
+      sync();
+      gpRender?.();
+    }, { size: 4 }));
+  };
+  ghBtn.onclick = () => {
+    if (gp.list === 'done') { gp.open = !gp.open; gpRender(); return; }
+    const w = window.open('about:blank', 'gh-login', 'width=560,height=760'); // 누른 그 순간에 열어야 브라우저가 막지 않는다 — 주소는 받은 뒤에
+    gp = { ...gp, list: 'doing', note: 'GitHub 창에서 승인해 주세요 · 승인하면 여기에 내 레포가 떠요', open: true };
+    gpRender();
+    api('/github/login', {}).then(async (res) => {
+      if (!res.ok) { w?.close(); gp.list = 'failed'; gp.note = await res.text().catch(() => 'GitHub 로그인을 시작하지 못했어요'); gpRender?.(); return; }
+      const { url } = await res.json();
+      if (w && !w.closed) w.location.href = url;
+      else location.href = url; // 작은 창이 막혔으면 이 창에서 — 돌아오면 목록은 건물이 15분 기억한다
+    }).catch(() => { w?.close(); gp.list = 'failed'; gp.note = '건물에 닿지 못했어요'; gpRender?.(); });
+  };
+  if (gp.list !== 'done') api('/github/mylist', {}).then(async (res) => { // 15분 안에 로그인했으면 바로 목록
+    if (!res.ok) return;
+    const d = await res.json();
+    gp = { ...gp, list: 'done', repos: d.repos ?? [], me: d.me ?? '', open: true };
+    gpRender?.();
+  }).catch(() => {});
   into.append(nameBlock, repoBlock);
+  gpRender();
   let nameTouched = false;
   const install = block(mine[0], mine[1], !first, into);
   first ??= install;
@@ -5323,6 +5367,76 @@ function applyGithubEvent(ev) {
   else if (ev.state === 'failed') addMessage({ type: 'system', text: `GitHub ${what}가 막혔어요 · ${ev.note ?? ''}` });
 }
 
+// 내 GitHub 레포 고르기 — ① 개인 · 조직1 · 조직2 (개인 먼저, 조직은 최근에 올린 순) → ② 그 안의 레포 (찾기 · 스크롤 없이 쪽 넘기기 · 비공개는 오른쪽 끝).
+// 받아오기 창(PC 의 GitHub 로그인) · 연결 창(건물의 GitHub 로그인)이 같이 쓴다. st: { repos, me, owner, page, filter, pick }
+function repoPicker(st, redraw, onPick, { size = 6 } = {}) { // size: 한 쪽에 몇 개
+  const box = el('div', 'repo-picker');
+  const kindOf = (o) => (o === st.me ? '개인' : '조직');
+  if (!st.owner) {
+    const groups = new Map();
+    for (const r of st.repos) { if (!groups.has(r.owner)) groups.set(r.owner, []); groups.get(r.owner).push(r); }
+    const owners = [...groups.keys()].sort((a, b) => (a === st.me ? -1 : b === st.me ? 1 : 0));
+    box.append(el('div', 'imp-ask', '어디의 레포를 받을까요?'));
+    const list = el('div', 'imp-owners');
+    for (const o of owners) {
+      const b = el('button', 'imp-owner');
+      b.type = 'button';
+      b.append(el('span', 'imp-owner-name', o), el('span', 'imp-owner-sub', `${kindOf(o)} · 레포 ${groups.get(o).length}개`));
+      b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>');
+      b.onclick = () => { st.owner = o; st.page = 0; st.filter = ''; redraw(); };
+      list.append(b);
+    }
+    if (!owners.length) list.append(el('p', 'imp-empty', '받을 수 있는 레포가 없어요'));
+    box.append(list);
+    return box;
+  }
+  const PAGE = size;
+  const head = el('div', 'imp-head');
+  const back = el('button', 'gh-linkbtn', '‹ 다른 곳');
+  back.type = 'button';
+  back.onclick = () => { st.owner = null; st.page = 0; st.filter = ''; redraw(); };
+  head.append(back, el('strong', 'imp-owner-title', `${st.owner} · ${kindOf(st.owner)}`));
+  const all = st.repos.filter((r) => r.owner === st.owner);
+  const search = el('input', 'imp-search');
+  search.placeholder = `${all.length}개 중에서 찾기`;
+  search.value = st.filter;
+  search.spellcheck = false;
+  search.setAttribute('aria-label', '레포 찾기');
+  search.oninput = () => { st.filter = search.value; st.page = 0; redraw(); };
+  const q = st.filter.trim().toLowerCase();
+  const hits = all.filter((r) => !q || r.name.toLowerCase().includes(q) || r.desc.toLowerCase().includes(q));
+  const pages = Math.max(1, Math.ceil(hits.length / PAGE));
+  st.page = Math.min(st.page, pages - 1);
+  const list = el('div', 'imp-list');
+  for (const r of hits.slice(st.page * PAGE, st.page * PAGE + PAGE)) {
+    const b = el('button', `imp-repo${st.pick === r.full ? ' on' : ''}`);
+    b.type = 'button';
+    const main = el('span', 'imp-main');
+    main.append(el('span', 'imp-name', r.name));
+    const sub = [r.desc, r.at ? ago(Date.parse(r.at)) : ''].filter(Boolean).join(' · ');
+    if (sub) main.append(el('small', 'imp-sub', sub));
+    b.append(main);
+    if (r.private) b.append(el('i', 'imp-lock', '비공개')); // 오른쪽 끝
+    b.onclick = () => onPick(r);
+    list.append(b);
+  }
+  if (!hits.length) list.append(el('p', 'imp-empty', q ? '맞는 레포가 없어요 · 주인/이름으로 직접 넣어도 돼요' : '레포가 없어요'));
+  box.append(head, search, list);
+  if (pages > 1) {
+    const pager = el('div', 'imp-pager');
+    const step = (d, text) => {
+      const p = el('button', 'btn imp-page', text);
+      p.type = 'button';
+      p.disabled = st.page + d < 0 || st.page + d >= pages;
+      p.onclick = () => { st.page += d; redraw(); };
+      return p;
+    };
+    pager.append(step(-1, '‹ 이전'), el('span', 'imp-page-no', `${st.page + 1} / ${pages}`), step(1, '다음 ›'));
+    box.append(pager);
+  }
+  return box;
+}
+
 // ── GitHub 에서 다른 레포 받아오기 ─────────────────────
 // 팀원(기획자)이 공유 레포를 자기 PC 사무실로 — 지금 보는 PC 사무실이 내 레포 목록을 보여 주고, 고르면 옆 폴더에 clone →
 // .claude(건물 템플릿)를 입혀 새 사무실을 켠다. 진행은 'ghimport' 이벤트로 (로그인 창 · clone · 짐 풀기가 길어 바로 202)
@@ -5399,70 +5513,8 @@ function renderImport() {
     body.append(actions);
     return;
   }
-  const kindOf = (o) => (o === imp.me ? '개인' : '조직');
   if (imp.list !== 'done') body.append(el('div', `gh-note${imp.list === 'failed' ? ' gh-bad' : ''}`, imp.note));
-  else if (!imp.owner) { // ① 어디의 레포 — 개인 · 조직1 · 조직2 (개인 먼저, 조직은 최근에 올린 순)
-    const groups = new Map();
-    for (const r of imp.repos) { if (!groups.has(r.owner)) groups.set(r.owner, []); groups.get(r.owner).push(r); }
-    const owners = [...groups.keys()].sort((a, b) => (a === imp.me ? -1 : b === imp.me ? 1 : 0));
-    body.append(el('div', 'team-sec', '어디의 레포를 받을까요?'));
-    const list = el('div', 'imp-owners');
-    for (const o of owners) {
-      const b = el('button', 'imp-owner');
-      b.type = 'button';
-      b.append(el('span', 'imp-owner-name', o), el('span', 'imp-owner-sub', `${kindOf(o)} · 레포 ${groups.get(o).length}개`));
-      b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>');
-      b.onclick = () => { imp.owner = o; imp.page = 0; imp.filter = ''; renderImport(); };
-      list.append(b);
-    }
-    if (!owners.length) list.append(el('p', 'imp-empty', '받을 수 있는 레포가 없어요'));
-    body.append(list);
-  } else { // ② 그 안의 레포 — 찾기 · 스크롤 없이 쪽 넘기기
-    const PAGE = 6;
-    const head = el('div', 'imp-head');
-    const back = el('button', 'gh-linkbtn', '‹ 다른 곳');
-    back.type = 'button';
-    back.onclick = () => { imp.owner = null; imp.page = 0; imp.filter = ''; renderImport(); };
-    head.append(back, el('strong', 'imp-owner-title', `${imp.owner} · ${kindOf(imp.owner)}`));
-    const all = imp.repos.filter((r) => r.owner === imp.owner);
-    const search = el('input', 'imp-search');
-    search.placeholder = `${all.length}개 중에서 찾기`;
-    search.value = imp.filter;
-    search.spellcheck = false;
-    search.setAttribute('aria-label', '레포 찾기');
-    search.oninput = () => { imp.filter = search.value; imp.page = 0; renderImport(); };
-    const q = imp.filter.trim().toLowerCase();
-    const hits = all.filter((r) => !q || r.name.toLowerCase().includes(q) || r.desc.toLowerCase().includes(q));
-    const pages = Math.max(1, Math.ceil(hits.length / PAGE));
-    imp.page = Math.min(imp.page, pages - 1);
-    const list = el('div', 'imp-list');
-    for (const r of hits.slice(imp.page * PAGE, imp.page * PAGE + PAGE)) {
-      const b = el('button', `imp-repo${imp.pick === r.full ? ' on' : ''}`);
-      b.type = 'button';
-      const main = el('span', 'imp-main');
-      main.append(el('span', 'imp-name', r.name));
-      const sub = [r.desc, r.at ? ago(Date.parse(r.at)) : ''].filter(Boolean).join(' · ');
-      if (sub) main.append(el('small', 'imp-sub', sub));
-      b.append(main);
-      if (r.private) b.append(el('i', 'imp-lock', '비공개')); // 오른쪽 끝
-      b.onclick = () => { imp.pick = r.full; if (!imp.dirTouched) imp.dir = r.name; renderImport(); };
-      list.append(b);
-    }
-    if (!hits.length) list.append(el('p', 'imp-empty', q ? '맞는 레포가 없어요 · 아래에 주인/이름으로 직접 넣어도 돼요' : '레포가 없어요'));
-    body.append(head, search, list);
-    if (pages > 1) {
-      const pager = el('div', 'imp-pager');
-      const step = (d, text) => {
-        const p = el('button', 'btn imp-page', text);
-        p.type = 'button';
-        p.disabled = imp.page + d < 0 || imp.page + d >= pages;
-        p.onclick = () => { imp.page += d; renderImport(); };
-        return p;
-      };
-      pager.append(step(-1, '‹ 이전'), el('span', 'imp-page-no', `${imp.page + 1} / ${pages}`), step(1, '다음 ›'));
-      body.append(pager);
-    }
-  }
+  else body.append(repoPicker(imp, renderImport, (r) => { imp.pick = r.full; if (!imp.dirTouched) imp.dir = r.name; renderImport(); }));
   const repoIn = el('input', 'imp-repo-in');
   repoIn.placeholder = '주인/이름 (예: team/app)';
   repoIn.value = imp.pick;

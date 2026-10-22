@@ -696,40 +696,55 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .github-modal .gh-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
 .github-modal .gh-btns { display: inline-flex; gap: 6px; } /* 받아오기 · 올리기 */
 .github-modal .gh-links { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
-.github-modal .gh-linkbtn { padding: 0; border: 0; background: none; color: var(--main); font: inherit; font-size: 13px; cursor: pointer; }
-.github-modal .gh-linkbtn:hover { text-decoration: underline; }
+.gh-linkbtn { padding: 0; border: 0; background: none; color: var(--main); font: inherit; font-size: 13px; cursor: pointer; } /* 링크 모양 단추 (GitHub 창 · 레포 고르기) */
+.gh-linkbtn:hover { text-decoration: underline; }
 .github-modal .gh-note.gh-bad { color: var(--bad); }
 /* 다른 레포 받아오기 창 — 내 레포 고르기 · 폴더 이름 */
 /* ① 개인 · 조직 고르기 */
-.import-modal .imp-owners { display: flex; flex-direction: column; gap: 6px; }
-.import-modal .imp-owner {
+.imp-owners { display: flex; flex-direction: column; gap: 6px; }
+.imp-owner {
   display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding: 11px 12px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
-.import-modal .imp-owner:hover, .import-modal .imp-owner:focus-visible { outline: none; border-color: var(--ring-2); }
-.import-modal .imp-owner-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.import-modal .imp-owner-sub { font-size: 12px; color: var(--text-2); }
-.import-modal .imp-owner svg { color: var(--text-2); }
+.imp-owner:hover, .imp-owner:focus-visible { outline: none; border-color: var(--ring-2); }
+.imp-owner-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-owner-sub { font-size: 12px; color: var(--text-2); }
+.imp-owner svg { color: var(--text-2); }
 /* ② 그 안의 레포 — 스크롤 없이 쪽 넘기기, 비공개는 줄 오른쪽 끝 */
-.import-modal .imp-head { display: flex; align-items: center; gap: 10px; }
-.import-modal .imp-owner-title { font-size: 13px; }
-.import-modal .imp-list { display: flex; flex-direction: column; gap: 4px; }
-.import-modal .imp-repo {
+.imp-head { display: flex; align-items: center; gap: 10px; }
+.imp-owner-title { font-size: 13px; }
+.imp-list { display: flex; flex-direction: column; gap: 4px; }
+.imp-repo {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; flex: none;
   border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
-.import-modal .imp-repo:hover { border-color: var(--ring-2); }
-.import-modal .imp-repo.on { border-color: var(--main); }
-.import-modal .imp-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.import-modal .imp-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.import-modal .imp-lock { flex: none; padding: 1px 7px; border-radius: 9px; background: var(--panel-2); color: var(--text-2); font-style: normal; font-size: 11px; font-weight: 500; }
-.import-modal .imp-sub { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.import-modal .imp-pager { display: flex; align-items: center; justify-content: center; gap: 12px; }
-.import-modal .imp-page { height: 30px; padding: 0 10px; font-size: 12px; }
-.import-modal .imp-page-no { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.import-modal .imp-empty { margin: 8px 0; font-size: 12px; color: var(--text-2); text-align: center; }
+.imp-repo:hover { border-color: var(--ring-2); }
+.imp-repo.on { border-color: var(--main); }
+.imp-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.imp-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-lock { flex: none; padding: 1px 7px; border-radius: 9px; background: var(--panel-2); color: var(--text-2); font-style: normal; font-size: 11px; font-weight: 500; }
+.imp-sub { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-pager { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.imp-page { height: 30px; padding: 0 10px; font-size: 12px; }
+.imp-page-no { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.imp-empty { margin: 8px 0; font-size: 12px; color: var(--text-2); text-align: center; }
 .import-modal .imp-fields { display: grid; grid-template-columns: 1.6fr 1fr; gap: 6px; }
-.import-modal .imp-fields input, .import-modal .imp-search { min-width: 0; font-size: 13px; }
+.import-modal .imp-fields input { min-width: 0; font-size: 13px; }
+/* 레포 고르기 (받아오기 창 · 연결 창이 같이 쓴다) */
+.repo-picker { display: flex; flex-direction: column; gap: 8px; }
+.repo-picker .imp-ask { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.repo-picker input {
+  min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; box-shadow: none;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 13px;
+}
+.repo-picker input:focus { outline: none; box-shadow: none; border-color: var(--main); }
+/* 연결 창 — 내 GitHub 로 고르기 */
+.gate-modal.pc-modal { max-height: calc(100% - 24px); overflow-y: auto; scrollbar-width: none; } /* 작은 화면에서도 잘리지 않게 (막대 없이) */
+.gate-modal.pc-modal::-webkit-scrollbar { display: none; }
+.pc-modal .pc-ghbtn { flex: none; }
+.pc-modal .pc-pick:not(:empty) { margin-top: 10px; }
+.pc-modal .pc-ghnote { font-size: 12px; color: var(--text-2); }
+.pc-modal .pc-ghnote.bad { color: var(--bad); }
 .chip.chip-add { border-style: dashed; color: var(--text-2); } /* 내 프로젝트 줄 끝 — GitHub 에서 받아오기 */
 .github-modal .gh-dot { color: var(--text-2); }
 .github-modal .gh-note.gh-good { color: var(--work); }
