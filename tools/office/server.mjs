@@ -852,15 +852,10 @@ async function handleRelay(req, res, url) {
 const BASE_HOME = path.join(homedir(), '.base');
 const HUB_LINK = process.env.OFFICE_HUB_LINK || path.join(BASE_HOME, 'hub.json'); // 시험용 서버는 따로
 const PROJECTS_FILE = process.env.OFFICE_PROJECTS_FILE || path.join(BASE_HOME, 'projects.json');
-// 이 사무실의 프로젝트: id 는 폴더 경로로, 이름은 PROJECT.md 맨 위 제목(# PROJECT: …) — 기획 전이면 폴더 이름. stage 는 PROGRESS.md 의 phase 진행
+// 이 사무실의 프로젝트: id 는 폴더 경로로, 이름은 폴더 이름 — 기획 뒤에도 PROJECT.md 제목으로 바꾸지 않는다 (처음 지은 이름 그대로). stage 는 PROGRESS.md 의 phase 진행
 function projectInfo() {
   const id = createHash('sha1').update(REPO.toLowerCase()).digest('hex').slice(0, 12);
-  let name = path.basename(REPO);
-  try {
-    const m = readFileSync(path.join(REPO, 'PROJECT.md'), 'utf8').match(/^#\s+(?:PROJECT\s*:\s*)?(.+?)\s*$/im);
-    if (m) name = m[1].slice(0, 40);
-  } catch { /* 기획 전 */ }
-  return { id, name, deletable: existsSync(FROM_HUB), stage: stageOf(), dbs: dbNamesOf(REPO), repo: repoKey(), pc: hostname().slice(0, 30) };
+  return { id, name: path.basename(REPO).slice(0, 40), deletable: existsSync(FROM_HUB), stage: stageOf(), dbs: dbNamesOf(REPO), repo: repoKey(), pc: hostname().slice(0, 30) };
 }
 // 같은 레포를 다른 PC 에서 켜도 건물이 칩 하나로 묶는 열쇠 — origin 주소를 github.com/owner/name 꼴로 (원격이 없으면 빈 값 · 폴더 id 로 따로)
 let repoCache = null;
@@ -949,7 +944,7 @@ const FROM_HUB = path.join(REPO, '.claude', 'autopilot', 'from-hub');
 function deleteProject(body) {
   const me = projectInfo();
   if (!me.deletable) return { status: 403, body: '건물 설치로 받은 폴더만 지울 수 있어요. 이 폴더는 사무실을 끄고(node scripts/office.mjs stop) 직접 지워 주세요' };
-  // 이름은 기획(PROJECT.md) 중에 바뀐다 — 지금 이름 · 건물에 마지막으로 알린 이름 · 폴더 이름 중 하나면 된다
+  // 이름은 폴더 이름이지만 예전 사무실이 건물에 알린 이름(PROJECT.md 제목)이 남아 있을 수 있다 — 지금 이름 · 마지막으로 알린 이름 · 폴더 이름 중 하나면 된다
   const names = [me.name, link?.project?.name, path.basename(REPO)];
   if (!names.includes(String(body?.confirm ?? '').trim())) return { status: 400, body: '프로젝트 이름이 달라요' };
   // 이 프로젝트의 개발 서버(백엔드 · 프론트)는 폴더 맨 위를 작업 폴더로 잡고 돈다 — 그대로면 Windows 가 하나도 못 지운다. 먼저 끈다
@@ -1075,7 +1070,7 @@ async function relayCommand(cmd) {
   return relayPush([{ type: 'reply', rid: cmd.rid, status: out.status, ctype: out.type, body: out.body }]);
 }
 
-// 이름(기획하면 PROJECT.md 제목)과 단계(PROGRESS.md)는 일하는 중에 바뀐다 — 10초마다 보고 달라졌으면 건물에 다시 알린다 (층별 안내 · 내 프로젝트 칩)
+// 단계(PROGRESS.md) · DB · 레포는 일하는 중에 바뀐다 — 10초마다 보고 달라졌으면 건물에 다시 알린다 (층별 안내 · 내 프로젝트 칩)
 let sentProject = '';
 setInterval(() => {
   if (!link) return;
@@ -2180,6 +2175,9 @@ function canUseTool(ctx) {
 // 고른 답을 answers(질문 글 → 답)로 돌려준다. 묻고 답한 것은 채팅에 남긴다 — 비밀번호를 묻는 질문의 답만 가린다
 // 답을 가릴 질문(비밀번호 · 토큰 · 키 …). "키" 는 신장(키/몸무게 · 자녀 키)도 돼서, 암호키 뜻일 때(앞에 수식어가 붙을 때)만 — 키주 같은 제품 질문이 가려지지 않게
 const secretQuestion = (q) => /비밀번호|비번|암호|패스워드|password|passphrase|토큰|token|secret|시크릿|credential|접속 ?정보|웹훅|웹후크|webhook|\bkeys?\b|(api|access|auth|secret|private|public|session|인증|공개|개인|서명|세션|액세스|엑세스|시크릿|비밀|암호)[\s_-]*키(?!보드)/i.test(`${q.header} ${q.question}`);
+// 단추로 고른 답(선택지 글 · 여럿이면 ", " 로 이은 것)은 보인다 — 요약 확인 질문 글에 "API 키" 가 섞여도 "맞아요" 는 보이게.
+// 선택지 글 자체가 키 · 주소처럼 생겼으면(빈칸 없는 16자 넘는 글 · http 주소) 그대로 가린다
+const pickedOption = (q, a) => String(a ?? '').split(', ').every((x) => q.options.some((o) => o.label === x) && !/^https?:\/\/|^[\w\-.:/+=]{16,}$/i.test(x));
 function askQuestions(ctx, input, signal) {
   const id = randomUUID();
   const by = recentTool.get(toolKey('AskUserQuestion', input)) ?? ctx.main;
@@ -2204,7 +2202,7 @@ function askQuestions(ctx, input, signal) {
       closeSpan(by, 'wait');
       step(by, 'approval', allow ? '대표가 답했다' : '대표가 답하지 않고 닫았다');
       if (why !== '작업이 멈췄다.' && why !== '작업이 끝났다.') { // 대표가 답하거나 닫은 것만 채팅에
-        const items = questions.map((q) => ({ header: q.header, question: q.question, answer: allow ? (secretQuestion(q) ? '••••' : answers?.[q.question] ?? '') : '' }));
+        const items = questions.map((q) => ({ header: q.header, question: q.question, answer: allow ? (secretQuestion(q) && !pickedOption(q, answers?.[q.question]) ? '••••' : answers?.[q.question] ?? '') : '' }));
         emit({ type: 'qa', who: by, items, skipped: !allow }, true);
       }
       const toTool = Object.fromEntries(Object.entries(answers ?? {}).map(([q, a]) => [original.get(q) ?? q, a]));

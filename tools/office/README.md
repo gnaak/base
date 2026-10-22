@@ -159,7 +159,7 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 - **PC 를 켜면 저절로** — connect 가 붙고 나면 그 프로젝트 폴더를 로그인할 때 켜지게 등록한다 (Windows 시작프로그램의 `개미AI 사무실 - <폴더>.vbs` · Mac `~/Library/LaunchAgents`).
   창 없이 사무실을 켜고, 열쇠가 있으니 건물에 붙는다. 다른 폴더도 켜지게: 그 폴더에서 `node scripts/office.mjs autostart` · 끄기 `autostart off`.
   켜기 전(재부팅 전)에 남은 켜짐 기록은 버린다 — 그 번호를 먼저 켜진 다른 프로젝트 사무실이 쓰고 있을 수 있다
-- **프로젝트 = 방** — 건물의 방은 사람 × 프로젝트. 프로젝트 이름은 `PROJECT.md` 맨 위 제목(`# …`), 기획 전이면 폴더 이름.
+- **프로젝트 = 방** — 건물의 방은 사람 × 프로젝트. 프로젝트 이름은 폴더 이름 — 기획 뒤에도 `PROJECT.md` 제목으로 바꾸지 않는다.
   오른쪽 위 **내 프로젝트 칩**에서 고르면 그 프로젝트의 사무실 · 채팅 · 결재 · 현황표 · 데이터가 보이고, 맡긴 일은 그 프로젝트 폴더의 Claude Code 가 한다.
   칩은 **켜져 있는 PC 의 프로젝트만** — 그 PC 에서 켰던 적 있는 프로젝트는 `~/.base/projects.json` 에 적혀 꺼진 것도 흐린 칩으로 보인다 (그 폴더에서 `node scripts/office.mjs` 로 켜면 붙는다).
   꺼진 PC(회사 PC 등)에만 있는 프로젝트는 그 PC 를 켜면 15초 안에 다시 보인다.
@@ -171,7 +171,7 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 - **로비 채팅** — 건물의 로비 · 밖에서 쓴 말은 Claude 세션으로 가지 않고 같이 있는 사람에게만 간다. 남에게는 `[이름] 말`, 내 채팅창엔 말만, 머리 위 말풍선 5초.
   사무실 안에 있으면 받지 않는다 (최근 50개 · 한 사람 10초에 5번)
 - **설치 한 줄 (처음 쓰는 PC)** — 같은 창의 Windows `irm <건물>/i/<코드> | iex`(PowerShell, `install.ps1`) · Mac `curl -fsSL <건물>/m/<코드> | bash`(터미널, `install.sh`).
-  창의 **폴더 이름** 칸(영문 · 숫자 · - _)이 설치 줄 끝에 `/이름` 으로 붙어 바탕화면에 그 이름으로 받는다 (기본 `OFFICE_INSTALL_DIR`). 칩 이름은 처음엔 폴더 이름, 기획 뒤엔 PROJECT.md 제목
+  창의 **폴더 이름** 칸(영문 · 숫자 · - _)이 설치 줄 끝에 `/이름` 으로 붙어 바탕화면에 그 이름으로 받는다 (기본 `OFFICE_INSTALL_DIR`). 칩 이름도 이 폴더 이름
   git · Node.js · Claude Code 를 없을 때만 깔고(Windows 는 winget · Mac 은 개발자 도구 + 사용자 폴더 Node) → 템플릿을 받고(건물이 내려주는 압축본 `/t/<코드>.tar.gz` — 저장소가 프라이빗이어도, `OFFICE_TEMPLATE` 에 git 주소를 주면 clone · 받을 곳은 바탕화면 아래 `OFFICE_INSTALL_DIR`) →
   받은 폴더 잠금을 빼고(여왕개미가 승인한 사람의 PC) → 사무실을 켜 건물에 붙이고 → Claude Code 로그인이 안 돼 있으면 새 창에서 로그인시킨다.
   템플릿 압축본은 여왕개미가 올린다: base 에서 `git archive --format=tar.gz -o template.tar.gz HEAD` → 건물의 `tools/office/template.tar.gz` (`OFFICE_TEMPLATE_FILE`). base 를 고치면 다시 올린다

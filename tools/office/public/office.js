@@ -4798,7 +4798,7 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
     into.open = Boolean(want || opts.focusRepo);
     box.append(into);
   }
-  // 바탕화면에 만들 폴더 이름 — 설치 줄 끝에 /이름 으로 붙는다 (영문 · 숫자 · - _ : 한글 경로는 개발 도구가 가끔 말썽). 칩 이름은 기획 뒤 PROJECT.md 제목으로 바뀐다
+  // 바탕화면에 만들 폴더 이름 — 설치 줄 끝에 /이름 으로 붙는다 (영문 · 숫자 · - _ : 한글 경로는 개발 도구가 가끔 말썽). 칩 이름도 이 폴더 이름 그대로다
   const name = el('input', 'pc-name');
   name.value = r.dir;
   name.maxLength = 40;
