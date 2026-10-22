@@ -712,6 +712,13 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .import-modal .imp-fields { display: grid; grid-template-columns: 1.6fr 1fr; gap: 6px; }
 .import-modal .imp-fields input, .import-modal .imp-search { min-width: 0; font-size: 13px; }
 .chip.chip-add { border-style: dashed; color: var(--text-2); } /* 내 프로젝트 줄 끝 — GitHub 에서 받아오기 */
+.github-modal .gh-dot { color: var(--text-2); }
+.github-modal .gh-note.gh-good { color: var(--work); }
+/* 팀원 초대 창 — 협업자 목록 · 아이디 · 권한 */
+.team-modal .team-list .gh-step .gh-label { font-weight: 600; }
+.team-modal .team-fields { display: grid; grid-template-columns: 1.6fr 1fr; gap: 6px; }
+.team-modal .team-fields input { min-width: 0; font-size: 13px; }
+.team-modal .team-perm { min-width: 0; padding: 10px 12px; border: 0; border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; box-shadow: 0 0 0 1px var(--ring); }
 a.gh-guide { color: var(--main); font-size: 13px; text-decoration: none; } /* 막힌 단계 안내 링크 (올리기 모달 · 설치 창) */
 a.gh-guide:hover { text-decoration: underline; }
 .ins-acts a.gh-guide { text-align: center; } /* 설치 창: 막힌 단계 안내는 '새 코드 받기' 위에 가운데로 */

@@ -1783,6 +1783,40 @@ function startGithubImport(body = {}) {
   });
 }
 
+// 레포에 팀원 초대 — 기획자 같은 팀원을 이 프로젝트 레포의 협업자로 (레포 단위 · 조직 멤버로 넣지 않는다 — 그건 조직 관리 권한이 따로 필요).
+// 대표의 GitHub 로그인(GCM)으로, 레포 관리자만 된다. GitHub 가 초대 메일 · 알림을 보내고, 받은 사람이 수락하면 받아갈 수 있다.
+// username 이 없으면 목록만 (협업자 · 수락 기다리는 초대). 진행은 'ghteam' 이벤트로
+const GH_USER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+function startGithubTeam(body = {}) {
+  const full = githubInfo().repoUrl?.match(/github\.com\/([^/]+\/[^/]+)$/)?.[1];
+  if (!full) return { status: 400, body: '아직 GitHub 에 올린 적이 없어요. 먼저 올려 주세요' };
+  const username = String(body.username ?? '').trim().replace(/^@/, '');
+  if (username && !GH_USER_RE.test(username)) return { status: 400, body: 'GitHub 아이디는 영문 · 숫자 · - 예요' };
+  const permission = body.permission === 'pull' ? 'pull' : 'push';
+  const say = (ev) => emit({ type: 'ghteam', repo: full, ...ev });
+  return githubBusy() ?? githubTask('team', async () => {
+    const token = await ghToken({ interactive: true });
+    if (!token) return say({ step: username ? 'invite' : 'list', state: 'failed', note: 'GitHub 로그인을 못 했어요. 다시 눌러 주세요' });
+    if (username) {
+      say({ step: 'invite', state: 'doing', note: `${username} 에게 초대 보내는 중` });
+      const r = await ghApi(token, `/repos/${full}/collaborators/${username}`, { method: 'PUT', body: JSON.stringify({ permission }) });
+      const note = r.status === 201 ? `${username} 에게 초대를 보냈어요 · GitHub 메일 · 알림에서 수락하면 받아갈 수 있어요`
+        : r.status === 204 ? `${username} 은(는) 이미 협업자예요`
+        : r.status === 404 ? `${username} 이라는 GitHub 아이디를 찾지 못했어요`
+        : r.status === 403 ? '이 레포의 관리자만 초대할 수 있어요'
+        : `초대하지 못했어요 (${r.status} · ${r.data?.message ?? ''})`;
+      say({ step: 'invite', state: r.status === 201 || r.status === 204 ? 'done' : 'failed', note });
+    }
+    const [c, i] = await Promise.all([ghApi(token, `/repos/${full}/collaborators?per_page=100`), ghApi(token, `/repos/${full}/invitations?per_page=100`)]);
+    if (!c.ok) return say({ step: 'list', state: 'failed', note: c.status === 403 || c.status === 404 ? '협업자 목록은 레포 관리자만 볼 수 있어요' : `목록을 못 받았어요 (${c.status})` });
+    say({
+      step: 'list', state: 'done',
+      collabs: (Array.isArray(c.data) ? c.data : []).map((u) => ({ login: u.login, role: u.role_name ?? '' })),
+      invites: (Array.isArray(i.data) ? i.data : []).map((v) => ({ login: v.invitee?.login ?? '', role: v.permissions ?? '' })),
+    });
+  });
+}
+
 // 받은 폴더에 사무실 런타임을 입힌다 — 건물 템플릿(연결돼 있으면)에서 .claude 전부(받은 폴더 잠금 · 무인 실행 상태 빼고).
 // 건물에 닿지 않으면 이 사무실의 .claude 를 복사한다 (같은 템플릿에서 왔다). 받아온 표시는 /start 가 git 을 끊지 않게 한다
 async function adoptRuntime(target, repo) {
@@ -2524,6 +2558,10 @@ async function handlePost(pathname, body, res, req = null) {
     }
     case '/github/import': { // 그 레포를 옆 폴더에 받아 새 사무실로 ('ghimport' 이벤트로)
       const r = startGithubImport(body ?? {});
+      return reply(res, r.status, r.body);
+    }
+    case '/github/team': { // 레포 협업자 목록 · 팀원 초대 ('ghteam' 이벤트로)
+      const r = startGithubTeam(body ?? {});
       return reply(res, r.status, r.body);
     }
     case '/project/forget': // 건물: 칩의 × · PC 사무실: 건물이 넘겨준 빼기

@@ -4485,6 +4485,9 @@ function handle(event) {
     case 'ghimport': // GitHub 에서 다른 레포 받아오기 (목록 · clone · 사무실 입히기 · 켜기)
       applyImportEvent(event);
       break;
+    case 'ghteam': // 레포 협업자 목록 · 팀원 초대
+      applyTeamEvent(event);
+      break;
     case 'approval_done':
       document.querySelector(`.approval[data-id="${CSS.escape(event.id)}"]`)?.remove();
       refreshPerson('founder');
@@ -5136,7 +5139,10 @@ function renderGithub() {
     where.append(el('span', '', '저장소 · '));
     const a = el('a', 'gh-guide', g.repoUrl.replace('https://github.com/', ''));
     a.href = g.repoUrl; a.target = '_blank'; a.rel = 'noopener';
-    where.append(a);
+    const invite = el('button', 'gh-linkbtn gh-team', '팀원 초대'); // 기획자 등을 이 레포 협업자로
+    invite.type = 'button';
+    invite.onclick = openTeam;
+    where.append(a, el('span', 'gh-dot', ' · '), invite);
   } else where.append(el('span', '', '아직 GitHub 에 없어요 · 올리면 비공개 저장소를 새로 만들어요'));
   body.append(where);
   if (g.dirty) body.append(el('div', 'gh-note', '올리지 않은 변경이 있어요 · 올릴 때 같이 담겨요'));
@@ -5260,6 +5266,7 @@ function applyGithubEvent(ev) {
 // 팀원(기획자)이 공유 레포를 자기 PC 사무실로 — 지금 보는 PC 사무실이 내 레포 목록을 보여 주고, 고르면 옆 폴더에 clone →
 // .claude(건물 템플릿)를 입혀 새 사무실을 켠다. 진행은 'ghimport' 이벤트로 (로그인 창 · clone · 짐 풀기가 길어 바로 202)
 const IMPORT_STEPS = [['clone', 'GitHub 에서 받기'], ['runtime', '사무실(.claude) 입히기'], ['start', '새 사무실 켜기']];
+const OLD_OFFICE = '이 PC 사무실이 아직 옛 버전이에요 · 설정 톱니의 "사무실 새 단장" 으로 새 기능을 받아 주세요'; // ↻ 는 같은 코드로 다시 켜기만 한다
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const DIR_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 let imp = null; // { list, note, repos, filter, pick, dir, dirTouched, steps, running, done }
@@ -5277,7 +5284,7 @@ function openImport() {
   api('/github/repos', {}).then(async (res) => {
     if (res.ok || !imp) return;
     imp.list = 'failed';
-    imp.note = res.status === 404 ? '이 PC 사무실이 아직 옛 버전이에요 · ↻ 로 다시 켜면 받아올 수 있어요' : await res.text().catch(() => '목록을 못 받았어요');
+    imp.note = res.status === 404 ? OLD_OFFICE : await res.text().catch(() => '목록을 못 받았어요');
     renderImport();
   }).catch(() => {});
 }
@@ -5412,6 +5419,116 @@ function goImported() {
   if (!myProjects.some((p) => p.id === d.id && p.online)) { addMessage({ type: 'system', text: '새 사무실이 건물에 붙는 중이에요 · 잠시 뒤 위 칩에서 눌러 주세요' }); return; }
   $('import-modal')?.remove();
   pickProject(d.id);
+}
+
+// ── 팀원 초대 (레포 협업자) ─────────────────────────────
+// 기획자 같은 팀원을 이 프로젝트 레포의 협업자로 — 레포 단위라 그 레포에만 권한이 생긴다. GitHub 가 초대 메일을 보내고, 수락하면
+// 그 사람이 건물 '내 PC 연결' 의 GitHub 레포 칸으로 받아간다. 진행은 'ghteam' 이벤트로
+const ROLE_NAME = { admin: '관리자', maintain: '관리', write: '쓰기', push: '쓰기', triage: '분류', read: '읽기', pull: '읽기' };
+let team = null; // { list, note, collabs, invites, name, perm, sending, result }
+
+function openTeam() {
+  $('github-modal')?.remove();
+  if ($('team-modal')) return;
+  team = { list: 'doing', note: '팀원 목록을 불러오는 중', collabs: [], invites: [], name: '', perm: 'push', sending: false, result: null };
+  const box = el('div', 'gate-modal github-modal team-modal');
+  box.id = 'team-modal';
+  const { head } = modalHead(box, '팀원 초대', true);
+  box.append(head, el('div', 'gh-body'));
+  $('stage-wrap').append(box);
+  renderTeam();
+  api('/github/team', {}).then(async (res) => {
+    if (res.ok || !team) return;
+    team.list = 'failed';
+    team.note = res.status === 404 ? OLD_OFFICE : await res.text().catch(() => '목록을 못 받았어요');
+    renderTeam();
+  }).catch(() => {});
+}
+
+function renderTeam() {
+  const box = $('team-modal');
+  if (!box || !team) return;
+  const body = box.querySelector('.gh-body');
+  const active = document.activeElement;
+  const refocus = active?.tagName === 'INPUT' && box.contains(active) ? active.selectionStart : null;
+  body.replaceChildren();
+  const repo = github?.repoUrl?.replace('https://github.com/', '') ?? '';
+  body.append(el('div', 'gh-where', `저장소 · ${repo} · 이 레포에만 권한이 생겨요`));
+  if (team.list !== 'done') body.append(el('div', `gh-note${team.list === 'failed' ? ' gh-bad' : ''}`, team.note));
+  else {
+    const list = el('div', 'gh-steps team-list');
+    for (const u of team.collabs) {
+      const row = el('div', 'gh-step done');
+      row.append(el('span', 'gh-label', u.login), el('small', 'gh-sub', ROLE_NAME[u.role] ?? u.role));
+      list.append(row);
+    }
+    for (const u of team.invites) {
+      const row = el('div', 'gh-step doing');
+      row.append(el('span', 'gh-label', u.login), el('small', 'gh-sub', `초대 보냄 · 수락 기다리는 중 (${ROLE_NAME[u.role] ?? u.role})`));
+      list.append(row);
+    }
+    body.append(list);
+  }
+  const fields = el('div', 'imp-fields team-fields');
+  const name = el('input', 'team-name');
+  name.placeholder = '팀원 GitHub 아이디';
+  name.value = team.name;
+  name.spellcheck = false;
+  name.autocomplete = 'off';
+  name.setAttribute('aria-label', '팀원 GitHub 아이디');
+  name.oninput = () => { team.name = name.value.trim(); renderTeam(); };
+  name.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendInvite(); } };
+  const perm = el('select', 'team-perm');
+  perm.setAttribute('aria-label', '권한');
+  for (const [v, label] of [['push', '쓰기 (올리기까지)'], ['pull', '읽기 (받기만)']]) {
+    const o = el('option', '', label);
+    o.value = v;
+    o.selected = team.perm === v;
+    perm.append(o);
+  }
+  perm.onchange = () => { team.perm = perm.value; };
+  fields.append(name, perm);
+  const ok = /^@?[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(team.name);
+  body.append(fields);
+  if (team.result) body.append(el('div', `gh-note${team.result.ok ? ' gh-good' : ' gh-bad'}`, team.result.note));
+  else body.append(el('div', 'gh-note', `수락하면 그 팀원이 건물 '내 PC 연결' 의 GitHub 레포 칸에 ${repo} 를 넣어 받아가요`));
+  const actions = el('div', 'gh-actions');
+  const go = el('button', 'btn main', team.sending ? '보내는 중…' : '초대');
+  go.type = 'button';
+  go.disabled = team.sending || !ok;
+  go.onclick = sendInvite;
+  actions.append(ghGuideLink('05-github.html', 'GitHub 안내'), go);
+  body.append(actions);
+  if (refocus != null) { const n = body.querySelector('input.team-name'); n.focus(); n.setSelectionRange(refocus, refocus); }
+}
+
+async function sendInvite() {
+  if (!team || team.sending || !team.name) return;
+  team.sending = true;
+  team.result = null;
+  renderTeam();
+  const res = await api('/github/team', { username: team.name, permission: team.perm });
+  if (!res.ok) {
+    team.sending = false;
+    team.result = { ok: false, note: res.status === 404 ? OLD_OFFICE : await res.text().catch(() => '초대하지 못했어요') };
+    renderTeam();
+  }
+}
+
+function applyTeamEvent(ev) {
+  if (!team) return;
+  if (ev.step === 'invite' && ev.state !== 'doing') {
+    team.sending = false;
+    team.result = { ok: ev.state === 'done', note: ev.note };
+    if (ev.state === 'done') team.name = '';
+  }
+  if (ev.step === 'list') {
+    team.list = ev.state;
+    if (ev.note) team.note = ev.note;
+    if (ev.state === 'done') { team.collabs = ev.collabs ?? []; team.invites = ev.invites ?? []; }
+    if (ev.state === 'failed') team.sending = false;
+  }
+  renderTeam();
 }
 
 // 작은 메뉴(전화 · 설정)를 방향키로 — 위아래(W · S 도)로 고르고 Enter 로 누른다. 메뉴에 있는 동안 방향키는 걷지 않는다
