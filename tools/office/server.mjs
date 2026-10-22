@@ -1633,12 +1633,19 @@ function startGithubPush(opts = {}) {
       let remote = info.remote;
       let repoUrl = info.repoUrl;
       if (!remote) {
-        step('repo', 'doing', '저장소를 만드는 중');
+        const orgsRes = await ghApi(token, '/user/orgs'); // 내가 속한 조직 (개인 말고 여기에도 만들 수 있다)
+        const orgLogins = Array.isArray(orgsRes.data) ? orgsRes.data.map((o) => o?.login).filter(Boolean) : [];
+        const owner = String(opts.owner || '');
+        if (!owner && orgLogins.length) return emit({ type: 'github', step: 'owner', state: 'choose', me: login, owners: [login, ...orgLogins] }); // 어디에 만들지 고르게 (개인 · 조직)
+        if (owner && owner !== login && !orgLogins.includes(owner)) return step('repo', 'failed', `조직 ${owner} 에 만들 권한이 없어요`);
+        const inOrg = Boolean(owner) && owner !== login; // 조직에 만드나
+        const where = owner || login;
+        step('repo', 'doing', `${where} 에 저장소를 만드는 중`);
         const name = (String(opts.name || '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90)) || info.slug;
-        const made = await ghApi(token, '/user/repos', { method: 'POST', body: JSON.stringify({ name, private: true, description: projectInfo().name }) });
+        const made = await ghApi(token, inOrg ? `/orgs/${where}/repos` : '/user/repos', { method: 'POST', body: JSON.stringify({ name, private: true, description: projectInfo().name }) });
         if (made.ok) { remote = made.data.clone_url; repoUrl = made.data.html_url; }
         else if (made.status === 422) { // 같은 이름이 이미 있다 — 그걸 쓴다
-          const ex = await ghApi(token, `/repos/${login}/${name}`);
+          const ex = await ghApi(token, `/repos/${where}/${name}`);
           if (ex.ok) { remote = ex.data.clone_url; repoUrl = ex.data.html_url; }
         }
         if (!remote) return step('repo', 'failed', `저장소 생성 실패 (${made.status} · ${made.data?.message ?? ''})`);

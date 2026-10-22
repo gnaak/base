@@ -680,6 +680,10 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .github-modal .gh-step .gh-sub { color: var(--text-2); margin-left: auto; text-align: right; max-width: 230px; overflow-wrap: anywhere; }
 .github-modal .gh-step.failed .gh-sub { color: var(--bad); }
 .github-modal .gh-done { font-size: 13px; }
+.github-modal .gh-pick { display: flex; flex-direction: column; gap: 8px; }
+.github-modal .gh-pick-title { font-size: 13px; color: var(--text); }
+.github-modal .gh-pick-btns { display: flex; flex-direction: column; gap: 6px; }
+.github-modal .gh-owner { width: 100%; text-align: left; }
 .github-modal .gh-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
 a.gh-guide { color: var(--main); font-size: 13px; text-decoration: none; } /* 막힌 단계 안내 링크 (올리기 모달 · 설치 창) */
 a.gh-guide:hover { text-decoration: underline; }

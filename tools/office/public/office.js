@@ -5055,6 +5055,7 @@ const GH_STEPS = [['login', 'GitHub 로그인'], ['name', '커밋 이름'], ['re
 let ghSteps = {}; // step -> { state, note }
 let ghResult = null; // { url } — 올린 뒤
 let ghRunning = false;
+let ghOwners = null; // [내 로그인, 조직…] — 새 저장소를 어디에 만들지 고를 때 (개인 · 조직)
 
 function renderGithubBtn() { // 내 PC 사무실이 붙어 git · 커밋이 있을 때만 보인다 (건물만 보면 숨김)
   const b = $('github-btn');
@@ -5127,24 +5128,40 @@ function renderGithub() {
     done.append(a);
     body.append(done);
   }
+  if (ghOwners) { // 개인 · 조직 고르기
+    const pick = el('div', 'gh-pick');
+    pick.append(el('div', 'gh-pick-title', '어디에 저장소를 만들까요?'));
+    const btns = el('div', 'gh-pick-btns');
+    for (const owner of ghOwners.list) {
+      const b = el('button', 'btn gh-owner', owner === ghOwners.me ? `${owner} · 개인` : `${owner} · 조직`);
+      b.type = 'button';
+      b.onclick = () => startGithub({ owner });
+      btns.append(b);
+    }
+    pick.append(btns);
+    body.append(pick);
+    btns.querySelector('button')?.focus();
+    return;
+  }
   const failed = Object.values(ghSteps).some((s) => s.state === 'failed');
   const actions = el('div', 'gh-actions');
   const go = el('button', 'btn main gh-go', ghRunning ? '올리는 중…' : ghResult ? '다시 올리기' : g.repoUrl ? '올리기' : '저장소 만들고 올리기');
   go.type = 'button';
   go.disabled = ghRunning;
-  go.onclick = startGithub;
+  go.onclick = () => startGithub();
   actions.append(ghGuideLink('05-github.html', failed ? '막혔나요? 가입 · 로그인 안내' : '가입 · 로그인 안내'), go);
   body.append(actions);
   if (!ghRunning) go.focus();
 }
 
-async function startGithub() {
+async function startGithub(opts = {}) {
   if (ghRunning) return;
   ghRunning = true;
   ghSteps = {};
   ghResult = null;
+  ghOwners = null;
   renderGithub();
-  const res = await api('/github/push', {});
+  const res = await api('/github/push', opts.owner ? { owner: opts.owner } : {});
   if (!res.ok) { // 바로 거절 (이미 올리는 중 · 직원 없음)
     ghRunning = false;
     ghSteps = { login: { state: 'failed', note: await res.text().catch(() => '못 올렸어요') } };
@@ -5153,6 +5170,12 @@ async function startGithub() {
 }
 
 function applyGithubEvent(ev) {
+  if (ev.step === 'owner' && ev.state === 'choose') { // 개인 · 조직 중 어디에 만들지 고르기
+    ghOwners = { me: ev.me, list: ev.owners ?? [] };
+    ghRunning = false;
+    if ($('github-modal')) renderGithub(); else openGithub();
+    return;
+  }
   if (ev.step) ghSteps[ev.step] = { state: ev.state, note: ev.note };
   const pushed = ev.state === 'done' && ev.step === 'push';
   if (pushed && ev.url) {
