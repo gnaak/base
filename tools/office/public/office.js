@@ -4755,6 +4755,16 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
       sync();
       gpRender?.();
     }, { size: 4 }));
+    if (gp.list === 'done' && gp.open && !gp.owner && gp.app) { // 조직이 외부 앱을 막아 두면 그 조직 레포가 안 온다 — 요청하면 조직 관리자가 허용
+      const ask = el('div', 'pc-ghnote', '조직 레포가 안 보이면 그 조직이 이 앱을 아직 허용 안 한 거예요 · ');
+      const a = el('a', 'gh-linkbtn', '조직에 허용 요청하기');
+      a.href = gp.app;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.title = 'GitHub 화면에서 조직 옆 Request 를 누르면\n조직 관리자에게 허용 요청이 가요';
+      ask.append(a);
+      pickBox.append(ask);
+    }
   };
   ghBtn.onclick = () => {
     if (gp.list === 'done') { gp.open = !gp.open; gpRender(); return; }
@@ -5455,7 +5465,7 @@ function pendingRepo() {
 }
 // 건물의 GitHub 로그인 — 받은 내 레포 목록을 연결 창에 (실시간 소식 · 2초 확인 · 15분 기억, 어느 길로 와도 같은 모양)
 function ghShow(d) {
-  gp = { ...gp, list: 'done', repos: d.repos ?? [], me: d.me ?? '', owner: null, page: 0, filter: '', open: true };
+  gp = { ...gp, list: 'done', repos: d.repos ?? [], me: d.me ?? '', app: d.app ?? '', owner: null, page: 0, filter: '', open: true };
   gpRender?.();
 }
 // 실시간 소식이 이 화면에 못 와도 — 승인을 기다리는 동안 2초마다 목록이 생겼는지 본다 (10분까지)

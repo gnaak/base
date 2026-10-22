@@ -749,6 +749,8 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .pc-modal .pc-pick:not(:empty) { margin-top: 10px; }
 .pc-modal .pc-ghnote { font-size: 12px; color: var(--text-2); }
 .pc-modal .pc-ghnote.bad { color: var(--bad); }
+.pc-modal .repo-picker + .pc-ghnote { margin-top: 8px; }
+.pc-modal .pc-ghnote a.gh-linkbtn { text-decoration: none; }
 .chip.chip-add { border-style: dashed; color: var(--text-2); } /* 내 프로젝트 줄 끝 — GitHub 에서 받아오기 */
 .github-modal .gh-dot { color: var(--text-2); }
 .github-modal .gh-note.gh-good { color: var(--work); }

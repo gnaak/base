@@ -634,6 +634,8 @@ const GH_ID = process.env.OFFICE_GITHUB_CLIENT_ID ?? '';
 const GH_SECRET = process.env.OFFICE_GITHUB_CLIENT_SECRET ?? '';
 const ghStates = new Map(); // state -> { id, until }
 const ghLists = new Map(); // 사람 id -> { me, repos, at }
+// 이 앱의 GitHub 승인 화면 — 조직이 외부 앱을 막아 두면 그 조직 레포가 목록에 안 온다. 여기서 "Request" 하면 조직 관리자가 허용한다
+const GH_APP = GH_ID ? `https://github.com/settings/connections/applications/${GH_ID}` : '';
 function githubLoginStart(req) {
   const a = accountOf(req);
   if (a?.status !== 'approved') return { status: 403, body: '여왕개미님 승인 뒤에 쓸 수 있어요' };
@@ -648,7 +650,7 @@ function githubLoginStart(req) {
 function githubMyList(req) {
   const a = accountOf(req);
   const l = a && ghLists.get(a.id);
-  return l && Date.now() - l.at < 15 * 60_000 ? asJson({ me: l.me, repos: l.repos }) : { status: 404, body: '없음' };
+  return l && Date.now() - l.at < 15 * 60_000 ? asJson({ me: l.me, repos: l.repos, app: GH_APP }) : { status: 404, body: '없음' };
 }
 async function githubCallback(req, res, url) {
   const page = (title, text) => { // 승인 창 — 우리 말로 알리고 저절로 닫힌다 (닫을 수 없으면 건물 첫 화면으로)
@@ -681,7 +683,8 @@ async function githubCallback(req, res, url) {
       if (r.data.length < 100) break;
     }
     ghLists.set(st.id, { me, repos, at: Date.now() });
-    for (const v of ownerViewers.get(st.id) ?? []) writeSse(v, { type: 'ghrepos', me, repos });
+    console.log(`GitHub 로그인: ${me} · 레포 ${repos.length}개 (주인 ${new Set(repos.map((r) => r.owner)).size}곳)`);
+    for (const v of ownerViewers.get(st.id) ?? []) writeSse(v, { type: 'ghrepos', me, repos, app: GH_APP });
     return page('GitHub 로그인됐어요', `${me} · 레포 ${repos.length}개를 건물 창에 보여 줬어요. 이 창은 저절로 닫혀요`);
   } finally {
     token = ''; // 목록만 받고 버린다
