@@ -2721,7 +2721,7 @@ function setMyStatus(status) {
   myStatus = status;
   gatePass = status === 'approved';
   if (status === 'approved' && was === 'pending') greetAtGate(`${me?.name ?? ''}님, 승인됐어요! 들어가세요~`);
-  if (status === 'approved' && hub && pendingRepo() && !$('pc-modal')) openPcModal(); // 받기 링크로 들어왔다 — 레포가 채워진 연결 창
+  if (status === 'approved' && hub && pendingRepo()) openPending(); // 받기 링크로 들어왔다
   if (status === 'approved' && hub && ghBack() && !$('pc-modal')) openPcModal(); // 이 창에서 GitHub 승인하고 돌아왔다 — 목록이 뜬 연결 창
   if (status === 'pending' && was !== 'pending') addMessage({ type: 'system', text: '입장 요청을 보냈어요. 여왕개미님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요 (로비 · 밖은 그냥 다녀도 돼요)' });
   if (status === 'denied') addMessage({ type: 'system', text: '입장이 거절됐어요' });
@@ -2862,7 +2862,7 @@ function renderProjectBar() {
   if (myProjects.some((p) => p.online)) { // 팀원이 올린 레포를 이 PC 에 새 사무실로 (켜진 내 PC 사무실이 받는다)
     const add = el('button', 'chip chip-add', '＋ GitHub 에서');
     add.type = 'button';
-    add.onclick = openImport;
+    add.onclick = () => openImport();
     bar.append(add);
   }
 }
@@ -4663,6 +4663,7 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
   x.setAttribute('aria-label', '닫기');
   const close = () => {
     if (install && box.classList.contains('installing')) install.dismissed = true;
+    store.set('office.pendingRepo', ''); // 받기 링크로 연 창을 닫았다 — 다시 저절로 띄우지 않는다
     clearInterval(box.walkTimer);
     box.remove();
     $('scene').focus?.();
@@ -4680,8 +4681,8 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
     return;
   }
   const r = await res.json();
-  const block = (title, text, main, into = box) => { // 제목 · 명령 · 복사 단추
-    const copy = copyBtn(() => text, main ? 'btn main' : 'btn', '이 줄 복사');
+  const block = (title, text, main, into = box) => { // 제목 · 명령 · 복사 단추 (줄을 가져갔으면 받기 링크는 쓴 것)
+    const copy = copyBtn(() => { store.set('office.pendingRepo', ''); return text; }, main ? 'btn main' : 'btn', '이 줄 복사');
     const row = el('div', 'pc-row');
     const pre = el('pre', 'pc-cmd', text);
     row.append(pre, copy);
@@ -4704,8 +4705,7 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
   const win = ['Windows - PowerShell 을 열고 붙여 넣어요. 필요한 도구 설치, 템플릿 받기, 연결까지 한 번에', r.install];
   const osx = ['Mac - 터미널을 열고 붙여 넣어요. 필요한 도구 설치, 템플릿 받기, 연결까지 한 번에', r.installMac];
   const [mine, other] = mac ? [osx, win] : [win, osx];
-  const want = pendingRepo(); // 받기 링크로 들어왔다 — 레포 칸을 채우고 펼쳐 둔다
-  if (want) store.set('office.pendingRepo', '');
+  const want = pendingRepo(); // 받기 링크로 들어왔다 — 레포 칸을 채우고 펼쳐 둔다 (줄을 복사하거나 창을 닫으면 지운다)
   let into = box;
   if (paired || hubRoom?.online) { // 이미 연결해 봤으면 설치 줄은 접어 둔다
     into = el('details', 'pc-more');
@@ -4782,11 +4782,23 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
   if (gp.list !== 'done') api('/github/mylist', {}).then(async (res) => { // 15분 안에 로그인했으면 바로 목록
     if (res.ok) ghShow(await res.json());
   }).catch(() => {});
+  let direct = null; // 켜진 내 PC 사무실이 있으면 설치 줄 없이 그 PC 가 바로 받는다 (GitHub 에서 받아오기와 같은 길)
+  if (hubRoom?.online) {
+    direct = el('button', 'btn main pc-direct', '켜진 내 PC 로 바로 받기');
+    direct.type = 'button';
+    direct.onclick = () => {
+      const pick = repo.value.trim();
+      const dir = name.value.trim();
+      close();
+      openImport({ pick, dir, start: true });
+    };
+    repoBlock.append(direct);
+  }
   into.append(nameBlock, repoBlock);
   gpRender();
   let nameTouched = false;
-  const install = block(mine[0], mine[1], !first, into);
-  first ??= install;
+  const mainCopy = block(mine[0], mine[1], !first, into);
+  first ??= mainCopy;
   const more = el('details', 'pc-more');
   more.append(el('summary', '', '다른 방법'));
   const otherBtn = block(other[0], other[1], false, more);
@@ -4799,10 +4811,11 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
     const ok = DIR_RE.test(v);
     nameMsg.textContent = ok ? '' : '영문 · 숫자 · - _ 만 (첫 글자는 영문 · 숫자)';
     repoMsg.textContent = okRepo ? '' : '주인/이름 이에요 (예: team/app)';
-    for (const [btn, line] of [[install, mine[1]], [otherBtn, other[1]]]) {
+    for (const [btn, line] of [[mainCopy, mine[1]], [otherBtn, other[1]]]) {
       btn.disabled = !ok || !okRepo;
       if (ok && okRepo) btn.setText(withDir(line, v, rp));
     }
+    if (direct) direct.hidden = !(ok && rp && okRepo);
   };
   name.addEventListener('input', () => { nameTouched = true; sync(); });
   repo.addEventListener('input', sync);
@@ -5310,7 +5323,7 @@ function renderGithub() {
   const links = el('div', 'gh-links');
   const other = el('button', 'gh-linkbtn', '다른 레포 받아오기'); // 팀원이 올린 레포를 이 PC 에 새 사무실로
   other.type = 'button';
-  other.onclick = openImport;
+  other.onclick = () => openImport();
   links.append(ghGuideLink('05-github.html', failed ? '막혔나요? 가입 · 로그인 안내' : '가입 · 로그인 안내'), other);
   actions.append(links, btns);
   body.append(actions);
@@ -5463,6 +5476,17 @@ function pendingRepo() {
     return v && Date.now() - v.at < 86_400_000 && /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(v.repo) ? v.repo : '';
   } catch { return ''; }
 }
+// 받기 링크 — 내 PC 사무실이 켜져 있으면 그 PC 가 바로 받고(설치 줄 없이), 없으면 레포가 채워진 연결 창(설치 줄 한 번).
+// 연결 창이 먼저 떴다가 방금 내 PC 가 붙은 걸 알게 되면(첫 화면 순서) 그때 바로 받기로 바꾼다
+function openPending() {
+  const repo = pendingRepo();
+  if (!repo || $('import-modal') || installing()) return;
+  if (hubRoom?.online) {
+    store.set('office.pendingRepo', '');
+    $('pc-modal')?.remove();
+    openImport({ pick: repo, start: true });
+  } else if (!$('pc-modal')) openPcModal();
+}
 // 건물의 GitHub 로그인 — 받은 내 레포 목록을 연결 창에 (실시간 소식 · 2초 확인 · 15분 기억, 어느 길로 와도 같은 모양)
 function ghShow(d) {
   gp = { ...gp, list: 'done', repos: d.repos ?? [], me: d.me ?? '', app: d.app ?? '', owner: null, page: 0, filter: '', open: true };
@@ -5488,16 +5512,19 @@ function ghBack() { // 작은 창이 막혀 이 창에서 GitHub 에 다녀왔�
 }
 let imp = null; // { list, note, repos, filter, pick, dir, dirTouched, steps, running, done }
 
-function openImport() {
+function openImport({ pick = '', dir = '', start = false } = {}) { // start: 받을 레포가 정해져 왔다(받기 링크 · 연결 창) — 목록 없이 바로 받는다
   $('github-modal')?.remove();
   if ($('import-modal')) return;
-  imp = { list: 'doing', note: '레포 목록을 불러오는 중 · 처음이면 GitHub 로그인 창이 떠요', repos: [], me: '', owner: null, page: 0, filter: '', pick: '', dir: '', dirTouched: false, steps: {}, running: false, done: null };
+  const dirTouched = Boolean(dir); // 연결 창에서 폴더 이름을 정해 왔다
+  dir ||= pick.split('/')[1] ?? '';
+  imp = { list: 'doing', note: '레포 목록을 불러오는 중 · 처음이면 GitHub 로그인 창이 떠요', repos: [], me: '', owner: null, page: 0, filter: '', pick, dir, dirTouched, steps: {}, running: false, done: null };
   const box = el('div', 'gate-modal github-modal import-modal');
   box.id = 'import-modal';
   const { head } = modalHead(box, 'GitHub 에서 받아오기', true);
   box.append(head, el('div', 'gh-body'));
   $('stage-wrap').append(box);
   renderImport();
+  if (start && REPO_RE.test(pick) && DIR_RE.test(dir)) { startImport(); return; }
   api('/github/repos', {}).then(async (res) => {
     if (res.ok || !imp) return;
     imp.list = 'failed';
@@ -5516,6 +5543,11 @@ function renderImport() {
   if (imp.running || imp.done || Object.keys(imp.steps).length) { // 받는 중 · 끝 · 막힘
     body.append(el('div', 'gh-where', `${imp.pick} → ${imp.dir}`));
     const list = el('div', 'gh-steps');
+    if (imp.running && !Object.keys(imp.steps).length) { // PC 가 첫 단계를 알리기 전
+      const row = el('div', 'gh-step doing');
+      row.append(el('span', 'gh-mark', '▸'), el('span', 'gh-label', '내 PC 사무실에 받으라고 전하는 중'));
+      list.append(row);
+    }
     for (const [key, label] of IMPORT_STEPS) {
       const s = imp.steps[key];
       if (!s) continue;
@@ -5581,10 +5613,10 @@ async function startImport() {
   imp.steps = {};
   imp.done = null;
   renderImport();
-  const res = await api('/github/import', { repo: imp.pick, dir: imp.dir });
-  if (!res.ok) {
+  const res = await api('/github/import', { repo: imp.pick, dir: imp.dir }).catch(() => null);
+  if (!res?.ok) {
     imp.running = false;
-    imp.steps = { clone: { state: 'failed', note: await res.text().catch(() => '못 받았어요') } };
+    imp.steps = { clone: { state: 'failed', note: res?.status === 404 ? OLD_OFFICE : res ? await res.text().catch(() => '못 받았어요') : '건물에 닿지 못했어요' } };
     renderImport();
   }
 }
