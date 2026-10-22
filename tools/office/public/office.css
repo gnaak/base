@@ -390,6 +390,7 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .msg.lobby .to-tag { font-weight: 700; color: #6d8fe0; }
 .msg.chief .who { font-size: 12px; color: var(--sub); margin-bottom: 2px; }
 .msg .who.link, .step-who.link { cursor: pointer; } /* 누르면 직원 카드 */
+.msg .who.link { width: fit-content; } /* 이름 글자만 — 줄 전체가 아니라 (말풍선도 이름 바로 아래에 뜬다) */
 .msg.me .to-tag { font-weight: 700; opacity: 0.75; } /* [안내개미] — 누구에게 한 말인지 */
 .msg .who.link:hover, .step-who.link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 /* 글을 끌어 고르면 진한 검정 바탕에 흰 글씨 (기본 파랑 대신) */
