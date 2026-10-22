@@ -57,7 +57,7 @@ const ConsentSheet = ({ open, onClose, onAgree, items = CONSENT_ITEMS, title = C
               )}
             </div>
             {/* 체크 칸(20px) + 간격(10px) 만큼 들여 글자와 줄을 맞춘다 */}
-            {item.detail && <p className="m-0 mt-1 pb-1 pl-[30px] text-[12px] leading-snug text-text-sub">{item.detail}</p>}
+            {item.detail && <p className="m-0 mt-1 pl-[30px] text-[12px] leading-snug text-text-sub">{item.detail}</p>}
           </li>
         ))}
       </ul>

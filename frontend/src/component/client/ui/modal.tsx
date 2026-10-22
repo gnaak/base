@@ -122,7 +122,14 @@ const Modal = ({
       {children && <div className={["px-5 pt-4", bodyClassName].join(" ")}>{children}</div>}
 
       {buttonCount > 0 ? (
-        <div className={["flex gap-2 px-5 pt-6 pb-5 sm:pb-6", buttonCount === 1 && !primaryFull ? "justify-center" : ""].join(" ")}>
+        // 본문이 있으면 본문 끝에서 버튼까지 16px — 멀면 버튼이 다른 덩어리처럼 보인다 (DESIGN.md 0장 "모달")
+        <div
+          className={[
+            "flex gap-2 px-5 pb-5 sm:pb-6",
+            children ? "pt-4" : "pt-6",
+            buttonCount === 1 && !primaryFull ? "justify-center" : "",
+          ].join(" ")}
+        >
           {buttonCount === 2 && (
             <Button variant="sub1" full className="flex-1" onClick={handleSecondary}>
               {secondaryText}

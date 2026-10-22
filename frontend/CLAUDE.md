@@ -129,8 +129,9 @@ const { user, admin, isLoading, syncAuth, refreshAuth, setUser, setAdmin } = use
   code 를 백엔드로 보낸다 (한 번 쓰면 지워진다 — 콜백 effect 에 `useRef` 가드 필수)
 - 돌아갈 곳(`?next=`)은 state 에 싣지 않고 sessionStorage 에 같이 둔다. `safeNext()` 가 같은 오리진 경로만 남긴다 (`//evil.com` 은 버린다 — 오픈 리다이렉트)
 - 새 OAuth 업체도 같은 두 함수를 쓴다
-- **로그인 버튼은 이 기기에서 처음 누르면 동의 시트부터** — `hooks/auth/consent.ts` 의 `useConsentGate` 로 시작 함수를 `gate.guard(…)` 로 감싸고
-  `component/client/auth/consentSheet` 를 같이 그린다. 새 업체 버튼도 같게. 항목 · 제목은 `consent.ts` 만 고친다
+- **앱 서비스면 로그인 버튼을 이 기기에서 처음 누를 때 동의 시트부터** — `hooks/auth/consent.ts` 의 `CONSENT_SHEET = true`
+  (웹이 메인이면 false · 템플릿 기본). 버튼은 `useConsentGate` 로 시작 함수를 `gate.guard(…)` 로 감싸고 `component/client/auth/consentSheet` 를 같이 그린다 —
+  새 업체 버튼도 같게. 항목 · 제목은 `consent.ts` 만 고친다
 
 ## 라우트 가드
 

@@ -50,9 +50,18 @@ describe("ConsentSheet", () => {
 });
 
 describe("useConsentGate", () => {
-  it("처음엔 시트를 열고, 동의하면 기억한 뒤 로그인을 시작한다", () => {
+  it("시트가 꺼져 있으면(웹이 메인 · 템플릿 기본) 바로 시작한다", () => {
     const start = vi.fn();
-    const { result } = renderHook(() => useConsentGate());
+    const { result } = renderHook(() => useConsentGate(false));
+
+    act(() => result.current.guard(start));
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(result.current.open).toBe(false);
+  });
+
+  it("켜져 있으면(앱) 처음엔 시트를 열고, 동의하면 기억한 뒤 로그인을 시작한다", () => {
+    const start = vi.fn();
+    const { result } = renderHook(() => useConsentGate(true));
 
     act(() => result.current.guard(start));
     expect(result.current.open).toBe(true);
@@ -61,13 +70,13 @@ describe("useConsentGate", () => {
     act(() => result.current.agree());
     expect(start).toHaveBeenCalledTimes(1);
     expect(result.current.open).toBe(false);
-    expect(hasConsent()).toBe(true);
+    expect(hasConsent(true)).toBe(true);
   });
 
   it("이 기기에서 이미 동의했으면 시트 없이 바로 시작한다", () => {
     localStorage.setItem("consent.v1", "1");
     const start = vi.fn();
-    const { result } = renderHook(() => useConsentGate());
+    const { result } = renderHook(() => useConsentGate(true));
 
     act(() => result.current.guard(start));
     expect(start).toHaveBeenCalledTimes(1);
@@ -76,11 +85,11 @@ describe("useConsentGate", () => {
 
   it("닫으면 로그인을 시작하지 않는다", () => {
     const start = vi.fn();
-    const { result } = renderHook(() => useConsentGate());
+    const { result } = renderHook(() => useConsentGate(true));
 
     act(() => result.current.guard(start));
     act(() => result.current.close());
     expect(start).not.toHaveBeenCalled();
-    expect(hasConsent()).toBe(false);
+    expect(hasConsent(true)).toBe(false);
   });
 });
