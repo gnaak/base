@@ -2860,10 +2860,10 @@ function renderProjectBar() {
   bar.hidden = !hub || !myProjects.length;
   bar.replaceChildren(el('span', 'pb-label', '내 프로젝트'));
   for (const p of myProjects) {
-    const b = el('button', `chip${p.id === myProject && hubRoom?.online ? ' active' : ''}${p.online ? '' : ' off'}`, p.name);
+    const b = el('button', `chip${p.id === myProject && hubRoom?.online ? ' active' : ''}${p.online ? '' : ' off'}${p.waiting ? ' waiting' : ''}`, p.name);
     b.type = 'button';
     if (p.busy) b.append(el('i', 'pb-dot'));
-    b.title = p.online ? (p.busy ? '일하는 중' : '켜져 있어요') : '꺼져 있어요 - 그 프로젝트 폴더에서 node scripts/office.mjs 로 사무실을 켜면 붙어요';
+    b.title = p.waiting ? `결재 · 질문 ${p.waiting}건이 대표님을 기다려요` : p.online ? (p.busy ? '일하는 중' : '켜져 있어요') : '꺼져 있어요 - 그 프로젝트 폴더에서 node scripts/office.mjs 로 사무실을 켜면 붙어요';
     b.onclick = () => {
       if (p.online) pickProject(p.id);
       else addMessage({ type: 'system', text: `${p.name} 사무실이 꺼져 있어요. 그 프로젝트 폴더에서 node scripts/office.mjs 를 실행하면 붙어요` });
@@ -2888,6 +2888,18 @@ async function forgetChip(p) {
   if (!(await confirmModal({ title: '건물에서 빼기', text, ok: '빼기', danger: true }))) return;
   const res = await api('/project/forget', { id: p.id });
   if (!res.ok) addMessage({ type: 'system', text: await res.text() });
+}
+
+// 보고 있지 않은 프로젝트에 결재 · 질문이 새로 오면 알린다 — 그 방 소식은 이 화면에 오지 않는다 (보고 있는 방은 'approval' · 'question' 이 알린다).
+// 처음 받은 목록은 기준만 잡는다 (열자마자 이미 있던 것으로 울리지 않게 — 그건 칩이 깜빡인다)
+const waitSeen = new Map(); // 프로젝트 id -> 기다리는 수
+function noteWaiting(list) {
+  for (const p of list) {
+    const before = waitSeen.get(p.id);
+    const now = p.waiting ?? 0;
+    waitSeen.set(p.id, now);
+    if (before !== undefined && now > before && !(p.id === myProject && hubRoom?.online)) notify('직원이 기다려요', `${p.name} · 결재 · 질문 ${now}건 - 위 칩을 눌러 확인해 주세요`, `wait-${p.id}`);
+  }
 }
 
 function pickProject(id) {
@@ -4427,6 +4439,7 @@ function handle(event) {
         myProjects = event.myProjects ?? myProjects;
         directory = event.directory ?? directory;
         if (hubRoom?.online && hubRoom.project?.id) { myProject = hubRoom.project.id; store.set('office.project', myProject); }
+        noteWaiting(myProjects);
         renderProjectBar();
       }
       applyHub();
@@ -4473,6 +4486,7 @@ function handle(event) {
       break;
     case 'projects': // 건물: 내 프로젝트 칩 (켜짐 · 꺼짐 · 일하는 중). 보고 있는 방이 꺼졌는데 켜진 게 있으면 그리로
       myProjects = event.list ?? [];
+      noteWaiting(myProjects);
       renderProjectBar();
       if (!hubRoom?.online) { const on = myProjects.find((p) => p.online); if (on) pickProject(on.id); }
       break;

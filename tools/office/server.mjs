@@ -520,7 +520,7 @@ const roomState = (room) => ({ online: Boolean(room?.pull), project: room?.proje
 function projectsOf(owner) {
   const list = new Map();
   for (const r of roomsOf(owner)) for (const p of r.known) if (!list.has(p.id)) list.set(p.id, { id: p.id, name: p.name, online: false, busy: false });
-  for (const r of roomsOf(owner)) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, deletable: Boolean(r.deletable), dbs: r.project.dbs ?? [] });
+  for (const r of roomsOf(owner)) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, waiting: r.pull ? r.snap?.approvals?.length ?? 0 : 0, deletable: Boolean(r.deletable), dbs: r.project.dbs ?? [] }); // waiting: 대표를 기다리는 결재 · 질문 (칩이 깜빡인다)
   return [...list.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
 }
 // PC 가 알려 준 프로젝트 정보(hello · project 소식) — 이름 · 지우기 가능 · 단계. 다른 사람 화면에도 가니 글자 · 숫자를 다듬는다
@@ -819,6 +819,7 @@ async function handleRelay(req, res, url) {
         if (ev.type === 'work') { if (ev.working && !ev.talk) room.working.add(ev.id); else room.working.delete(ev.id); directoryChanged(); }
         if (ev.type === 'busy') { room.busy = Boolean(ev.busy); projectsChanged(owner); }
         if (room.snap) followSnap(room.snap, ev);
+        if (ev.type === 'approval' || ev.type === 'question' || ev.type === 'approval_done') projectsChanged(owner); // 칩의 기다리는 수 — 다른 방을 보고 있어도 안다
         for (const v of room.viewers) writeSse(v, ev);
       }
     }
