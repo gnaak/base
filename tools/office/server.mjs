@@ -517,11 +517,13 @@ function roomFor(owner, project, name = '') {
 }
 const roomsOf = (owner) => [...rooms.values()].filter((r) => r.owner === owner);
 const roomState = (room) => ({ online: Boolean(room?.pull), project: room?.project ?? null });
-// 내 프로젝트 칩: 켜진 방 + PC 가 알려 준, 켰던 적 있는 프로젝트 (꺼진 것은 흐리게)
+// 내 프로젝트 칩: 켜져 있는 PC 의 것만 — 켜진 방 + 그 PC 가 알려 준, 켰던 적 있는 프로젝트(꺼진 것은 흐리게).
+// 꺼진 PC 의 방은 건물이 기억하고 있어도(재시작 전에 붙었던 것) 칩에 내지 않는다 — 재시작 여부와 상관없이 늘 같게
 function projectsOf(owner) {
   const list = new Map();
-  for (const r of roomsOf(owner)) for (const p of r.known) if (!list.has(p.id)) list.set(p.id, { id: p.id, name: p.name, online: false, busy: false, repo: p.repo ?? '' });
-  for (const r of roomsOf(owner)) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, waiting: r.pull ? r.snap?.approvals?.length ?? 0 : 0, deletable: Boolean(r.deletable), dbs: r.project.dbs ?? [], repo: r.project.repo ?? '', pc: r.project.pc ?? '' }); // waiting: 대표를 기다리는 결재 · 질문 (칩이 깜빡인다)
+  const live = roomsOf(owner).filter((r) => r.pull);
+  for (const r of live) for (const p of r.known) if (!list.has(p.id)) list.set(p.id, { id: p.id, name: p.name, online: false, busy: false, repo: p.repo ?? '' });
+  for (const r of live) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, waiting: r.pull ? r.snap?.approvals?.length ?? 0 : 0, deletable: Boolean(r.deletable), dbs: r.project.dbs ?? [], repo: r.project.repo ?? '', pc: r.project.pc ?? '' }); // waiting: 대표를 기다리는 결재 · 질문 (칩이 깜빡인다)
   // 같은 레포를 다른 PC(집 · 회사)에서 켠 칩은 하나로 — 켜진 쪽만 보이고, 둘 다 켜져 있으면 PC 이름을 붙여 둘 다, 다 꺼져 있으면 하나.
   // 방(일 · 대화 기록)은 PC 마다 따로다 — 칩만 묶는다
   const groups = new Map();
