@@ -4193,11 +4193,22 @@ function addMessage(event, replace = null) {
     node = el('div', 'msg system', event.text);
   }
   if (replace?.isConnected) { replace.replaceWith(node); return node; } // 바로 띄운 내 말을 서버가 돌려준 것으로 (직원을 부른 말이면 [이름] 이 붙는다)
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const atBottom = nearBottom(log);
   log.append(node);
   if (atBottom || event.who === 'ceo') log.scrollTop = log.scrollHeight;
   return node;
 }
+
+// 맨 아래 근처면 새 말이 오면 따라 내려간다. 위로 올려 읽는 중(따라 내려가지 않을 때)이면 ⌄ 단추를 띄운다
+function nearBottom(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
+function syncToBottom() {
+  const log = $('log');
+  $('to-bottom').hidden = log.hidden || nearBottom(log);
+}
+$('to-bottom').onclick = () => $('log').scrollTo({ top: $('log').scrollHeight, behavior: 'smooth' });
+$('log').addEventListener('scroll', syncToBottom, { passive: true });
+new MutationObserver(syncToBottom).observe($('log'), { childList: true }); // 새 말 · 새 대화
+new ResizeObserver(syncToBottom).observe($('log')); // 창 크기 · 탭 바꾸기(채팅이 숨으면 단추도)
 
 // 보낸 말은 서버 왕복을 기다리지 않고 바로 띄운다. 서버가 돌려준 같은 말은 그 자리를 바꿔 끼우기만 한다 (두 번 뜨지 않게)
 // unechoed: 아직 돌아오지 않은 내 말 — 보낸 순서대로, 같은 말이면 먼저 보낸 것부터 짝짓는다. 대화를 새로 그리면(hello · reset) 비운다
