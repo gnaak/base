@@ -370,6 +370,10 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .msg.chief.qa .qa-q { white-space: pre-wrap; }
 .msg.chief.qa .qa-a { margin-top: 2px; color: var(--work); font-weight: 600; white-space: pre-wrap; }
 .msg.chief.qa .qa-a.skipped { color: var(--sub); font-weight: 400; }
+.msg.chief.handoff .body { box-shadow: inset 3px 0 0 var(--work); } /* 넘겨주기 메모 — 왼쪽 줄로 보통 말과 구분 */
+.msg.chief.handoff .body h2 { margin: 8px 0 2px; font-size: 13px; }
+.msg.chief.handoff .body h2:first-child { margin-top: 0; }
+.msg.chief.handoff .body p:first-child { margin-top: 0; color: var(--sub); font-size: 12px; }
 .q-option {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; width: 100%; padding: 7px 9px; cursor: pointer;
   border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; text-align: left;

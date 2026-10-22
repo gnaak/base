@@ -189,6 +189,7 @@ const lanes = new Map(); // 'chief' | 'direct:<직원 id>' -> { ctx, queue }. �
 const sessions = new Map(); // 줄 -> Claude Code 세션 id (이어서 대화)
 const sessionMode = new Map(); // 줄 -> 그 세션이 열린 모드 (main · agent · work · talk). 직원 역할이 바뀌면 옛 대화를 잇지 않으려고 본다
 const runs = new Set(); // 돌고 있는 일
+const handoffInbox = []; // 받아오기로 들어온 팀원의 넘겨주기 메모 [{ who, text }] — 실장이 다음 일 시작 때 한 번 읽는다
 let meetingOn = false; // 회의 중이면 회의실 자리가 있는 직원이 회의실에 앉는다
 let weather = null;
 let limits = null; // Claude Code 사용량 — { session: {u, resetsAt}, week: {u, resetsAt}, status } (SDK rate_limit_event 의 unifiedWindows)
@@ -202,6 +203,7 @@ try {
   for (const [lane, id] of Object.entries(saved.sessions ?? {})) sessions.set(lane, id);
   for (const [lane, m] of Object.entries(saved.sessionMode ?? {})) sessionMode.set(lane, m);
   for (const [id, list] of Object.entries(saved.reports ?? {})) reports.set(id, list);
+  handoffInbox.push(...(saved.handoff ?? []));
   gateDay = saved.gateDay ?? '';
   limits = saved.limits ?? null;
 } catch { /* 처음 켰을 때는 파일이 없다 */ }
@@ -210,7 +212,7 @@ function saveState() {
   if (stateTimer) return;
   stateTimer = setTimeout(() => {
     stateTimer = null;
-    writeFile(STATE_FILE, JSON.stringify({ history, steps, sessions: Object.fromEntries(sessions), sessionMode: Object.fromEntries(sessionMode), reports: Object.fromEntries(reports), gateDay, limits })).catch(() => {});
+    writeFile(STATE_FILE, JSON.stringify({ history, steps, sessions: Object.fromEntries(sessions), sessionMode: Object.fromEntries(sessionMode), reports: Object.fromEntries(reports), handoff: handoffInbox, gateDay, limits })).catch(() => {});
   }, 1000);
 }
 
@@ -1715,6 +1717,79 @@ async function ghApi(token, apiPath, init = {}) {
   return { ok: res.ok, status: res.status, data };
 }
 
+// ── 넘겨주기 메모 ───────────────────────────────────
+// 같은 레포로 여럿이 일해도 대화(세션)는 각 PC 에만 있다. 올리기 할 때 실장이 "하던 일 · 다음 할 일 · 정한 것" 을
+// handoff/<GitHub 아이디>.md 에 남긴다 — 사람마다 제 파일만 덮어써서 서로 충돌하지 않는다. 받아오기로 들어온 남의 메모는
+// 채팅에 보이고, 실장이 다음 일을 시작할 때 한 번 읽는다. 프로젝트에서만 — 템플릿(base)은 .claude 를 추적해 .gitignore 에
+// `.claude/` 줄이 없다 (scripts/fresh-git.mjs 의 started 와 같은 기준)
+const HANDOFF_DIR = 'handoff';
+const HANDOFF_FILE = /^handoff\/([A-Za-z0-9-]{1,39})\.md$/;
+function isProject() {
+  if (existsSync(path.join(REPO, '.claude', 'autopilot', 'imported'))) return true;
+  const ignore = path.join(REPO, '.gitignore');
+  return existsSync(ignore) && readFileSync(ignore, 'utf8').split(/\r?\n/).includes('.claude/');
+}
+// 메모의 재료 — 최근 채팅(대표 말 · 실장 · 직원 보고)과 아직 안 올린 커밋, 안 담은 변경, 내 지난 메모
+function handoffMaterial(login, branch) {
+  const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const chat = history.slice(-80).map((e) => {
+    if (e.type === 'chat') return `${e.who === 'ceo' ? '대표' : staffName(e.who) || e.who}: ${clip(e.body ?? e.text, 500)}`;
+    if (e.type === 'report') return `${staffName(e.who) || e.who} 보고: ${clip(e.text || e.line, 500)}`;
+    if (e.type === 'qa') return (e.items ?? []).map((it) => `질문: ${clip(it.question, 200)} → 답: ${e.skipped ? '(안 함)' : clip(it.answer, 200)}`).join('\n');
+    return '';
+  }).filter(Boolean).join('\n').slice(-14_000);
+  const base = gitTry(['rev-parse', '--verify', `origin/${branch}`]) ? `origin/${branch}..HEAD` : 'HEAD';
+  const commits = gitTry(['log', '--format=%s', '-n', '25', base]) || '';
+  const dirty = (gitTry(['status', '--porcelain']) || '').split('\n').filter(Boolean).slice(0, 30).join('\n');
+  const mineFile = path.join(REPO, HANDOFF_DIR, `${login}.md`);
+  const before = existsSync(mineFile) ? readFileSync(mineFile, 'utf8').replace(/\r\n/g, '\n').slice(0, 3000) : '';
+  return { chat, commits, dirty, before, fresh: Boolean(commits || dirty) };
+}
+async function writeHandoff(login, branch) {
+  const m = handoffMaterial(login, branch);
+  if (!m.fresh) return { skipped: '새로 올릴 게 없어요' };
+  if (await folderLocked()) return { skipped: '출입 확인 전이에요' };
+  const prompt = [
+    '같은 레포를 같이 쓰는 팀원이 이어서 일할 수 있게 넘겨주기 메모를 써라. 지금 GitHub 에 올리는 중이다 — 아래 커밋 · 파일은 이 메모와 함께 올라간다.',
+    '아래 자료에 있는 것만 쓴다 (지어내지 않는다). 기능 · 화면 · 결정 단위로 쓰고, 커밋 메시지 · 파일 목록을 그대로 옮기지 않는다. 올리기 · 커밋 · 푸시 같은 git 상태는 쓰지 않는다.',
+    '형식 (마크다운, 이 세 제목만):\n## 하던 일\n## 다음 할 일\n## 정한 것\n각 제목 아래 "- " 목록 1~6줄, 한 줄은 짧게. "정한 것" 은 무엇을 어떻게 정했는지, 이유가 자료에 있으면 이유도 (없으면 이유는 빼고 쓴다). 쓸 게 없으면 "- 없음". 파일 · 기능 이름은 그대로. 메모만 출력.',
+    m.before && `[내 지난 메모 — 이어지는 일이면 고쳐 쓰고, 끝난 일은 뺀다]\n${m.before}`,
+    `[이번에 올리는 커밋]\n${m.commits || '없음'}`,
+    `[이번에 같이 담기는 파일]\n${m.dirty || '없음'}`,
+    `[최근 사무실 대화]\n${m.chat || '없음'}`,
+  ].filter(Boolean).join('\n\n');
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 90_000);
+  let text = '';
+  try {
+    for await (const msg of query({ prompt, options: {
+      cwd: REPO, model: 'sonnet', tools: [], settingSources: [], strictMcpConfig: true, maxTurns: 1, abortController: abort,
+      systemPrompt: `너는 ${COMPANY} 사무실의 실장이다. 짧고 정확하게 쓴다.`,
+      canUseTool: async () => ({ behavior: 'deny', message: '메모만 쓴다.' }),
+    } })) if (msg.type === 'result' && msg.subtype === 'success') text = String(msg.result ?? '').trim();
+  } catch { /* 아래에서 건너뛴다 */ } finally { clearTimeout(timer); }
+  if (!text) return { skipped: '실장이 메모를 못 썼어요' };
+  const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 16);
+  const body = `# 넘겨주기 메모 · ${login}\n\n${stamp} · 다음에 이어서 하는 사람이 먼저 읽는다 (사무실이 올리기 할 때 쓴다)\n\n${text.slice(0, 6000)}\n`;
+  mkdirSync(path.join(REPO, HANDOFF_DIR), { recursive: true });
+  writeFileSync(path.join(REPO, HANDOFF_DIR, `${login}.md`), body);
+  return { text: body };
+}
+// 받아서 합친 범위(before..after)에 들어온 남의 메모 — 채팅에 보이고, 실장이 다음 일 시작 때 한 번 읽는다
+function takeHandoffs(before, after, skip = '') {
+  if (!before || !after || before === after) return;
+  const files = (gitTry(['diff', '--name-only', `${before}..${after}`, '--', `${HANDOFF_DIR}/`]) || '').split('\n');
+  for (const f of files) {
+    const who = HANDOFF_FILE.exec(f)?.[1];
+    if (!who || who === skip || !existsSync(path.join(REPO, f))) continue;
+    const text = readFileSync(path.join(REPO, f), 'utf8').replace(/\r\n/g, '\n').slice(0, 6000); // Windows 는 받을 때 CRLF 로 바뀐다
+    handoffInbox.push({ who, text });
+    emit({ type: 'handoff', who, text }, true);
+  }
+  while (handoffInbox.length > 5) handoffInbox.shift();
+  saveState();
+}
+
 function startGithubPush(opts = {}) {
   if (NO_STAFF) return { status: 403, body: '직원이 없는 사무실이에요' };
   const step = (s, state, note = '') => emit({ type: 'github', step: s, state, note }); // 진행은 실시간만 (history 에 남겨 재접속 때 재생하지 않는다)
@@ -1757,6 +1832,12 @@ function startGithubPush(opts = {}) {
         gitTry(['remote', 'add', 'origin', remote]);
         step('repo', 'done', repoUrl);
       }
+      let memo = null; // 넘겨주기 메모 — 아래 "변경 담기" 에 같이 담긴다
+      if (isProject()) {
+        step('memo', 'doing', '실장이 넘겨주기 메모를 쓰는 중 · 팀원이 받아서 이어 볼 것');
+        memo = await writeHandoff(login, info.branch).catch(() => ({ skipped: '메모를 못 썼어요' }));
+        step('memo', 'done', memo.text ? `${HANDOFF_DIR}/${login}.md 에 남겼어요` : `메모는 건너뛰었어요 · ${memo.skipped}`);
+      }
       if (gitTry(['status', '--porcelain'])) { // 안 담은 변경이 있으면 담아서 올린다
         step('commit', 'doing', '바뀐 것을 담는 중');
         await gitRun(['add', '-A']);
@@ -1768,14 +1849,17 @@ function startGithubPush(opts = {}) {
       const behind = Number((await gitRun(['rev-list', '--count', `HEAD..origin/${info.branch}`])).out || 0);
       if (behind > 0) {
         step('sync', 'doing', `GitHub 쪽 새 변경 ${behind}개를 합치는 중`);
+        const pre = gitTry(['rev-parse', 'HEAD']);
         const m = await mergeRemote(info.branch);
         if (!m.ok) return step('sync', 'failed', conflictNote(m));
+        takeHandoffs(pre, gitTry(['rev-parse', 'HEAD']), login); // 팀원이 먼저 올린 메모
         step('sync', 'done', `GitHub 쪽 새 변경 ${behind}개를 합쳤어요`);
       }
       step('push', 'doing', '올리는 중');
       const p = await gitRun(['push', '-u', 'origin', 'HEAD'], { timeout: 180_000 });
       if (!p.ok) return step('push', 'failed', `올리기 실패 · ${gitErr(p)}`);
       githubCache = null; // 원격 · 변경 상태가 바뀌었다
+      if (memo?.text) emit({ type: 'handoff', who: login, text: memo.text, mine: true }, true);
       emit({ type: 'github', step: 'push', state: 'done', note: repoUrl ?? '', url: repoUrl, branch: info.branch });
     } catch (err) {
       step('push', 'failed', String(err?.message ?? err).slice(0, 200));
@@ -1804,6 +1888,7 @@ function startGithubPull() {
     if (!m.ok) return step('merge', 'failed', conflictNote(m));
     githubCache = null;
     const after = gitTry(['rev-parse', 'HEAD']);
+    takeHandoffs(before, after); // 팀원이 남긴 넘겨주기 메모
     const changed = before && after && before !== after ? (gitTry(['diff', '--name-only', `${before}..${after}`]) || '').split('\n').filter(Boolean) : [];
     const officeChanged = changed.some((x) => x.startsWith('tools/office/') || x === 'scripts/office.mjs');
     const note = changed.length ? `${changed.length}개 파일을 받아왔어요${officeChanged ? ' · 사무실 코드가 바뀌었어요 (↻ 다시 켜기)' : ''}` : '이미 최신이에요';
@@ -2257,7 +2342,11 @@ async function run(lane, text, target, scene) {
   const ctx = { lane, main: target ?? 'chief', direct: Boolean(target), abort: new AbortController(), since: Date.now(), live: 0, liveCached: 0, tokens: 0, cached: 0, started: [], tasks: new Set() };
   // 일을 시작하기 전의 모습으로 메모를 쓴다. 실장을 부른 말에도 실장 모습을 붙인다
   const note = target ? officeNote(target, scene) : chiefCall(text) || /^실장/.test(text) ? officeNote('chief', scene) : '';
-  const prompt = [text, note, officeClock()].filter(Boolean).join('\n\n');
+  // 받아온 팀원의 넘겨주기 메모는 실장이 다음 일에 한 번 읽는다 (스킬 · 명령(/…)은 인자로 섞이지 않게 다음 말로 미룬다)
+  const memos = !target && !text.trim().startsWith('/') ? handoffInbox.splice(0) : [];
+  if (memos.length) saveState();
+  const memoNote = memos.length ? `[팀원이 남긴 넘겨주기 메모 — 받아오기로 들어왔다. 이어서 할 때 참고하고, 대표의 이번 말이 우선이다]\n\n${memos.map((m) => m.text).join('\n\n')}` : '';
+  const prompt = [text, note, memoNote, officeClock()].filter(Boolean).join('\n\n');
   ctx.inbox = makeInbox(userMsg(prompt)); // 일하는 중에 온 말도 이 세션으로 (submit)
   lanes.get(lane).ctx = ctx;
   runs.add(ctx);

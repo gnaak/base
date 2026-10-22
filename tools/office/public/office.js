@@ -4145,6 +4145,11 @@ function addMessage(event) {
       addCopyButtons(body);
     } else body.textContent = event.line;
     node.append(name, body);
+  } else if (event.type === 'handoff') { // 넘겨주기 메모 — 같은 레포를 쓰는 사람끼리 대화 대신 남기는 "하던 일 · 다음 할 일 · 정한 것"
+    node = el('div', 'msg chief handoff');
+    const body = el('div', 'body');
+    body.innerHTML = DOMPurify.sanitize(marked.parse(String(event.text ?? '').replace(/\r\n/g, '\n').replace(/^# .*\n+/, '')), PURIFY); // 제목 줄은 이름 줄이 대신한다
+    node.append(el('div', 'who', event.mine ? '넘겨주기 메모를 남겼어요 · 팀원이 받아오면 보여요' : `${event.who} 님이 남긴 넘겨주기 메모 · 실장이 다음 일에 읽어요`), body);
   } else if (event.type === 'lobby') { // 로비에서 같이 있는 사람이 한 말: [이름] 하이~
     node = el('div', 'msg lobby');
     node.append(el('span', 'to-tag', `[${event.name}]`), document.createTextNode(` ${event.text}`));
@@ -4456,6 +4461,9 @@ function handle(event) {
       if (event.id === me?.id) setMyStatus(event.status);
       if (amAdmin) renderAdmin();
       if (amAdmin && event.status === 'pending' && event.id !== me?.id) notify('새 가입 요청', `${event.name} 님이 들어오고 싶어 해요 - 승인 대기에서 승인해 주세요`, `join-${event.id}`);
+      break;
+    case 'handoff': // 넘겨주기 메모 — 팀원이 남긴 것(받아오기) · 내가 남긴 것(올리기)
+      addMessage(event);
       break;
     case 'chat':
     case 'system':
@@ -5243,7 +5251,7 @@ function dropdown(options, value, onChange, label) {
 // 터미널 · gh 없이 대표 책상 버튼 · 채팅으로 저장소를 만들고 올린다. 로그인은 Git 자격 관리자가 브라우저로 한 번.
 // 진행은 'github' 이벤트로 온다 (로그인 창 · 긴 푸시 때문에 /github/push 는 바로 202 를 준다). 막히면 05-github 안내를 띄운다
 const GH_STEPS = {
-  push: [['login', 'GitHub 로그인'], ['name', '커밋 이름'], ['repo', '저장소 만들기'], ['commit', '변경 담기'], ['push', '올리는 중']],
+  push: [['login', 'GitHub 로그인'], ['name', '커밋 이름'], ['repo', '저장소 만들기'], ['memo', '넘겨주기 메모'], ['commit', '변경 담기'], ['sync', '팀원 변경 합치기'], ['push', '올리는 중']],
   pull: [['fetch', 'GitHub 에서 받는 중'], ['merge', '프로젝트에 반영']],
 };
 let ghFlow = 'push'; // 지금 · 마지막 작업 — 올리기(push) · 받아오기(pull)
