@@ -1940,14 +1940,52 @@ function onMessage(ctx, msg) {
   }
 }
 
+// 일하는 중에 온 말 — 줄에 세우지 않고 돌고 있는 세션에 바로 넣는다 (Claude Code 처럼 하던 일의 다음 단계에서 읽는다).
+// 세션은 prompt 를 스트림(받은편지함)으로 받아 열려 있고, 받은 말에 다 답하면 닫는다 — 답에는 그 말의 uuid 가 찍혀 온다(user_message_uuid)
+const officeClock = () => { const d = new Date(); return `(사무실 시각 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')})`; }; // 밤에 "좋은 아침" 하지 않게
+const userMsg = (text, priority) => ({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, uuid: randomUUID(), ...(priority ? { priority } : {}) });
+function makeInbox(first) {
+  const items = [first];
+  const waiting = new Set([first.uuid]); // 아직 답이 시작되지 않은 말
+  let wake = null;
+  let closed = false;
+  const poke = () => { wake?.(); wake = null; };
+  return {
+    first: first.uuid,
+    waiting,
+    get closed() { return closed; },
+    push(msg) { // 닫힌 뒤면 false — 부른 쪽이 줄에 세운다
+      if (closed) return false;
+      items.push(msg);
+      waiting.add(msg.uuid);
+      poke();
+      return true;
+    },
+    close() { closed = true; poke(); },
+    async *[Symbol.asyncIterator]() {
+      while (true) {
+        if (items.length) { yield items.shift(); continue; }
+        if (closed) return;
+        await new Promise((r) => { wake = r; });
+      }
+    },
+  };
+}
+
 function submit(text, scene) {
   const target = directTarget(text);
   const lane = target ? `direct:${target}` : 'chief';
   if (!lanes.has(lane)) lanes.set(lane, { ctx: null, queue: [] });
   const line = lanes.get(lane);
+  const whom = target ? staffName(target) : '실장';
+  // 일하는 중이면 바로 넣는다. 스킬 · 명령(/…)은 새 일이라 앞 일이 끝난 뒤에 (줄)
+  if (line.ctx?.inbox && !text.trim().startsWith('/') && line.ctx.inbox.push(userMsg([text, officeClock()].join('\n\n'), 'next'))) {
+    step('ceo', 'ask', target ? `${whom}에게 · ${text}` : text);
+    emit({ type: 'system', text: `${whom}에게 바로 전했어요 · 하던 일의 다음 단계에서 읽어요` }, true);
+    return;
+  }
   if (line.ctx) {
     line.queue.push({ text, scene });
-    const whom = target ? staffName(target) : '실장';
     emit({ type: 'system', text: `${whom}이 앞의 일을 끝내면 바로 시작합니다 · 대기 ${line.queue.length}건` }, true);
     emitBusy();
   } else {
@@ -1959,9 +1997,8 @@ async function run(lane, text, target, scene) {
   const ctx = { lane, main: target ?? 'chief', direct: Boolean(target), abort: new AbortController(), since: Date.now(), live: 0, liveCached: 0, tokens: 0, cached: 0, started: [], tasks: new Set() };
   // 일을 시작하기 전의 모습으로 메모를 쓴다. 실장을 부른 말에도 실장 모습을 붙인다
   const note = target ? officeNote(target, scene) : /^실장/.test(text) ? officeNote('chief', scene) : '';
-  const now = new Date();
-  const clock = `(사무실 시각 ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')})`; // 밤에 "좋은 아침" 하지 않게
-  const prompt = [text, note, clock].filter(Boolean).join('\n\n');
+  const prompt = [text, note, officeClock()].filter(Boolean).join('\n\n');
+  ctx.inbox = makeInbox(userMsg(prompt)); // 일하는 중에 온 말도 이 세션으로 (submit)
   lanes.get(lane).ctx = ctx;
   runs.add(ctx);
   emitBusy();
@@ -2035,16 +2072,33 @@ async function run(lane, text, target, scene) {
       if (s.model) options.model = s.model;
     }
     else options.systemPrompt = { type: 'preset', preset: 'claude_code', append: OFFICE_NOTE };
-    const session = query({ prompt, options });
-    for await (const msg of session) onMessage(ctx, msg);
+    const { inbox } = ctx;
+    const session = query({ prompt: inbox, options });
+    ctx.session = session; // ■ 중지가 interrupt 로 지금 턴만 멈춘다 (프로세스를 죽이는 abort 보다 빠르다)
+    let idle = null; // 답을 기다리는 말이 남은 채 턴이 끝났을 때 — 다음 턴이 안 오면 닫는다 (uuid 표식이 안 오는 경우의 안전장치)
+    for await (const msg of session) {
+      if (msg.type === 'assistant' && !msg.parent_tool_use_id) {
+        if (idle) { clearTimeout(idle); idle = null; }
+        if (msg.user_message_uuid) inbox.waiting.delete(msg.user_message_uuid);
+      }
+      onMessage(ctx, msg);
+      if (msg.type === 'result') { // 턴 끝 — 이 턴이 답한 말들(끼워 넣어 합쳐진 말 포함)이 user_message_uuids 로 온다
+        inbox.waiting.delete(inbox.first);
+        for (const u of msg.user_message_uuids ?? []) inbox.waiting.delete(u);
+        if (!inbox.waiting.size) inbox.close(); // 받은 말에 다 답했다 — 닫아야 세션이 끝난다 (안 닫으면 다음 말을 기다린다)
+        else idle = setTimeout(() => inbox.close(), 20_000); // 다음 턴으로 넘어간 말이 있다 — 그 턴이 안 오면 닫는다
+      }
+    }
+    clearTimeout(idle);
   } catch (err) {
-    if (!ctx.abort.signal.aborted) emit({ type: 'system', text: `오류 · ${err?.message ?? err}` }, true);
+    if (!ctx.abort.signal.aborted && !ctx.stopped) emit({ type: 'system', text: `오류 · ${err?.message ?? err}` }, true);
   } finally {
+    ctx.inbox?.close(); // 늦게 온 말은 줄로 (submit 이 push 실패를 보고 줄에 세운다)
     for (const p of [...pending.values()]) if (p.ctx === ctx) p.finish(false, '작업이 끝났다.');
     for (const [id, key] of ctx.started) stopWork(id, key);
     if (!target) setMeeting(false);
     runs.delete(ctx);
-    stats.runs.push({ at: ctx.since, ms: Date.now() - ctx.since, who: ctx.main, text: text.slice(0, 60), tokens: ctx.tokens, cached: ctx.cached, ok: !ctx.abort.signal.aborted }); // 지시 하나
+    stats.runs.push({ at: ctx.since, ms: Date.now() - ctx.since, who: ctx.main, text: text.slice(0, 60), tokens: ctx.tokens, cached: ctx.cached, ok: !ctx.abort.signal.aborted && !ctx.stopped }); // 지시 하나
     saveStats();
     const line = lanes.get(lane);
     line.ctx = null;
@@ -2359,7 +2413,12 @@ async function handlePost(pathname, body, res, req = null) {
     case '/stop': {
       for (const line of lanes.values()) line.queue.length = 0;
       if (runs.size) {
-        for (const ctx of runs) ctx.abort.abort();
+        for (const ctx of runs) {
+          ctx.stopped = true;
+          ctx.inbox?.close(); // 더 받지 않는다
+          ctx.session?.interrupt?.().catch(() => {}); // 지금 턴만 멈춘다 (Claude Code 의 Esc)
+          setTimeout(() => { if (runs.has(ctx)) ctx.abort.abort(); }, 4000); // 그래도 안 멈추면 프로세스째
+        }
         emit({ type: 'system', text: '대표가 일을 멈췄습니다' }, true);
       }
       return reply(res, 200, 'ok');
