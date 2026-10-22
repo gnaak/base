@@ -5,12 +5,15 @@
 # 1) git: Xcode 명령줄 도구 (없으면 설치 창을 띄우고, 끝나면 같은 줄을 다시 붙여 넣게 한다)
 # 2) Node.js: 관리자 비밀번호 없이 공식 압축본을 ~/.local/node 에 (Homebrew 는 비밀번호를 묻는다)
 # 3) Claude Code: 공식 설치기  4) 템플릿 받기 (건물 압축본 · 또는 git 주소)  5) 받은 폴더 잠금 빼기 — 건물에서 여왕개미가 승인한 사람의 PC 다
+#    GitHub 레포가 주어지면(팀원이 공유 레포를 받을 때) 템플릿 대신 그 레포를 clone 하고, 레포에 없는 .claude(git 밖)만 건물 템플릿에서 입힌다
 # 6) 이 PC 사무실을 켜고 건물에 붙인다  7) Claude Code 로그인이 안 돼 있으면 터미널 새 창에서 로그인
 set -u
 HUB='__HUB__'
 CODE='__CODE__'
 TEMPLATE='__TEMPLATE__'
 NAME='__DIR__'
+REPO='__REPO__' # GitHub 레포 (주인/이름) — 비면 새 프로젝트(템플릿)
+case "$REPO" in __REPO_*) REPO='' ;; esac # 레포 자리를 채우지 않는 옛 건물이 내려줘도 새 프로젝트로
 case "$NAME" in /*) DIR="$NAME"; WHERE="$NAME" ;; *) DIR="$HOME/Desktop/$NAME"; WHERE="바탕화면/$NAME" ;; esac # WHERE: 건물 화면에 보일 자리 (짧게)
 
 # 단계는 하늘색 "> ", 그 단계의 짧은 소식은 회색 — scripts/office.mjs 가 이어 찍는 단계와 같은 모양이다
@@ -70,6 +73,27 @@ else
   report claude done
 fi
 
+if [ -n "$REPO" ]; then # GitHub 레포 받기 — 레포엔 .claude 가 없어(git 밖) 건물 템플릿에서 .claude 만 입힌다. 레포의 파일은 건드리지 않는다
+  say "GitHub 에서 받는 중 ($REPO) -> $DIR"
+  report template doing "$REPO -> $WHERE"
+  if [ -d "$DIR/.git" ]; then
+    aside '이미 받은 폴더예요 - 그대로 써요'
+  else
+    if [ -d "$DIR" ] && [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then fail "$WHERE 폴더가 이미 있어요. 건물에서 폴더 이름을 바꿔 새 줄을 받아 주세요"; fi
+    aside '처음이면 GitHub 로그인 창이 떠요 - 그 레포에 들어갈 수 있는 계정으로 로그인해 주세요'
+    git clone "https://github.com/$REPO.git" "$DIR" || fail "레포를 받지 못했어요 ($REPO) - 주소 · 권한 · GitHub 로그인을 확인해 주세요"
+  fi
+  aside '사무실(.claude) 입히는 중'
+  TGZ="$(mktemp)"
+  curl -fsSL "$HUB/t/$CODE.tar.gz" -o "$TGZ" || fail '사무실(.claude)을 받지 못했어요'
+  tar -xzmf "$TGZ" -C "$DIR" .claude || fail '사무실(.claude)을 입히지 못했어요'
+  if [ ! -f "$DIR/tools/office/server.mjs" ]; then # 사무실로 만든 적 없는 레포 — 사무실 파일도
+    tar -xzmf "$TGZ" -C "$DIR" tools/office scripts/office.mjs scripts/dev.mjs || fail '사무실 파일을 입히지 못했어요'
+  fi
+  rm -f "$TGZ"
+  # 받아온 프로젝트 표시 — /start 가 git 기록을 끊지 않고 이 PC 준비(도구 · DB)만 한다
+  mkdir -p "$DIR/.claude/autopilot" && printf '{"repo":"%s"}\n' "$REPO" > "$DIR/.claude/autopilot/imported"
+else
 say "사무실 도면 펼치는 중 -> $DIR"
 report template doing "$WHERE"
 # 건물 설치로 받았는데 짐(사무실 패키지)을 끝까지 못 푼 폴더 — 창을 닫았거나 끊겼다. 사무실이 한 번도 켜진 적 없으니
@@ -99,6 +123,7 @@ else # 아니면 건물이 내려주는 압축본 (프라이빗 저장소) — g
   mkdir -p "$DIR"
   curl -fsSL "$HUB/t/$CODE.tar.gz" | tar -xzm -C "$DIR" || fail '사무실 도면(템플릿)을 받지 못했어요'
 fi
+fi
 
 # 건물 설치로 받은 폴더라는 표시 — 건물 화면의 "프로젝트 지우기" 는 이 표시가 있는 폴더만 지운다 (원래 있던 폴더를 실수로 지우지 않게)
 mkdir -p "$DIR/.claude/autopilot" && printf '%s\n' "$HUB" > "$DIR/.claude/autopilot/from-hub"
@@ -118,4 +143,8 @@ if ! grep -q '"oauthAccount"' "$HOME/.claude.json" 2>/dev/null; then
   say 'Claude Code 로그인 - 터미널 새 창이 열리면 안내대로 본인 Claude 계정으로 로그인해 주세요 (사무실 직원들이 이 계정으로 일해요)'
   osascript -e "tell application \"Terminal\" to do script \"cd '$DIR' && claude\"" >/dev/null 2>&1 || true
 fi
-printf '\n\033[32m입주 완료! 건물 화면이 내 PC 사무실로 바뀌어요. 대표 책상에 /start 를 보내면 무엇을 만들지부터 시작해요\n내 PC 사무실 폴더: %s\033[0m\n' "$DIR"
+if [ -n "$REPO" ]; then
+  printf '\n\033[32m입주 완료! 받아온 프로젝트(%s)예요. 대표 책상에 /start 를 보내면 이 PC 준비(도구 · DB)만 하고, 기획 · 코드는 그대로 이어서 써요\n내 PC 사무실 폴더: %s\033[0m\n' "$REPO" "$DIR"
+else
+  printf '\n\033[32m입주 완료! 건물 화면이 내 PC 사무실로 바뀌어요. 대표 책상에 /start 를 보내면 무엇을 만들지부터 시작해요\n내 PC 사무실 폴더: %s\033[0m\n' "$DIR"
+fi

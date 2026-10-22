@@ -5,7 +5,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -595,9 +595,9 @@ function pairCode(req) {
 }
 
 // 설치 스크립트 — install.ps1(Windows) · install.sh(macOS) 에 건물 주소 · 코드 · 템플릿 주소(OFFICE_TEMPLATE) ·
-// 폴더(주소 끝에 사람이 고른 이름 → 없으면 OFFICE_INSTALL_DIR, 바탕화면 아래 이름 또는 전체 경로)를 넣어 준다.
-// 폴더 이름은 주소의 경로로 받는다 (?d= 로 받으면 Mac 의 zsh 가 ? 를 파일 이름 패턴으로 읽어 멈춘다). iex · bash 로 도니 못 줄 때도 셸이 읽을 한 줄을 준다
-async function serveInstaller(req, res, code, mac = false, dir = '') {
+// 폴더(주소 끝에 사람이 고른 이름 → 없으면 OFFICE_INSTALL_DIR, 바탕화면 아래 이름 또는 전체 경로) · GitHub 레포(팀원이 공유 레포를 받을 때)를 넣어 준다.
+// 폴더 · 레포는 주소의 경로로 받는다 (?d= 로 받으면 Mac 의 zsh 가 ? 를 파일 이름 패턴으로 읽어 멈춘다). iex · bash 로 도니 못 줄 때도 셸이 읽을 한 줄을 준다
+async function serveInstaller(req, res, code, mac = false, dir = '', repo = '') {
   const ps = (s) => String(s).replace(/'/g, mac ? "'\\''" : "''"); // 작은따옴표 안에 넣을 값 (PowerShell · sh)
   const say = (text) => reply(res, 200, mac ? `printf '%s\\n' '${ps(text)}'\n` : `Write-Host '${ps(text)}' -ForegroundColor Red\n`, 'text/plain; charset=utf-8');
   const c = pairCodes.get(code);
@@ -606,7 +606,8 @@ async function serveInstaller(req, res, code, mac = false, dir = '') {
   const hub = `${PUBLIC_HOSTS.includes(host) ? 'https' : 'http'}://${host}`;
   const body = (await readFile(path.join(HERE, mac ? 'install.sh' : 'install.ps1'), 'utf8')).replace(/\r\n/g, '\n') // Windows 에서 받은 파일이면 CRLF — bash 가 \r 에 걸린다
     .replace('__HUB__', () => ps(hub)).replace('__CODE__', () => ps(code))
-    .replace('__TEMPLATE__', () => ps(process.env.OFFICE_TEMPLATE ?? '')).replace('__DIR__', () => ps(dir || process.env.OFFICE_INSTALL_DIR || 'my-office'));
+    .replace('__TEMPLATE__', () => ps(process.env.OFFICE_TEMPLATE ?? '')).replace('__DIR__', () => ps(dir || process.env.OFFICE_INSTALL_DIR || 'my-office'))
+    .replace('__REPO__', () => ps(repo || ''));
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(body);
 }
@@ -1549,12 +1550,25 @@ async function fetchWeather() {
   }
 }
 
-// ── GitHub 에 올리기 ─────────────────────────────────
-// 터미널 · gh 없이 사무실에서 저장소를 만들고 올린다. 로그인은 Git 에 딸린 자격 관리자(GCM)가 브라우저로 한 번 —
-// 그 자격으로 레포 생성(API) · 푸시까지. 비밀값(토큰)은 받아서 바로 쓰고 어디에도 남기지 · 찍지 않는다 (GCM 이 OS 에 안전하게 보관).
+// ── GitHub 올리기 · 받아오기 ───────────────────────────
+// 터미널 · gh 없이 사무실에서 저장소를 만들고 · 올리고 · 받는다. 로그인은 Git 에 딸린 자격 관리자(GCM)가 브라우저로 한 번 —
+// 그 자격으로 레포 생성 · 목록(API) · 푸시까지. 비밀값(토큰)은 받아서 바로 쓰고 어디에도 남기지 · 찍지 않는다 (GCM 이 OS 에 안전하게 보관).
 // 푸시는 사람이 누르는 일이다 (무인 개발은 로컬 커밋까지만 · 훅이 에이전트의 push 를 막는다). 이 길은 대표 책상 버튼 · 채팅뿐이다.
+// 오래 걸리는 git(로그인 창 · 받기 · 올리기 · clone)은 비동기로 — 기다리는 동안 사무실 서버(화면 · 건물 연결)가 멈추지 않게. 짧은 상태 읽기만 동기
 const gitOut = (args, opts = {}) => execFileSync('git', args, { cwd: REPO, encoding: 'utf8', windowsHide: true, timeout: opts.timeout ?? 20_000, ...opts }).trim();
 const gitTry = (args, opts) => { try { return gitOut(args, opts); } catch { return null; } };
+const gitRun = (args, { cwd = REPO, timeout = 120_000, input = '', env = process.env } = {}) => new Promise((done) => {
+  const child = spawn('git', args, { cwd, env, windowsHide: true });
+  let out = '';
+  let err = '';
+  child.stdout.on('data', (d) => { out += d; });
+  child.stderr.on('data', (d) => { err += d; });
+  const timer = setTimeout(() => child.kill(), timeout);
+  child.on('error', (e) => { clearTimeout(timer); done({ ok: false, out: '', err: String(e?.message ?? e) }); });
+  child.on('close', (code) => { clearTimeout(timer); done({ ok: code === 0, out: out.trim(), err: err.trim() }); });
+  child.stdin.end(input);
+});
+const gitErr = (r) => (r.err || r.out || '').replace(/\s+/g, ' ').slice(0, 200);
 
 let githubCache = null; // { at, info } — snapshot 마다 git 을 부르지 않게 잠깐 담아 둔다
 function githubInfo() {
@@ -1581,18 +1595,34 @@ function githubInfo() {
 }
 
 // GCM 에게 github.com 자격을 묻는다. interactive 면 안 돼 있을 때 브라우저 로그인 창이 뜬다(처음 한 번). 토큰은 반환만 하고 로그에 남기지 않는다
-function ghToken({ interactive }) {
+async function ghToken({ interactive }) {
   const env = { ...process.env };
   if (!interactive) { env.GCM_INTERACTIVE = 'never'; env.GIT_TERMINAL_PROMPT = '0'; }
-  try {
-    const out = execFileSync('git', ['credential', 'fill'], {
-      input: 'protocol=https\nhost=github.com\n\n', cwd: REPO, encoding: 'utf8',
-      windowsHide: true, env, timeout: interactive ? 180_000 : 8000,
-    });
-    const m = out.match(/^password=(.+)$/m);
-    return m ? m[1].trim() : null;
-  } catch { return null; }
+  const r = await gitRun(['credential', 'fill'], { input: 'protocol=https\nhost=github.com\n\n', env, timeout: interactive ? 180_000 : 8000 });
+  return r.ok ? (r.out.match(/^password=(.+)$/m)?.[1]?.trim() ?? null) : null;
 }
+
+// GitHub 일은 한 번에 하나 (같은 git · 로그인 창을 겹쳐 쓰지 않게). 바로 202 를 주고 뒤에서 돈다 — 진행은 이벤트로
+let githubJob = '';
+const githubBusy = () => (githubJob ? { status: 409, body: '이미 GitHub 작업 중이에요' } : null);
+function githubTask(kind, work) {
+  githubJob = kind;
+  work().catch((err) => console.error(`GitHub ${kind} 실패:`, err?.message ?? err)).finally(() => { githubJob = ''; });
+  return { status: 202, body: 'ok' };
+}
+
+// GitHub 쪽 새 커밋을 합친다 (rebase 말고 merge — 기록을 다시 쓰지 않는다). 서로 다른 파일이면 git 이 알아서 합친다.
+// 같은 줄을 둘 다 고쳐 충돌이면 합치기를 되돌리고(작업트리는 합치기 전 그대로) 그 파일들을 알린다
+async function mergeRemote(branch) {
+  const r = await gitRun(['merge', '-m', '[기타] GitHub - 받은 변경 합치기', `origin/${branch}`], { timeout: 60_000 });
+  if (r.ok) return { ok: true };
+  const conflicts = (await gitRun(['diff', '--name-only', '--diff-filter=U'])).out.split('\n').filter(Boolean);
+  await gitRun(['merge', '--abort']);
+  return { ok: false, conflicts, err: gitErr(r) };
+}
+const conflictNote = (m) => (m.conflicts.length
+  ? `같은 곳을 둘 다 고쳐서 합치지 못했어요 (${m.conflicts.slice(0, 4).join(' · ')}${m.conflicts.length > 4 ? ` 외 ${m.conflicts.length - 4}개` : ''}) · 합치기 전으로 되돌려 두었어요`
+  : `합치지 못했어요 · ${m.err}`);
 
 async function ghApi(token, apiPath, init = {}) {
   const res = await fetch(`https://api.github.com${apiPath}`, {
@@ -1608,18 +1638,16 @@ async function ghApi(token, apiPath, init = {}) {
   return { ok: res.ok, status: res.status, data };
 }
 
-let githubRun = null; // 올리는 중이면 중복 실행을 막는다
 function startGithubPush(opts = {}) {
   if (NO_STAFF) return { status: 403, body: '직원이 없는 사무실이에요' };
-  if (githubRun) return { status: 409, body: '이미 올리는 중이에요' };
   const step = (s, state, note = '') => emit({ type: 'github', step: s, state, note }); // 진행은 실시간만 (history 에 남겨 재접속 때 재생하지 않는다)
-  githubRun = (async () => {
+  return githubBusy() ?? githubTask('push', async () => {
     try {
       const info = githubInfo();
       if (!info.git) return step('login', 'failed', 'Git 이 없어요. 사무실을 다시 설치해 주세요');
       if (!info.hasCommit) return step('login', 'failed', '아직 커밋이 하나도 없어요. 대표 책상에 /start 로 시작해 주세요');
       step('login', 'doing', '로그인 창이 뜨면 GitHub 로 로그인해 주세요 (처음 한 번)');
-      const token = ghToken({ interactive: true });
+      const token = await ghToken({ interactive: true });
       if (!token) return step('login', 'failed', 'GitHub 로그인을 못 했어요. 다시 눌러 주세요');
       const me = await ghApi(token, '/user');
       if (!me.ok) return step('login', 'failed', `GitHub 확인 실패 (${me.status})`);
@@ -1654,58 +1682,167 @@ function startGithubPush(opts = {}) {
       }
       if (gitTry(['status', '--porcelain'])) { // 안 담은 변경이 있으면 담아서 올린다
         step('commit', 'doing', '바뀐 것을 담는 중');
-        gitTry(['add', '-A']);
-        try { gitOut(['commit', '-m', String(opts.message || '[기타] 변경 올리기').slice(0, 200)], { timeout: 60_000 }); } catch { /* 담을 게 없거나 훅이 막음 */ }
+        await gitRun(['add', '-A']);
+        await gitRun(['commit', '-m', String(opts.message || '[기타] 변경 올리기').slice(0, 200)], { timeout: 60_000 }); // 담을 게 없으면 그냥 지나간다
         step('commit', 'done');
       }
-      step('push', 'doing', '올리는 중');
-      try {
-        execFileSync('git', ['push', '-u', 'origin', 'HEAD'], { cwd: REPO, encoding: 'utf8', windowsHide: true, timeout: 180_000 });
-      } catch (err) {
-        return step('push', 'failed', `올리기 실패 · ${String(err?.stderr || err?.message || err).replace(/\s+/g, ' ').slice(0, 200)}`);
+      // 팀원이 먼저 올린 게 있으면 받아서 합친 뒤 올린다 (안 그러면 GitHub 가 거절한다). 새 저장소면 받을 게 없다
+      await gitRun(['fetch', 'origin'], { timeout: 120_000 });
+      const behind = Number((await gitRun(['rev-list', '--count', `HEAD..origin/${info.branch}`])).out || 0);
+      if (behind > 0) {
+        step('sync', 'doing', `GitHub 쪽 새 변경 ${behind}개를 합치는 중`);
+        const m = await mergeRemote(info.branch);
+        if (!m.ok) return step('sync', 'failed', conflictNote(m));
+        step('sync', 'done', `GitHub 쪽 새 변경 ${behind}개를 합쳤어요`);
       }
+      step('push', 'doing', '올리는 중');
+      const p = await gitRun(['push', '-u', 'origin', 'HEAD'], { timeout: 180_000 });
+      if (!p.ok) return step('push', 'failed', `올리기 실패 · ${gitErr(p)}`);
       githubCache = null; // 원격 · 변경 상태가 바뀌었다
       emit({ type: 'github', step: 'push', state: 'done', note: repoUrl ?? '', url: repoUrl, branch: info.branch });
     } catch (err) {
       step('push', 'failed', String(err?.message ?? err).slice(0, 200));
-    } finally {
-      githubRun = null;
     }
-  })();
-  return { status: 202, body: 'ok' };
+  });
 }
 
-// GitHub 에서 받아오기(pull) — 올리기의 짝. git pull 로 앱 코드를 최신으로. .claude(사무실 런타임)는 git 밖이라 그대로 남는다(이 PC 엔 이미 있다).
-// 일하는 중 · 안 올린 변경이 있으면 막는다 (충돌 방지). 사무실 코드(tools/office)가 바뀌었으면 ↻ 다시 켜기를 안내한다
-let githubPullRun = null;
+// GitHub 에서 받아오기(pull) — 올리기의 짝. 앱 코드를 GitHub 최신으로 받아 합친다. .claude(사무실 런타임)는 git 밖이라 그대로 남는다(이 PC 엔 이미 있다).
+// 일하는 중 · 안 올린 변경이 있으면 막는다 (합치다 꼬이지 않게). 사무실 코드(tools/office)가 바뀌었으면 ↻ 다시 켜기를 안내한다
 function startGithubPull() {
   if (NO_STAFF) return { status: 403, body: '직원이 없는 사무실이에요' };
-  if (githubRun || githubPullRun) return { status: 409, body: '이미 GitHub 작업 중이에요' };
   const step = (s, state, note = '') => emit({ type: 'github', flow: 'pull', step: s, state, note });
-  const fail = (s, note) => { step(s, 'failed', note); };
-  githubPullRun = (async () => {
+  return githubBusy() ?? githubTask('pull', async () => {
+    const info = githubInfo();
+    if (!info.git || !info.hasCommit) return step('merge', 'failed', 'git 저장소가 아니에요');
+    if (!info.remote) return step('merge', 'failed', '아직 GitHub 에 올린 적이 없어요. 먼저 올려 주세요');
+    if (runs.size) return step('merge', 'failed', '일하는 중엔 받아올 수 없어요. 끝난 뒤에 다시');
+    if (info.dirty) return step('merge', 'failed', '올리지 않은 변경이 있어요. 먼저 올리거나 정리해 주세요');
+    const before = gitTry(['rev-parse', 'HEAD']);
+    step('fetch', 'doing', 'GitHub 에서 받는 중');
+    const f = await gitRun(['fetch', 'origin', info.branch], { timeout: 120_000 });
+    if (!f.ok) return step('fetch', 'failed', `받기 실패 · ${gitErr(f)}`);
+    step('fetch', 'done');
+    step('merge', 'doing', '프로젝트에 합치는 중');
+    const m = await mergeRemote(info.branch);
+    if (!m.ok) return step('merge', 'failed', conflictNote(m));
+    githubCache = null;
+    const after = gitTry(['rev-parse', 'HEAD']);
+    const changed = before && after && before !== after ? (gitTry(['diff', '--name-only', `${before}..${after}`]) || '').split('\n').filter(Boolean) : [];
+    const officeChanged = changed.some((x) => x.startsWith('tools/office/') || x === 'scripts/office.mjs');
+    const note = changed.length ? `${changed.length}개 파일을 받아왔어요${officeChanged ? ' · 사무실 코드가 바뀌었어요 (↻ 다시 켜기)' : ''}` : '이미 최신이에요';
+    emit({ type: 'github', flow: 'pull', step: 'merge', state: 'done', note, done: true });
+  });
+}
+
+// 내 GitHub 레포 목록 (개인 · 조직 · 협업) — 다른 레포 받아오기 창. 로그인 창이 뜰 수 있어 바로 202, 목록은 'ghimport' 이벤트로
+function startGithubRepos() {
+  const say = (ev) => emit({ type: 'ghimport', ...ev });
+  return githubBusy() ?? githubTask('repos', async () => {
+    say({ step: 'list', state: 'doing', note: '레포 목록을 불러오는 중 · 처음이면 GitHub 로그인 창이 떠요' });
+    const token = await ghToken({ interactive: true });
+    if (!token) return say({ step: 'list', state: 'failed', note: 'GitHub 로그인을 못 했어요. 다시 눌러 주세요' });
+    const repos = [];
+    for (let page = 1; page <= 3; page++) { // 최근에 올린 순으로 300개까지
+      const r = await ghApi(token, `/user/repos?per_page=100&page=${page}&sort=pushed&affiliation=owner,collaborator,organization_member`);
+      if (!r.ok || !Array.isArray(r.data)) return say({ step: 'list', state: 'failed', note: `목록을 못 받았어요 (${r.status})` });
+      repos.push(...r.data.map((x) => ({ full: x.full_name, owner: x.owner?.login ?? '', name: x.name, private: Boolean(x.private), desc: String(x.description ?? '').slice(0, 120), at: x.pushed_at ?? '' })));
+      if (r.data.length < 100) break;
+    }
+    say({ step: 'list', state: 'done', repos });
+  });
+}
+
+// GitHub 레포를 이 PC 에 받아 새 사무실로 — 팀원(기획자)이 공유 레포를 받는 길. 이 프로젝트 옆 폴더에 clone →
+// .claude(개미 · 스킬 · 훅 — 프로젝트 레포엔 없다, git 밖)를 건물 템플릿에서 입힘 → 받아온 표시 → 새 사무실을 켠다(건물 연결이 있으면 저절로 붙는다).
+// 레포의 추적 파일은 건드리지 않는다 — 팀원 작업트리가 깨끗해서 받자마자 갈라지지 않게. 사무실로 만든 적 없는 레포면 사무실 파일도 템플릿에서
+const IMPORT_DIR = process.env.OFFICE_IMPORT_DIR || path.dirname(REPO); // 시험용 서버는 따로
+const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+const DIR_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+function startGithubImport(body = {}) {
+  const repo = String(body.repo ?? '').trim();
+  const name = String(body.dir || repo.split('/')[1] || '').trim();
+  if (!REPO_RE.test(repo)) return { status: 400, body: '레포 주소는 주인/이름 이에요 (예: team/app)' };
+  if (!DIR_RE.test(name)) return { status: 400, body: '폴더 이름은 영문 · 숫자 · - _ 만 (첫 글자는 영문 · 숫자)' };
+  const target = path.join(IMPORT_DIR, name);
+  if (existsSync(target)) return { status: 409, body: `${name} 폴더가 이미 있어요. 다른 이름으로 받아 주세요` };
+  const say = (step, state, note = '', extra = {}) => emit({ type: 'ghimport', step, state, note, ...extra });
+  return githubBusy() ?? githubTask('import', async () => {
+    say('clone', 'doing', `${repo} 받는 중 · 처음이면 GitHub 로그인 창이 떠요`);
+    const c = await gitRun(['clone', `https://github.com/${repo}.git`, target], { cwd: IMPORT_DIR, timeout: 15 * 60_000 });
+    if (!c.ok) return say('clone', 'failed', `받지 못했어요 (주소 · 권한 · 로그인 확인) · ${gitErr(c)}`);
+    say('clone', 'done', target);
+    say('runtime', 'doing', '사무실(.claude) 입히는 중');
+    const put = await adoptRuntime(target, repo);
+    if (!put.ok) return say('runtime', 'failed', put.note);
+    say('runtime', 'done', put.note);
+    say('start', 'doing', '새 사무실 켜는 중 · 처음이면 짐(300MB) 푸느라 몇 분 걸려요');
+    const s = await startOfficeAt(target, (note) => say('start', 'doing', note));
+    if (!s.ok) return say('start', 'failed', s.note);
+    const id = createHash('sha1').update(target.toLowerCase()).digest('hex').slice(0, 12); // 그 사무실의 프로젝트 id (projectInfo 와 같은 식)
+    say('start', 'done', '새 사무실이 켜졌어요', { done: true, id, name, dir: target, url: s.url });
+  });
+}
+
+// 받은 폴더에 사무실 런타임을 입힌다 — 건물 템플릿(연결돼 있으면)에서 .claude 전부(받은 폴더 잠금 · 무인 실행 상태 빼고).
+// 건물에 닿지 않으면 이 사무실의 .claude 를 복사한다 (같은 템플릿에서 왔다). 받아온 표시는 /start 가 git 을 끊지 않게 한다
+async function adoptRuntime(target, repo) {
+  const needOffice = !existsSync(path.join(target, 'tools', 'office', 'server.mjs')); // 사무실로 만든 적 없는 레포
+  const officeFile = (n) => n.startsWith('tools/office/') || n === 'scripts/office.mjs' || n === 'scripts/dev.mjs';
+  let saved = null;
+  try { saved = JSON.parse(await readFile(HUB_LINK, 'utf8')); } catch { /* 건물에 연결하지 않은 PC */ }
+  let gz = null;
+  if (saved?.hub && saved?.runnerKey) {
     try {
-      const info = githubInfo();
-      if (!info.git || !info.hasCommit) return fail('merge', 'git 저장소가 아니에요');
-      if (!info.remote) return fail('merge', '아직 GitHub 에 올린 적이 없어요. 먼저 올려 주세요');
-      if (runs.size) return fail('merge', '일하는 중엔 받아올 수 없어요. 끝난 뒤에 다시');
-      if (info.dirty) return fail('merge', '올리지 않은 변경이 있어요. 먼저 올리거나 정리해 주세요');
-      const before = gitTry(['rev-parse', 'HEAD']);
-      const errText = (err) => String(err?.stderr || err?.message || err).replace(/\s+/g, ' ').slice(0, 160);
-      step('fetch', 'doing', 'GitHub 에서 받는 중');
-      try { gitOut(['fetch', 'origin', info.branch], { timeout: 120_000 }); } catch (err) { return fail('fetch', `받기 실패 · ${errText(err)}`); }
-      step('fetch', 'done');
-      step('merge', 'doing', '프로젝트에 반영');
-      try { gitOut(['merge', '--ff-only', `origin/${info.branch}`], { timeout: 60_000 }); } catch (err) { return fail('merge', `반영 실패 (앞선 변경이 있거나 충돌) · ${errText(err)}`); }
-      githubCache = null;
-      const after = gitTry(['rev-parse', 'HEAD']);
-      const changed = before && after && before !== after ? (gitTry(['diff', '--name-only', `${before}..${after}`]) || '').split('\n').filter(Boolean) : [];
-      const officeChanged = changed.some((f) => f.startsWith('tools/office/') || f === 'scripts/office.mjs');
-      const note = changed.length ? `${changed.length}개 파일을 받아왔어요${officeChanged ? ' · 사무실 코드가 바뀌었어요 (↻ 다시 켜기)' : ''}` : '이미 최신이에요';
-      emit({ type: 'github', flow: 'pull', step: 'merge', state: 'done', note, done: true });
-    } finally { githubPullRun = null; }
-  })();
-  return { status: 202, body: 'ok' };
+      const res = await fetch(`${saved.hub}/relay/template?k=${encodeURIComponent(saved.runnerKey)}`, { signal: AbortSignal.timeout(120_000) });
+      if (res.ok) gz = Buffer.from(await res.arrayBuffer());
+    } catch { /* 건물에 닿지 않는다 — 아래에서 복사 */ }
+  }
+  let how;
+  if (gz) {
+    const { untar } = await import(pathToFileURL(path.join(REPO, 'scripts', 'office.mjs')).href);
+    const files = untar(gz, target, (n) => !n.split('/').includes('..') && n !== '.claude/hooks/lock.json' && !n.startsWith('.claude/autopilot/')
+      && (n.startsWith('.claude/') || (needOffice && officeFile(n))));
+    how = `건물 템플릿에서 · 파일 ${files.length}개`;
+  } else {
+    const skip = (p) => /[\\/]\.claude[\\/](autopilot|worktrees)([\\/]|$)|settings\.local\.json$|[\\/]hooks[\\/](lock\.json|\.lock-state\.json)$|[\\/]node_modules([\\/]|$)/.test(p);
+    cpSync(path.join(REPO, '.claude'), path.join(target, '.claude'), { recursive: true, filter: (p) => !skip(p) });
+    if (needOffice) {
+      cpSync(path.join(REPO, 'tools', 'office'), path.join(target, 'tools', 'office'), { recursive: true, filter: (p) => !skip(p) });
+      for (const f of ['office.mjs', 'dev.mjs']) cpSync(path.join(REPO, 'scripts', f), path.join(target, 'scripts', f));
+    }
+    how = '이 사무실의 .claude 를 복사';
+  }
+  if (!existsSync(path.join(target, '.claude', 'agents'))) return { ok: false, note: '.claude 를 입히지 못했어요' };
+  if (!existsSync(path.join(target, 'tools', 'office', 'server.mjs'))) return { ok: false, note: '사무실 파일을 입히지 못했어요' };
+  const auto = path.join(target, '.claude', 'autopilot');
+  mkdirSync(auto, { recursive: true });
+  if (gz) writeFileSync(path.join(auto, 'from-hub'), `${saved.hub}\n`); // 건물에서 받은 폴더 — 새 단장 · 프로젝트 지우기를 쓸 수 있다
+  writeFileSync(path.join(auto, 'imported'), `${JSON.stringify({ repo, at: new Date().toISOString() })}\n`);
+  return { ok: true, note: `${how}${needOffice ? ' · 사무실 파일도 넣었어요' : ''}` };
+}
+
+// 받은 폴더에서 사무실을 켠다 — scripts/office.mjs (처음이면 짐 300MB → 서버 → 건물 연결이 있으면 저절로 붙는다). 끝날 때까지 15초마다 알린다
+function startOfficeAt(target, onTick) {
+  return new Promise((done) => {
+    const auto = path.join(target, '.claude', 'autopilot');
+    let out = 'ignore';
+    try { out = openSync(path.join(auto, 'import-start.log'), 'a'); } catch { /* 기록 없이 */ }
+    const env = { ...process.env };
+    delete env.OFFICE_PORT; // 새 사무실은 제 번호로
+    delete env.OFFICE_STATE_DIR;
+    const child = spawn(process.execPath, ['scripts/office.mjs'], { cwd: target, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+    const t0 = Date.now();
+    const tick = setInterval(() => onTick(`짐 푸는 중 · ${Math.round((Date.now() - t0) / 1000)}초`), 15_000);
+    const fin = (r) => { clearInterval(tick); done(r); };
+    child.once('error', (e) => fin({ ok: false, note: `켜지 못했어요 · ${e?.message ?? e}` }));
+    child.once('exit', (code) => {
+      if (code !== 0) return fin({ ok: false, note: `켜지 못했어요 · 기록: ${path.join(auto, 'import-start.log')}` });
+      let url = '';
+      try { url = `http://localhost:${JSON.parse(readFileSync(path.join(auto, 'office.json'), 'utf8')).port}`; } catch { /* 번호를 모른다 */ }
+      fin({ ok: true, url });
+    });
+    child.unref();
+  });
 }
 
 // ── 도구 설명 ───────────────────────────────────────
@@ -2381,6 +2518,14 @@ async function handlePost(pathname, body, res, req = null) {
       const r = startGithubPull();
       return reply(res, r.status, r.body);
     }
+    case '/github/repos': { // 다른 레포 받아오기 — 내 레포 목록 ('ghimport' 이벤트로)
+      const r = startGithubRepos();
+      return reply(res, r.status, r.body);
+    }
+    case '/github/import': { // 그 레포를 옆 폴더에 받아 새 사무실로 ('ghimport' 이벤트로)
+      const r = startGithubImport(body ?? {});
+      return reply(res, r.status, r.body);
+    }
     case '/project/forget': // 건물: 칩의 × · PC 사무실: 건물이 넘겨준 빼기
       return send(res, HUB ? await forgetHubProject(req, body) : forgetProject(body?.id));
     case '/chat': {
@@ -2452,8 +2597,8 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (req.method === 'GET' && url.pathname === '/events') return openEvents(req, res, url);
     if (HUB && url.pathname.startsWith('/relay/')) return await handleRelay(req, res, url); // 연결된 PC (토큰 대신 PC 열쇠)
-    const inst = HUB && req.method === 'GET' ? url.pathname.match(/^\/([im])\/([0-9A-Z]{6})(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,39}))?$/i) : null;
-    if (inst) return await serveInstaller(req, res, inst[2].toUpperCase(), inst[1] === 'm', inst[3]); // 설치 한 줄 (i: Windows · m: macOS, 끝에 폴더 이름)
+    const inst = HUB && req.method === 'GET' ? url.pathname.match(/^\/([im])\/([0-9A-Z]{6})(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,39})(?:\/([A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}))?)?$/i) : null;
+    if (inst) return await serveInstaller(req, res, inst[2].toUpperCase(), inst[1] === 'm', inst[3], inst[4]); // 설치 한 줄 (i: Windows · m: macOS, 끝에 폴더 이름 · GitHub 레포)
     const prog = HUB && req.method === 'POST' ? url.pathname.match(/^\/i\/([0-9A-Z]{6})\/progress$/i) : null;
     if (prog) return send(res, installProgress(prog[1].toUpperCase(), await readJson(req, 4096))); // 설치 진행 (설치 줄 · connect 가 보낸다 — 토큰 대신 코드)
     if (HUB && req.method === 'GET' && /^\/t\/[0-9A-Z]{6}\.tar\.gz$/i.test(url.pathname)) return serveTemplate(res, url.pathname.slice(3, 9).toUpperCase()); // 템플릿 압축본

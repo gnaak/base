@@ -2855,6 +2855,12 @@ function renderProjectBar() {
     b.append(x);
     bar.append(b);
   }
+  if (myProjects.some((p) => p.online)) { // 팀원이 올린 레포를 이 PC 에 새 사무실로 (켜진 내 PC 사무실이 받는다)
+    const add = el('button', 'chip chip-add', '＋ GitHub 에서');
+    add.type = 'button';
+    add.onclick = openImport;
+    bar.append(add);
+  }
 }
 
 // 칩의 × — 그 프로젝트를 건물에서 뺀다 (PC 폴더 · 만든 것은 그대로). 그 폴더의 사무실은 켜져도 붙지 않는다 — 다시 붙이려면 그 폴더에서 connect
@@ -4476,6 +4482,9 @@ function handle(event) {
     case 'github': // GitHub 에 올리기 진행 (로그인 · 저장소 · 푸시)
       applyGithubEvent(event);
       break;
+    case 'ghimport': // GitHub 에서 다른 레포 받아오기 (목록 · clone · 사무실 입히기 · 켜기)
+      applyImportEvent(event);
+      break;
     case 'approval_done':
       document.querySelector(`.approval[data-id="${CSS.escape(event.id)}"]`)?.remove();
       refreshPerson('founder');
@@ -4705,23 +4714,41 @@ async function openPcModal() {
   nameRow.append(name, nameMsg);
   const nameBlock = el('div', 'pc-block');
   nameBlock.append(el('p', 'pc-title', '폴더 이름 - 바탕화면에 이 이름으로 받아요 (영문 · 숫자 · - _). 칩에는 기획이 끝나면 프로젝트 이름으로 보여요'), nameRow);
-  into.append(nameBlock);
+  // 팀원이 올린 GitHub 레포를 받을 때 — 주인/이름을 넣으면 설치 줄이 템플릿 대신 그 레포를 받고 개미(.claude)만 템플릿에서 입힌다
+  const repo = el('input', 'pc-name pc-repo');
+  repo.placeholder = '비워 두면 새 프로젝트 · 예: team/app';
+  repo.maxLength = 140;
+  repo.spellcheck = false;
+  repo.autocomplete = 'off';
+  repo.setAttribute('aria-label', 'GitHub 레포');
+  const repoMsg = el('span', 'pc-name-msg', '');
+  const repoRow = el('div', 'pc-row');
+  repoRow.append(repo, repoMsg);
+  const repoBlock = el('div', 'pc-block');
+  repoBlock.append(el('p', 'pc-title', 'GitHub 레포에서 받기 (선택) - 팀원이 올린 프로젝트면 주인/이름. 코드 · 기획은 레포에서, 개미(.claude)는 템플릿에서 받아요'), repoRow);
+  into.append(nameBlock, repoBlock);
+  let nameTouched = false;
   const install = block(mine[0], mine[1], !first, into);
   first ??= install;
   const more = el('details', 'pc-more');
   more.append(el('summary', '', '다른 방법'));
   const otherBtn = block(other[0], other[1], false, more);
-  const withDir = (line, dir) => line.replace(/ \| (iex|bash)$/, `/${dir} | $1`);
+  const withDir = (line, dir, rp) => line.replace(/ \| (iex|bash)$/, `/${dir}${rp ? `/${rp}` : ''} | $1`);
   const sync = () => {
+    const rp = repo.value.trim();
+    const okRepo = !rp || REPO_RE.test(rp);
+    if (okRepo && rp && !nameTouched) name.value = rp.split('/')[1].slice(0, 40); // 레포를 넣으면 폴더 이름도 그 레포 이름으로
     const v = name.value.trim();
-    const ok = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(v);
+    const ok = DIR_RE.test(v);
     nameMsg.textContent = ok ? '' : '영문 · 숫자 · - _ 만 (첫 글자는 영문 · 숫자)';
+    repoMsg.textContent = okRepo ? '' : '주인/이름 이에요 (예: team/app)';
     for (const [btn, line] of [[install, mine[1]], [otherBtn, other[1]]]) {
-      btn.disabled = !ok;
-      if (ok) btn.setText(withDir(line, v));
+      btn.disabled = !ok || !okRepo;
+      if (ok && okRepo) btn.setText(withDir(line, v, rp));
     }
   };
-  name.addEventListener('input', sync);
+  name.addEventListener('input', () => { nameTouched = true; sync(); });
+  repo.addEventListener('input', sync);
   sync();
   block('템플릿 폴더가 이미 있어요 - 그 폴더에서', r.command, false, more);
   into.append(more);
@@ -5163,7 +5190,12 @@ function renderGithub() {
   go.disabled = ghRunning;
   go.onclick = () => startGithub();
   btns.append(go);
-  actions.append(ghGuideLink('05-github.html', failed ? '막혔나요? 가입 · 로그인 안내' : '가입 · 로그인 안내'), btns);
+  const links = el('div', 'gh-links');
+  const other = el('button', 'gh-linkbtn', '다른 레포 받아오기'); // 팀원이 올린 레포를 이 PC 에 새 사무실로
+  other.type = 'button';
+  other.onclick = openImport;
+  links.append(ghGuideLink('05-github.html', failed ? '막혔나요? 가입 · 로그인 안내' : '가입 · 로그인 안내'), other);
+  actions.append(links, btns);
   body.append(actions);
   if (!ghRunning) go.focus();
 }
@@ -5222,6 +5254,164 @@ function applyGithubEvent(ev) {
   else if (pushed) addMessage({ type: 'system', text: `GitHub 에 올렸어요 → ${ev.url ?? ''}` });
   else if (pulled) addMessage({ type: 'system', text: `GitHub 에서 받아왔어요 · ${ev.note ?? ''}` });
   else if (ev.state === 'failed') addMessage({ type: 'system', text: `GitHub ${what}가 막혔어요 · ${ev.note ?? ''}` });
+}
+
+// ── GitHub 에서 다른 레포 받아오기 ─────────────────────
+// 팀원(기획자)이 공유 레포를 자기 PC 사무실로 — 지금 보는 PC 사무실이 내 레포 목록을 보여 주고, 고르면 옆 폴더에 clone →
+// .claude(건물 템플릿)를 입혀 새 사무실을 켠다. 진행은 'ghimport' 이벤트로 (로그인 창 · clone · 짐 풀기가 길어 바로 202)
+const IMPORT_STEPS = [['clone', 'GitHub 에서 받기'], ['runtime', '사무실(.claude) 입히기'], ['start', '새 사무실 켜기']];
+const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+const DIR_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+let imp = null; // { list, note, repos, filter, pick, dir, dirTouched, steps, running, done }
+
+function openImport() {
+  $('github-modal')?.remove();
+  if ($('import-modal')) return;
+  imp = { list: 'doing', note: '레포 목록을 불러오는 중 · 처음이면 GitHub 로그인 창이 떠요', repos: [], filter: '', pick: '', dir: '', dirTouched: false, steps: {}, running: false, done: null };
+  const box = el('div', 'gate-modal github-modal import-modal');
+  box.id = 'import-modal';
+  const { head } = modalHead(box, 'GitHub 에서 받아오기', true);
+  box.append(head, el('div', 'gh-body'));
+  $('stage-wrap').append(box);
+  renderImport();
+  api('/github/repos', {}).then(async (res) => {
+    if (res.ok || !imp) return;
+    imp.list = 'failed';
+    imp.note = res.status === 404 ? '이 PC 사무실이 아직 옛 버전이에요 · ↻ 로 다시 켜면 받아올 수 있어요' : await res.text().catch(() => '목록을 못 받았어요');
+    renderImport();
+  }).catch(() => {});
+}
+
+function renderImport() {
+  const box = $('import-modal');
+  if (!box || !imp) return;
+  const body = box.querySelector('.gh-body');
+  const active = document.activeElement;
+  const refocus = active?.tagName === 'INPUT' && box.contains(active) ? { cls: active.className, at: active.selectionStart } : null; // 다시 그려도 치던 칸 그대로
+  body.replaceChildren();
+  if (imp.running || imp.done || Object.keys(imp.steps).length) { // 받는 중 · 끝 · 막힘
+    body.append(el('div', 'gh-where', `${imp.pick} → ${imp.dir}`));
+    const list = el('div', 'gh-steps');
+    for (const [key, label] of IMPORT_STEPS) {
+      const s = imp.steps[key];
+      if (!s) continue;
+      const row = el('div', `gh-step ${s.state}`);
+      row.append(el('span', 'gh-mark', { doing: '▸', done: '✓', failed: '✕' }[s.state] ?? '·'), el('span', 'gh-label', label));
+      if (s.note) row.append(el('small', 'gh-sub', s.note));
+      list.append(row);
+    }
+    body.append(list);
+    const actions = el('div', 'gh-actions');
+    actions.append(ghGuideLink('05-github.html', imp.done ? 'GitHub 안내' : '막혔나요? GitHub 로그인 안내'));
+    if (imp.done) {
+      body.append(el('div', 'gh-done', `${imp.done.name} 사무실이 켜졌어요${hub ? ' · 위 내 프로젝트 칩에도 생겨요' : ''}`));
+      const go = el('button', 'btn main', '그 사무실로 가기');
+      go.type = 'button';
+      go.onclick = goImported;
+      actions.append(go);
+    } else if (!imp.running) {
+      const back = el('button', 'btn', '다시 고르기');
+      back.type = 'button';
+      back.onclick = () => { imp.steps = {}; renderImport(); };
+      actions.append(back);
+    }
+    body.append(actions);
+    return;
+  }
+  if (imp.list !== 'done') body.append(el('div', `gh-note${imp.list === 'failed' ? ' gh-bad' : ''}`, imp.note));
+  else {
+    const search = el('input', 'imp-search');
+    search.placeholder = `레포 찾기 · ${imp.repos.length}개`;
+    search.value = imp.filter;
+    search.spellcheck = false;
+    search.setAttribute('aria-label', '레포 찾기');
+    search.oninput = () => { imp.filter = search.value; renderImport(); };
+    const q = imp.filter.trim().toLowerCase();
+    const shown = imp.repos.filter((r) => !q || r.full.toLowerCase().includes(q) || r.desc.toLowerCase().includes(q)).slice(0, 80);
+    const list = el('div', 'imp-list');
+    for (const r of shown) {
+      const b = el('button', `imp-repo${imp.pick === r.full ? ' on' : ''}`);
+      b.type = 'button';
+      const top = el('span', 'imp-name', r.full);
+      if (r.private) top.append(el('i', 'imp-lock', '비공개'));
+      b.append(top);
+      const sub = [r.desc, r.at ? ago(Date.parse(r.at)) : ''].filter(Boolean).join(' · ');
+      if (sub) b.append(el('small', 'imp-sub', sub));
+      b.onclick = () => { imp.pick = r.full; if (!imp.dirTouched) imp.dir = r.name; renderImport(); };
+      list.append(b);
+    }
+    if (!shown.length) list.append(el('p', 'imp-empty', q ? '맞는 레포가 없어요 · 아래에 주인/이름으로 직접 넣어도 돼요' : '받을 수 있는 레포가 없어요'));
+    body.append(search, list);
+  }
+  const repoIn = el('input', 'imp-repo-in');
+  repoIn.placeholder = '주인/이름 (예: team/app)';
+  repoIn.value = imp.pick;
+  repoIn.spellcheck = false;
+  repoIn.setAttribute('aria-label', '받을 레포');
+  repoIn.oninput = () => { imp.pick = repoIn.value.trim(); if (REPO_RE.test(imp.pick) && !imp.dirTouched) imp.dir = imp.pick.split('/')[1]; renderImport(); };
+  const dirIn = el('input', 'imp-dir');
+  dirIn.placeholder = '폴더 이름';
+  dirIn.value = imp.dir;
+  dirIn.spellcheck = false;
+  dirIn.setAttribute('aria-label', '받을 폴더 이름');
+  dirIn.oninput = () => { imp.dir = dirIn.value.trim(); imp.dirTouched = true; renderImport(); };
+  const fields = el('div', 'imp-fields');
+  fields.append(repoIn, dirIn);
+  const okRepo = REPO_RE.test(imp.pick);
+  const okDir = DIR_RE.test(imp.dir);
+  const hint = !imp.pick ? '위에서 고르거나 주인/이름을 직접 넣어요 · 이 프로젝트 옆에 그 이름의 폴더로 받아요'
+    : !okRepo ? '레포는 주인/이름 이에요 (예: team/app)' : !okDir ? '폴더 이름은 영문 · 숫자 · - _ 만' : `옆 폴더 ${imp.dir} 에 받아 새 사무실로 켜요 · 개미(.claude)는 내 템플릿에서`;
+  const actions = el('div', 'gh-actions');
+  const go = el('button', 'btn main', '받아오기');
+  go.type = 'button';
+  go.disabled = !okRepo || !okDir;
+  go.onclick = startImport;
+  actions.append(ghGuideLink('05-github.html', 'GitHub 안내'), go);
+  body.append(fields, el('div', 'gh-note', hint), actions);
+  if (refocus) {
+    const n = body.querySelector(`input.${refocus.cls.split(' ')[0]}`);
+    if (n) { n.focus(); if (refocus.at != null) n.setSelectionRange(refocus.at, refocus.at); }
+  }
+}
+
+async function startImport() {
+  if (!imp || imp.running) return;
+  imp.running = true;
+  imp.steps = {};
+  imp.done = null;
+  renderImport();
+  const res = await api('/github/import', { repo: imp.pick, dir: imp.dir });
+  if (!res.ok) {
+    imp.running = false;
+    imp.steps = { clone: { state: 'failed', note: await res.text().catch(() => '못 받았어요') } };
+    renderImport();
+  }
+}
+
+function applyImportEvent(ev) {
+  if (imp) {
+    if (ev.step === 'list') {
+      imp.list = ev.state;
+      if (ev.note) imp.note = ev.note;
+      if (ev.state === 'done') imp.repos = ev.repos ?? [];
+    } else {
+      imp.steps[ev.step] = { state: ev.state, note: ev.note };
+      if (ev.done) { imp.done = { id: ev.id, name: ev.name, url: ev.url }; imp.running = false; }
+      if (ev.state === 'failed') imp.running = false;
+    }
+  }
+  if ($('import-modal')) renderImport();
+  else if (ev.done) addMessage({ type: 'system', text: `${ev.name} 사무실을 받아 켰어요${hub ? ' · 내 프로젝트 칩에서 들어가세요' : ` · ${ev.url ?? ''}`}` });
+  else if (ev.state === 'failed' && ev.step !== 'list') addMessage({ type: 'system', text: `받아오기가 막혔어요 · ${ev.note ?? ''}` });
+}
+
+function goImported() {
+  const d = imp?.done;
+  if (!d) return;
+  if (!hub) { if (d.url) window.open(d.url, '_blank', 'noopener'); return; }
+  if (!myProjects.some((p) => p.id === d.id && p.online)) { addMessage({ type: 'system', text: '새 사무실이 건물에 붙는 중이에요 · 잠시 뒤 위 칩에서 눌러 주세요' }); return; }
+  $('import-modal')?.remove();
+  pickProject(d.id);
 }
 
 // 작은 메뉴(전화 · 설정)를 방향키로 — 위아래(W · S 도)로 고르고 Enter 로 누른다. 메뉴에 있는 동안 방향키는 걷지 않는다
