@@ -664,6 +664,24 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .gate-modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; flex-direction: column; gap: 10px; width: min(320px, 90%); padding: 16px 18px 12px; border-radius: 10px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--ring), 0 10px 30px rgba(0, 0, 0, 0.3); }
 .gate-modal .gate-head { display: flex; align-items: center; justify-content: space-between; }
 .gate-modal strong { font-size: 15px; }
+/* GitHub 에 올리기 창 */
+.gate-modal.github-modal { width: min(440px, 94%); gap: 12px; }
+.github-modal .gh-body { display: flex; flex-direction: column; gap: 10px; }
+.github-modal .gh-where { font-size: 13px; color: var(--text); }
+.github-modal .gh-note { font-size: 12px; color: var(--text-2); }
+.github-modal .gh-steps { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 8px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
+.github-modal .gh-step { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.github-modal .gh-step .gh-mark { width: 14px; text-align: center; color: var(--text-2); }
+.github-modal .gh-step.doing .gh-mark { color: var(--main); }
+.github-modal .gh-step.done .gh-mark { color: var(--work); }
+.github-modal .gh-step.failed .gh-mark { color: var(--bad); }
+.github-modal .gh-step .gh-label { color: var(--text); }
+.github-modal .gh-step .gh-sub { color: var(--text-2); margin-left: auto; text-align: right; max-width: 230px; overflow-wrap: anywhere; }
+.github-modal .gh-step.failed .gh-sub { color: var(--bad); }
+.github-modal .gh-done { font-size: 13px; }
+.github-modal .gh-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.github-modal a.gh-guide { color: var(--main); font-size: 13px; text-decoration: none; }
+.github-modal a.gh-guide:hover { text-decoration: underline; }
 .gate-modal .gate-x { display: grid; place-items: center; width: 28px; height: 28px; margin: -6px -8px 0 0; padding: 0; border: 0; background: transparent; color: var(--sub); cursor: pointer; }
 .gate-modal .gate-x:focus-visible { outline: none; } /* 닫기는 테두리 · 배경 없이 아이콘만 */
 .gate-modal p { margin: 0; font-size: 13px; color: var(--sub); }

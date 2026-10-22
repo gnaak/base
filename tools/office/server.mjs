@@ -1062,7 +1062,7 @@ function snapshot() {
     dev,
     hub: HUB,
     players: [...players.values()],
-    ...(HUB ? { lobbyChat, directory: directoryList() } : { project: projectInfo() }),
+    ...(HUB ? { lobbyChat, directory: directoryList() } : { project: projectInfo(), github: githubInfo() }),
     ...busyState(),
   };
 }
@@ -1549,6 +1549,125 @@ async function fetchWeather() {
   }
 }
 
+// ── GitHub 에 올리기 ─────────────────────────────────
+// 터미널 · gh 없이 사무실에서 저장소를 만들고 올린다. 로그인은 Git 에 딸린 자격 관리자(GCM)가 브라우저로 한 번 —
+// 그 자격으로 레포 생성(API) · 푸시까지. 비밀값(토큰)은 받아서 바로 쓰고 어디에도 남기지 · 찍지 않는다 (GCM 이 OS 에 안전하게 보관).
+// 푸시는 사람이 누르는 일이다 (무인 개발은 로컬 커밋까지만 · 훅이 에이전트의 push 를 막는다). 이 길은 대표 책상 버튼 · 채팅뿐이다.
+const gitOut = (args, opts = {}) => execFileSync('git', args, { cwd: REPO, encoding: 'utf8', windowsHide: true, timeout: opts.timeout ?? 20_000, ...opts }).trim();
+const gitTry = (args, opts) => { try { return gitOut(args, opts); } catch { return null; } };
+
+let githubCache = null; // { at, info } — snapshot 마다 git 을 부르지 않게 잠깐 담아 둔다
+function githubInfo() {
+  if (githubCache && Date.now() - githubCache.at < 8000) return githubCache.info;
+  let info;
+  if (gitTry(['--version'], { timeout: 5000 }) == null) info = { git: false };
+  else {
+    const name = gitTry(['config', 'user.name']);
+    const email = gitTry(['config', 'user.email']);
+    const remote = gitTry(['remote', 'get-url', 'origin']);
+    info = {
+      git: true,
+      name, email, remote,
+      repoUrl: remote ? remote.replace(/^git@github\.com:/, 'https://github.com/').replace(/\.git$/, '') : null,
+      branch: gitTry(['branch', '--show-current']) || 'main',
+      dirty: Boolean(gitTry(['status', '--porcelain'])),
+      hasCommit: gitTry(['rev-parse', '--verify', 'HEAD']) != null,
+      placeholder: !name || name === 'me' || !email || email === 'me@localhost', // /start 가 임시로 잡아 둔 이름
+      slug: (path.basename(REPO).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'my-project').slice(0, 90),
+    };
+  }
+  githubCache = { at: Date.now(), info };
+  return info;
+}
+
+// GCM 에게 github.com 자격을 묻는다. interactive 면 안 돼 있을 때 브라우저 로그인 창이 뜬다(처음 한 번). 토큰은 반환만 하고 로그에 남기지 않는다
+function ghToken({ interactive }) {
+  const env = { ...process.env };
+  if (!interactive) { env.GCM_INTERACTIVE = 'never'; env.GIT_TERMINAL_PROMPT = '0'; }
+  try {
+    const out = execFileSync('git', ['credential', 'fill'], {
+      input: 'protocol=https\nhost=github.com\n\n', cwd: REPO, encoding: 'utf8',
+      windowsHide: true, env, timeout: interactive ? 180_000 : 8000,
+    });
+    const m = out.match(/^password=(.+)$/m);
+    return m ? m[1].trim() : null;
+  } catch { return null; }
+}
+
+async function ghApi(token, apiPath, init = {}) {
+  const res = await fetch(`https://api.github.com${apiPath}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json',
+      'User-Agent': 'ant-office', 'X-GitHub-Api-Version': '2022-11-28',
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers,
+    },
+    signal: AbortSignal.timeout(20_000),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
+
+let githubRun = null; // 올리는 중이면 중복 실행을 막는다
+function startGithubPush(opts = {}) {
+  if (NO_STAFF) return { status: 403, body: '직원이 없는 사무실이에요' };
+  if (githubRun) return { status: 409, body: '이미 올리는 중이에요' };
+  const step = (s, state, note = '') => emit({ type: 'github', step: s, state, note }); // 진행은 실시간만 (history 에 남겨 재접속 때 재생하지 않는다)
+  githubRun = (async () => {
+    try {
+      const info = githubInfo();
+      if (!info.git) return step('login', 'failed', 'Git 이 없어요. 사무실을 다시 설치해 주세요');
+      if (!info.hasCommit) return step('login', 'failed', '아직 커밋이 하나도 없어요. 대표 책상에 /start 로 시작해 주세요');
+      step('login', 'doing', '로그인 창이 뜨면 GitHub 로 로그인해 주세요 (처음 한 번)');
+      const token = ghToken({ interactive: true });
+      if (!token) return step('login', 'failed', 'GitHub 로그인을 못 했어요. 다시 눌러 주세요');
+      const me = await ghApi(token, '/user');
+      if (!me.ok) return step('login', 'failed', `GitHub 확인 실패 (${me.status})`);
+      const login = me.data.login;
+      step('login', 'done', `${login} 로 로그인됐어요`);
+      if (info.placeholder) { // /start 가 임시로 잡은 이름(me) → 진짜 GitHub 이름으로
+        gitTry(['config', 'user.name', me.data.name || login]);
+        gitTry(['config', 'user.email', me.data.email || `${me.data.id}+${login}@users.noreply.github.com`]);
+        step('name', 'done', `커밋 이름을 ${me.data.name || login} 로 맞췄어요`);
+      }
+      let remote = info.remote;
+      let repoUrl = info.repoUrl;
+      if (!remote) {
+        step('repo', 'doing', '저장소를 만드는 중');
+        const name = (String(opts.name || '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90)) || info.slug;
+        const made = await ghApi(token, '/user/repos', { method: 'POST', body: JSON.stringify({ name, private: true, description: projectInfo().name }) });
+        if (made.ok) { remote = made.data.clone_url; repoUrl = made.data.html_url; }
+        else if (made.status === 422) { // 같은 이름이 이미 있다 — 그걸 쓴다
+          const ex = await ghApi(token, `/repos/${login}/${name}`);
+          if (ex.ok) { remote = ex.data.clone_url; repoUrl = ex.data.html_url; }
+        }
+        if (!remote) return step('repo', 'failed', `저장소 생성 실패 (${made.status} · ${made.data?.message ?? ''})`);
+        gitTry(['remote', 'add', 'origin', remote]);
+        step('repo', 'done', repoUrl);
+      }
+      if (gitTry(['status', '--porcelain'])) { // 안 담은 변경이 있으면 담아서 올린다
+        step('commit', 'doing', '바뀐 것을 담는 중');
+        gitTry(['add', '-A']);
+        try { gitOut(['commit', '-m', String(opts.message || '[기타] 변경 올리기').slice(0, 200)], { timeout: 60_000 }); } catch { /* 담을 게 없거나 훅이 막음 */ }
+        step('commit', 'done');
+      }
+      step('push', 'doing', '올리는 중');
+      try {
+        execFileSync('git', ['push', '-u', 'origin', 'HEAD'], { cwd: REPO, encoding: 'utf8', windowsHide: true, timeout: 180_000 });
+      } catch (err) {
+        return step('push', 'failed', `올리기 실패 · ${String(err?.stderr || err?.message || err).replace(/\s+/g, ' ').slice(0, 200)}`);
+      }
+      githubCache = null; // 원격 · 변경 상태가 바뀌었다
+      emit({ type: 'github', step: 'push', state: 'done', note: repoUrl ?? '', url: repoUrl, branch: info.branch });
+    } catch (err) {
+      step('push', 'failed', String(err?.message ?? err).slice(0, 200));
+    } finally {
+      githubRun = null;
+    }
+  })();
+  return { status: 202, body: 'ok' };
+}
+
 // ── 도구 설명 ───────────────────────────────────────
 function rel(p) {
   if (typeof p !== 'string') return '';
@@ -1949,6 +2068,10 @@ async function handleGet(pathname, params) {
     if (HUB) return { status: 403, body: '건물 서버에는 없어요' };
     return docContent(params.get('f') ?? '');
   }
+  if (pathname === '/github/status') { // GitHub 올리기 모달 — git · 원격 · 커밋 이름 상태
+    if (HUB) return { status: 403, body: '건물 서버에는 없어요' };
+    return asJson(githubInfo());
+  }
   if (pathname === '/profile') {
     const card = await profile(params.get('id') ?? '');
     return card ? asJson(card) : { status: 404, body: '없는 직원' };
@@ -1981,6 +2104,22 @@ async function serveStatic(req, res, pathname) {
       .replaceAll('__COMPANY__', () => escapeHtml(COMPANY || '사무실')).replaceAll('__ORIGIN__', () => originOf(req)).replaceAll('__UPDATED__', () => updated);
   }
   res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': pathname === '/og.png' ? 'public, max-age=86400' : 'no-store' }); // 화면 파일은 배포하면 바로 새것으로
+  res.end(body);
+}
+
+// 따라 하기 안내(docs/guides) — 설치 · GitHub · 배포에서 막혔을 때 그 단계 안내를 띄운다. docs/guides 밖은 못 연다
+const GUIDE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.gif': 'image/gif', '.md': 'text/plain; charset=utf-8' };
+async function serveGuide(req, res, pathname) {
+  const rel = pathname === '/guides' || pathname === '/guides/' ? 'index.html' : pathname.slice('/guides/'.length);
+  const base = path.join(REPO, 'docs', 'guides');
+  const full = path.resolve(base, rel);
+  if (full !== base && !full.startsWith(base + path.sep)) return reply(res, 403, '안 돼요');
+  const type = GUIDE_TYPES[path.extname(full).toLowerCase()];
+  if (!type) return reply(res, 404, 'not found');
+  let body;
+  try { body = await readFile(full, type.startsWith('text') ? 'utf8' : undefined); }
+  catch { return reply(res, 404, '없는 안내예요'); }
+  res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
   res.end(body);
 }
 
@@ -2140,6 +2279,10 @@ async function handlePost(pathname, body, res, req = null) {
       return send(res, startDev());
     case '/office/refresh':
       return send(res, refreshOffice());
+    case '/github/push': { // GitHub 에 올리기 — 바로 202, 진행은 'github' 이벤트로 (로그인 창 · 긴 푸시 때문에 /chat 처럼 비동기)
+      const r = startGithubPush(body ?? {});
+      return reply(res, r.status, r.body);
+    }
     case '/project/forget': // 건물: 칩의 × · PC 사무실: 건물이 넘겨준 빼기
       return send(res, HUB ? await forgetHubProject(req, body) : forgetProject(body?.id));
     case '/chat': {
@@ -2211,11 +2354,12 @@ const server = http.createServer(async (req, res) => {
     const prog = HUB && req.method === 'POST' ? url.pathname.match(/^\/i\/([0-9A-Z]{6})\/progress$/i) : null;
     if (prog) return send(res, installProgress(prog[1].toUpperCase(), await readJson(req, 4096))); // 설치 진행 (설치 줄 · connect 가 보낸다 — 토큰 대신 코드)
     if (HUB && req.method === 'GET' && /^\/t\/[0-9A-Z]{6}\.tar\.gz$/i.test(url.pathname)) return serveTemplate(res, url.pathname.slice(3, 9).toUpperCase()); // 템플릿 압축본
-    if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile', '/docs', '/doc'].includes(url.pathname)) {
+    if (req.method === 'GET' && ['/news', '/stats', '/git', '/profile', '/docs', '/doc', '/github/status'].includes(url.pathname)) {
       if (req.headers['x-office-token'] !== TOKEN) return reply(res, 403, '토큰이 없습니다');
       const room = HUB && url.pathname !== '/news' ? ownRoom(req) : null; // 내 PC 가 붙어 있으면 내 PC 의 직원 카드 · 데이터
       return send(res, room?.pull ? await askRunner(room, { type: 'get', path: url.pathname, query: url.search }) : await handleGet(url.pathname, url.searchParams));
     }
+    if (req.method === 'GET' && (url.pathname === '/guides' || url.pathname.startsWith('/guides/'))) return await serveGuide(req, res, url.pathname);
     if (req.method === 'GET' && STATIC[url.pathname]) return await serveStatic(req, res, url.pathname);
     if (req.method === 'GET' && ['/robots.txt', '/sitemap.xml', '/llms.txt'].includes(url.pathname)) return await serveCrawl(req, res, url.pathname);
     if (req.method === 'POST' && url.pathname === '/hook') {

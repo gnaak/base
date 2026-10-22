@@ -42,6 +42,7 @@ let overlayItems = [];
 // 대표 캐릭터
 const player = { floor: 1, x: 0, y: 0, dir: 'up', seated: true, moving: false, walk: 0, placed: false, target: null, canvas: null, drawn: '' };
 let devServer = { up: false, web: 0 }; // scripts/dev.mjs 가 띄운 화면 — 떠 있으면 대표 자리 모니터에 불
+let github = null; // { git, remote, repoUrl, branch, dirty, hasCommit, placeholder, slug } — 내 PC 사무실의 git 상태 (hello 로 옴). GitHub 올리기 버튼 · 모달
 // 대표실 퍼팅 (미니게임) — 아래 "미니게임: 퍼팅"
 const putt = { on: false, phase: '', t: 0, aim: 0, power: 0, ball: null, mat: null, brk: 0, streak: 0, best: 0, msg: '' };
 try { putt.best = Number(localStorage.getItem('office-putt-best')) || 0; } catch { /* 기억 못 하면 0 부터 */ }
@@ -4337,6 +4338,8 @@ function handle(event) {
       gatePass = Boolean(event.gate?.passed);
       gateStrict = Boolean(event.gate?.strict);
       devServer = event.dev ?? devServer;
+      github = event.github ?? null;
+      renderGithubBtn();
       connected = true;
       usage = event.usage ?? usage;
       limits = event.limits ?? limits;
@@ -4469,6 +4472,9 @@ function handle(event) {
       break;
     case 'dev': // 개발 서버가 뜨거나 꺼졌다 — 대표 자리 모니터
       devServer = { up: Boolean(event.up), web: event.web };
+      break;
+    case 'github': // GitHub 에 올리기 진행 (로그인 · 저장소 · 푸시)
+      applyGithubEvent(event);
       break;
     case 'approval_done':
       document.querySelector(`.approval[data-id="${CSS.escape(event.id)}"]`)?.remove();
@@ -4796,6 +4802,12 @@ $('composer').addEventListener('submit', async (e) => {
     if (!res.ok) addMessage({ type: 'system', text: `못 보냈어요 · ${await res.text()}` });
     return;
   }
+  if (github?.git && /깃허브|깃헙|github/i.test(text) && /올려|올리|푸시|push/i.test(text)) { // "깃허브에 올려줘" — 실장을 거치지 않고 바로 올린다 (에이전트 push 는 훅이 막는다)
+    addMessage({ type: 'chat', who: 'ceo', text });
+    openGithub();
+    startGithub();
+    return;
+  }
   founderBusyUntil = performance.now() + 1500;
   const res = await api('/chat', { text, scene: sceneFor() });
   if (!res.ok) addMessage({ type: 'system', text: `못 보냈어요 · ${await res.text()}` });
@@ -4858,6 +4870,8 @@ $('restart-btn').addEventListener('click', async (e) => {
   if (!res.ok) { addMessage({ type: 'system', text: `다시 켜지 못했어요 · ${await res.text()}` }); return; }
   waitForRestart();
 });
+
+$('github-btn').addEventListener('click', (e) => { e.currentTarget.blur(); openGithub(); });
 
 // 서버가 다시 켜지는 동안 (↻ · 받은 폴더 .claude 를 지운 뒤): 화면을 옅은 회색으로 덮고 사무실 가운데 스피너, 새 서버가 뜨면 새로 연다
 async function waitForRestart() {
@@ -5028,6 +5042,123 @@ async function openDocs() {
     side.append(btn);
   }
   side.querySelector('button').click(); // 첫 문서 바로 열기
+}
+
+// ── GitHub 에 올리기 ─────────────────────────────────
+// 터미널 · gh 없이 대표 책상 버튼 · 채팅으로 저장소를 만들고 올린다. 로그인은 Git 자격 관리자가 브라우저로 한 번.
+// 진행은 'github' 이벤트로 온다 (로그인 창 · 긴 푸시 때문에 /github/push 는 바로 202 를 준다). 막히면 05-github 안내를 띄운다
+const GH_STEPS = [['login', 'GitHub 로그인'], ['name', '커밋 이름'], ['repo', '저장소 만들기'], ['commit', '변경 담기'], ['push', '올리는 중']];
+let ghSteps = {}; // step -> { state, note }
+let ghResult = null; // { url } — 올린 뒤
+let ghRunning = false;
+
+function renderGithubBtn() { // 내 PC 사무실이 붙어 git · 커밋이 있을 때만 보인다 (건물만 보면 숨김)
+  const b = $('github-btn');
+  if (b) b.hidden = !(github?.git && github?.hasCommit);
+}
+
+function ghGuideLink(file, text) {
+  const a = el('a', 'gh-guide', text);
+  a.href = `/guides/${file}`;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
+}
+
+function openGithub() {
+  if ($('github-modal')) return;
+  if (!github?.git) { addMessage({ type: 'system', text: '내 PC 사무실이 붙어야 GitHub 에 올릴 수 있어요' }); return; }
+  const box = el('div', 'gate-modal github-modal');
+  box.id = 'github-modal';
+  const { head } = modalHead(box, 'GitHub 에 올리기', true);
+  const body = el('div', 'gh-body');
+  box.append(head, body);
+  $('stage-wrap').append(box);
+  renderGithub();
+  refreshGithub(); // 최신 상태로 (안 되면 hello 값 그대로)
+}
+
+async function refreshGithub() { // 올리는 중이 아니면 git 상태를 다시 읽어 저장소 · 변경 표시를 갱신
+  if (ghRunning) return;
+  try {
+    const r = await fetch('/github/status', { headers: officeHeaders() });
+    if (!r.ok) return;
+    const g = await r.json();
+    if (g?.git) { github = g; renderGithubBtn(); if ($('github-modal')) renderGithub(); }
+  } catch { /* hello 값 그대로 쓴다 */ }
+}
+
+function renderGithub() {
+  const box = $('github-modal');
+  if (!box) return;
+  const body = box.querySelector('.gh-body');
+  body.replaceChildren();
+  const g = github ?? {};
+  const where = el('div', 'gh-where');
+  if (g.repoUrl) {
+    where.append(el('span', '', '저장소 · '));
+    const a = el('a', 'gh-guide', g.repoUrl.replace('https://github.com/', ''));
+    a.href = g.repoUrl; a.target = '_blank'; a.rel = 'noopener';
+    where.append(a);
+  } else where.append(el('span', '', '아직 GitHub 에 없어요 · 올리면 비공개 저장소를 새로 만들어요'));
+  body.append(where);
+  if (g.dirty) body.append(el('div', 'gh-note', '올리지 않은 변경이 있어요 · 올릴 때 같이 담겨요'));
+  const shown = GH_STEPS.filter(([key]) => ghSteps[key]);
+  if (shown.length) {
+    const list = el('div', 'gh-steps');
+    for (const [key, label] of shown) {
+      const s = ghSteps[key];
+      const rowEl = el('div', `gh-step ${s.state}`);
+      rowEl.append(el('span', 'gh-mark', { doing: '▸', done: '✓', failed: '✕' }[s.state] ?? '·'), el('span', 'gh-label', label));
+      if (s.note) rowEl.append(el('small', 'gh-sub', s.note));
+      list.append(rowEl);
+    }
+    body.append(list);
+  }
+  if (ghResult?.url) {
+    const done = el('div', 'gh-done');
+    done.append(el('span', '', '올렸어요 → '));
+    const a = el('a', 'gh-guide', ghResult.url.replace('https://github.com/', ''));
+    a.href = ghResult.url; a.target = '_blank'; a.rel = 'noopener';
+    done.append(a);
+    body.append(done);
+  }
+  const failed = Object.values(ghSteps).some((s) => s.state === 'failed');
+  const actions = el('div', 'gh-actions');
+  const go = el('button', 'btn main gh-go', ghRunning ? '올리는 중…' : ghResult ? '다시 올리기' : g.repoUrl ? '올리기' : '저장소 만들고 올리기');
+  go.type = 'button';
+  go.disabled = ghRunning;
+  go.onclick = startGithub;
+  actions.append(ghGuideLink('05-github.html', failed ? '막혔나요? 가입 · 로그인 안내' : '가입 · 로그인 안내'), go);
+  body.append(actions);
+  if (!ghRunning) go.focus();
+}
+
+async function startGithub() {
+  if (ghRunning) return;
+  ghRunning = true;
+  ghSteps = {};
+  ghResult = null;
+  renderGithub();
+  const res = await api('/github/push', {});
+  if (!res.ok) { // 바로 거절 (이미 올리는 중 · 직원 없음)
+    ghRunning = false;
+    ghSteps = { login: { state: 'failed', note: await res.text().catch(() => '못 올렸어요') } };
+    renderGithub();
+  } // 그 외 진행은 'github' 이벤트로
+}
+
+function applyGithubEvent(ev) {
+  if (ev.step) ghSteps[ev.step] = { state: ev.state, note: ev.note };
+  const pushed = ev.state === 'done' && ev.step === 'push';
+  if (pushed && ev.url) {
+    ghResult = { url: ev.url };
+    if (github) { github = { ...github, repoUrl: ev.url, remote: github.remote || ev.url, dirty: false }; renderGithubBtn(); }
+  }
+  if (pushed || ev.state === 'failed') ghRunning = false;
+  if ($('github-modal')) renderGithub();
+  else if (pushed) addMessage({ type: 'system', text: `GitHub 에 올렸어요 → ${ev.url ?? ''}` });
+  else if (ev.state === 'failed') addMessage({ type: 'system', text: `GitHub 올리기가 막혔어요 · ${ev.note ?? ''}` });
 }
 
 // 작은 메뉴(전화 · 설정)를 방향키로 — 위아래(W · S 도)로 고르고 Enter 로 누른다. 메뉴에 있는 동안 방향키는 걷지 않는다
