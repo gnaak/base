@@ -1,5 +1,7 @@
 import React from "react";
 import kakao from "@/assets/client/login/kakao.svg";
+import ConsentSheet from "@/component/client/auth/consentSheet";
+import { useConsentGate } from "./consent";
 import { useDevLogin } from "./devLogin";
 import { beginOAuth } from "./oauthState";
 
@@ -43,6 +45,8 @@ const KakaoLoginBtn = ({
 }: KakaoLoginBtnProps) => {
   // 개발 서버에서 키가 비어 있으면 로컬 테스트 고객으로 (devLogin.ts)
   const devLogin = useDevLogin(client_id);
+  // 이 기기에서 처음 누르면 동의 시트부터 (consent.ts)
+  const gate = useConsentGate();
   const kakaoAuth = () => {
     if (devLogin) return void devLogin();
     // 로그인 뒤 돌아갈 곳. state 에 싣지 않고 sessionStorage 에 둔다 (oauthState.ts)
@@ -59,13 +63,16 @@ const KakaoLoginBtn = ({
   };
 
   return (
-    <button
-      className="w-full py-3.5 rounded-xl flex items-center justify-center gap-3 active:scale-[0.98] transition-all bg-kakao hover:bg-kakao-hover"
-      onClick={() => kakaoAuth()}
-    >
-      <img src={kakao} alt="kakao login" className="w-5 h-5" />
-      <span className="text-sm font-semibold text-kakao-text">카카오로 계속하기</span>
-    </button>
+    <>
+      <button
+        className="w-full py-3.5 rounded-xl flex items-center justify-center gap-3 active:scale-[0.98] transition-all bg-kakao hover:bg-kakao-hover"
+        onClick={() => gate.guard(kakaoAuth)}
+      >
+        <img src={kakao} alt="kakao login" className="w-5 h-5" />
+        <span className="text-sm font-semibold text-kakao-text">카카오로 계속하기</span>
+      </button>
+      <ConsentSheet open={gate.open} onClose={gate.close} onAgree={gate.agree} />
+    </>
   );
 };
 
