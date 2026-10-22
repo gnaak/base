@@ -18,7 +18,7 @@ interface ClientHeaderProps {
 }
 
 /**
- * 고객 화면 상단 바 — 높이 56px, 왼쪽(뒤로/로고) · 제목 · 오른쪽 슬롯. 뒤로 가기가 있으면 제목은 그 옆, 없으면 가운데.
+ * 고객 화면 상단 바 — 높이 48px(제목 14px), 왼쪽(뒤로/로고) · 제목 · 오른쪽 슬롯. 뒤로 가기가 있으면 제목은 그 옆, 없으면 가운데.
  *
  * sticky 일 때 노치(safe-area) 아래에 붙고, 그 위 띠는 배경색으로 덮어 스크롤되는 글자가 상태 표시줄에 비치지 않는다.
  * (body 가 이미 safe-area 만큼 안쪽 여백을 줘서, 처음 위치는 그대로 노치 아래다 — index.css)
@@ -34,7 +34,7 @@ const ClientHeader = ({
 }: ClientHeaderProps) => (
   <header
     className={[
-      "z-30 h-14 shrink-0 flex items-center justify-between gap-2 px-1.5 font-client",
+      "z-30 h-12 shrink-0 flex items-center justify-between gap-2 px-1.5 font-client",
       "bg-bg/90 backdrop-blur border-b border-line",
       sticky
         ? "sticky top-[env(safe-area-inset-top)] before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-bg"

@@ -206,9 +206,9 @@ html {
   scroll-behavior: smooth;
 }
 
-/* 앵커 이동 시 sticky 헤더(h-14)에 가리지 않게 */
+/* 앵커 이동 시 sticky 헤더(h-12)에 가리지 않게 */
 section[id] {
-  scroll-margin-top: 4rem;
+  scroll-margin-top: 3.5rem;
 }
 
 body {
