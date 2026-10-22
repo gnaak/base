@@ -3730,7 +3730,8 @@ function renderLimits() {
   const su = limits?.session?.u;
   const wu = limits?.week?.u;
   const has = su != null || wu != null;
-  const frac = has ? Math.min(1, Math.max(su ?? 0, wu ?? 0)) : 0; // 한도에 더 가까운 쪽 (데이터 없으면 빈 원)
+  const shown = su ?? wu; // 원은 현재(5시간 세션)만 채운다 — 주간은 호버로
+  const frac = has ? Math.min(1, shown ?? 0) : 0;
   box.innerHTML = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">`
     + `<circle class="ring-track" cx="10" cy="10" r="8" fill="none" stroke-width="4"/>`
     + `<circle class="ring-fill" cx="10" cy="10" r="8" fill="none" stroke-width="4" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${(RING_C * (1 - frac)).toFixed(2)}" transform="rotate(-90 10 10)"/></svg>`;
