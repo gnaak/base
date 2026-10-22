@@ -18,6 +18,8 @@
 // - `.claude/`(스킬 · 커맨드 · 에이전트 · 훅 · 설정)는 .gitignore 에 넣고 git 에서만 뺀다 — 새 저장소로 새지 않게.
 //   파일은 그대로라 이 PC 에서는 그대로 돈다 (Claude Code 는 디스크를 읽지 git 을 보지 않는다). 다른 PC 에서는 base 에서 복사
 // "Use this template" 저장소(kept)는 첫 커밋에 이미 들어 있어 여기서 빼도 기록에 남는다 — 건드리지 않는다.
+// 이미 시작한 프로젝트도 그대로 둔다(kept) — GitHub 에서 받아온 팀원 폴더(.claude/autopilot/imported) 거나 `.claude/` 를 git 에서 뺀
+// 저장소면 원격 · 기록이 같이 일하는 사람들 것이다. 템플릿(base)은 .claude 를 추적하니 .gitignore 에 `.claude/` 가 없다.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
@@ -27,6 +29,13 @@ import { pathToFileURL } from "node:url";
 export const INIT_MESSAGE = "[시작] base 템플릿에서 시작";
 export const TEMPLATE_ONLY = ["README.md", "CHANGELOG.md", "need.md", "docs/img"];
 export const PRIVATE_DIR = ".claude/";
+
+// 이미 시작한 프로젝트인가 — 받아온 표시가 있거나 .gitignore 에 `.claude/` 줄이 있다
+export const started = (cwd) => {
+  if (existsSync(join(cwd, ".claude", "autopilot", "imported"))) return true;
+  const ignore = join(cwd, ".gitignore");
+  return existsSync(ignore) && readFileSync(ignore, "utf8").split(/\r?\n/).includes(PRIVATE_DIR);
+};
 
 /**
  * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, message?: string }} [options]
@@ -76,6 +85,7 @@ export const freshGit = ({ cwd = process.cwd(), env = process.env, message = INI
   }
 
   if (Number(tryGit("rev-list", "--count", "HEAD") ?? 0) <= 1) return { action: "kept", tempIdentity: false };
+  if (started(cwd)) return { action: "kept", tempIdentity: false };
 
   if (git("remote").split("\n").includes("origin")) git("remote", "remove", "origin");
   const tempIdentity = ensureIdentity();

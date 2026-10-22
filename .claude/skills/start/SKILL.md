@@ -1,6 +1,6 @@
 ---
 name: start
-description: "처음 한 번 — 만들 것을 정하고, 이 PC 에서 돌아가게 준비(도구 · DB · git)한 뒤 기획(/plan) → 개발(/autopilot)까지 사람 없이 갑니다. 이 확인 창은 처음 한 번만 떠요 — 2번(이 세션 동안 허용)을 누르면 끝까지 다시 묻지 않아요. (막 받은 템플릿용 · 이미 PROJECT.md 가 있으면 쓰지 않는다)"
+description: "처음 한 번 — 만들 것을 정하고, 이 PC 에서 돌아가게 준비(도구 · DB · git)한 뒤 기획(/plan) → 개발(/autopilot)까지 사람 없이 갑니다. 이 확인 창은 처음 한 번만 떠요 — 2번(이 세션 동안 허용)을 누르면 끝까지 다시 묻지 않아요. (막 받은 템플릿용 · 이미 PROJECT.md 가 있으면 쓰지 않는다 · GitHub 에서 받아온 프로젝트면 이 PC 준비만)"
 allowed-tools: Bash PowerShell Skill WebSearch WebFetch Read Write Edit Glob Grep
 ---
 
@@ -32,6 +32,7 @@ $ARGUMENTS
 
 | 보이는 것 | 뜻 | 할 일 |
 | --- | --- | --- |
+| `.claude/autopilot/imported` 가 있다 | GitHub 에서 받아온 프로젝트 (팀원) — 아이디어 · 기획 · git 기록은 이미 있다 | git 은 건드리지 않는다 (`fresh-git` 안 함). 4 · 5 (도구 · 이 PC 준비)만 — slug 는 브리프 머리 줄, 없으면 `frontend/e2e/env.ts` 의 DB 이름에서. 끝나면 `PROJECT.md` 가 있으면 개발 안내, 없으면 `/plan` |
 | `PROJECT.md` 가 있다 | 기획까지 끝난 프로젝트 | 멈추고 안내: 개발은 `/autopilot`(맡기고 자기) 또는 `/fullstack` 등 (하나씩) |
 | `PRD/00_brief.md` 머리에 `> /start 인터뷰` | 아이디어 · 이름은 정했다 | 표시명 · slug 를 거기서 읽고 4 부터 |
 | `backend/.env` 가 없다 | **막 받은 템플릿 — 새 프로젝트다** (`.env` 는 git 에 안 올라가 받으면 늘 없다. origin 이 gnaak/base · 커밋이 수백 개여도) | **묻지 않고** 아래 "git 바로 끊기" → 1 부터 |

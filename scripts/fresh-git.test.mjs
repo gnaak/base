@@ -48,6 +48,27 @@ test("커밋이 여럿이면 origin 을 떼고 지금 파일 그대로 커밋 �
   assert.deepEqual(r.git("ls-files").split("\n"), [".gitignore", "f0.txt", "f1.txt", "f2.txt", "local.txt"]);
 });
 
+test("GitHub 에서 받아온 팀원 폴더는 원격도 기록도 그대로 둔다", (t) => {
+  const r = withHistory(t, 3);
+  mkdirSync(join(r.dir, ".claude", "autopilot"), { recursive: true });
+  writeFileSync(join(r.dir, ".claude", "autopilot", "imported"), '{"repo":"team/app"}');
+
+  assert.equal(freshGit({ cwd: r.dir, env: BARE_ENV }).action, "kept");
+
+  assert.equal(r.git("rev-list", "--count", "HEAD"), "3");
+  assert.equal(r.git("remote"), "origin");
+});
+
+test("이미 시작한 프로젝트(.gitignore 에 .claude/)는 커밋이 여럿이어도 기록을 끊지 않는다", (t) => {
+  const r = withHistory(t, 3);
+  writeFileSync(join(r.dir, ".gitignore"), ".env\n.claude/\n");
+
+  assert.equal(freshGit({ cwd: r.dir, env: BARE_ENV }).action, "kept");
+
+  assert.equal(r.git("rev-list", "--count", "HEAD"), "3");
+  assert.equal(r.git("remote"), "origin");
+});
+
 const writeTemplate = (dir) => {
   for (const [p, body] of [
     ["README.md", "# Base"],
