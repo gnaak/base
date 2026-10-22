@@ -46,11 +46,11 @@ const ClientHeader = ({
       {onBack ? <IconButton icon={<ChevronLeft />} label={backLabel} onClick={onBack} /> : left}
       {/* 뒤로 가기가 있으면 제목은 그 바로 옆 */}
       {onBack && title && (
-        <h1 className="min-w-0 truncate text-[15px] font-semibold tracking-tight text-text-main">{title}</h1>
+        <h1 className="min-w-0 truncate text-[14px] font-semibold tracking-tight text-text-main">{title}</h1>
       )}
     </div>
     {title && !onBack && (
-      <h1 className="absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-[15px] font-semibold tracking-tight text-text-main">
+      <h1 className="absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-[14px] font-semibold tracking-tight text-text-main">
         {title}
       </h1>
     )}
