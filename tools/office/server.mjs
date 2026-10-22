@@ -2135,12 +2135,15 @@ const secretQuestion = (q) => /비밀번호|비번|암호|패스워드|password|
 function askQuestions(ctx, input, signal) {
   const id = randomUUID();
   const by = recentTool.get(toolKey('AskUserQuestion', input)) ?? ctx.main;
-  const questions = (Array.isArray(input?.questions) ? input.questions : []).slice(0, 4).map((q) => ({
-    question: String(q?.question ?? '').slice(0, 500),
+  const asked = (Array.isArray(input?.questions) ? input.questions : []).slice(0, 4).filter((q) => String(q?.question ?? ''));
+  const questions = asked.map((q) => ({
+    question: String(q.question).slice(0, 4000), // 실장의 요약 확인처럼 긴 질문도 있다
     header: String(q?.header ?? '').slice(0, 30),
     multiSelect: Boolean(q?.multiSelect),
     options: (Array.isArray(q?.options) ? q.options : []).slice(0, 4).map((o) => ({ label: String(o?.label ?? '').slice(0, 80), description: String(o?.description ?? '').slice(0, 300) })),
-  })).filter((q) => q.question);
+  }));
+  // 답은 원래 질문 글로 돌려준다 — Claude Code 는 질문 글로 답을 찾는다. 화면에 올린 글(잘렸을 수 있다)로 돌려주면 답이 빈 것으로 보여 다시 묻는다
+  const original = new Map(questions.map((q, i) => [q.question, String(asked[i].question)]));
   const event = { type: 'question', id, who: by, questions };
   emit({ type: 'waiting', id: by, waiting: true });
   openSpan(by, 'wait'); // 데이터 탭 타임라인: 대표를 기다린 구간
@@ -2156,7 +2159,8 @@ function askQuestions(ctx, input, signal) {
         const items = questions.map((q) => ({ header: q.header, question: q.question, answer: allow ? (secretQuestion(q) ? '••••' : answers?.[q.question] ?? '') : '' }));
         emit({ type: 'qa', who: by, items, skipped: !allow }, true);
       }
-      resolve(allow ? { behavior: 'allow', updatedInput: { ...input, answers } } : { behavior: 'deny', message: why || '대표가 답하지 않고 닫았다.' });
+      const toTool = Object.fromEntries(Object.entries(answers ?? {}).map(([q, a]) => [original.get(q) ?? q, a]));
+      resolve(allow ? { behavior: 'allow', updatedInput: { ...input, answers: toTool } } : { behavior: 'deny', message: why || '대표가 답하지 않고 닫았다.' });
     };
     pending.set(id, { event, finish, ctx });
     signal?.addEventListener('abort', () => finish(false, '작업이 멈췄다.'), { once: true });

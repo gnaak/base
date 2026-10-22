@@ -5,6 +5,19 @@ import { makeLayout, makeLobby, makeOutside, drawScene, drawOutside, drawTvScree
 
 // 취소선은 ~~두 개~~ 만 — "08~20시 · 00~55분" 처럼 범위에 쓴 물결 하나가 취소선이 되지 않게
 marked.use({ tokenizer: { del(src) { return src.startsWith('~~') ? false : undefined; } } });
+// 굵게는 한 줄 안의 **별표 둘 사이** 면 된다 — 표준 규칙은 "**검사(full)**로" 처럼 닫는 별표 앞이 문장부호고 뒤에 조사가 붙으면 굵게로 안 쳐서 별표가 그대로 보였다
+// 여기서 못 잡은 것(여러 줄 · 띄어 쓴 별표)은 원래 규칙이 본다
+marked.use({
+  extensions: [{
+    name: 'strongKo',
+    level: 'inline',
+    start: (src) => src.indexOf('**'),
+    tokenizer(src) {
+      const m = /^\*\*(?=\S)([^\n]*?\S)\*\*(?!\*)/.exec(src);
+      return m ? { type: 'strong', raw: m[0], text: m[1], tokens: this.lexer.inlineTokens(m[1]) } : undefined;
+    },
+  }],
+});
 
 const token = document.querySelector('meta[name="office-token"]').content;
 const $ = (id) => document.getElementById(id);
@@ -5194,6 +5207,36 @@ function openPhone(box) {
 }
 function closePhone() { $('phone-menu')?.remove(); }
 
+// 기획 서류의 표는 줄글로 보여 준다 — 긴 설명 칸이 폭을 다 가져가 양옆 칸이 "카페2/4" 처럼 꺾였다. 원본(.md)은 표 그대로 (다른 직원이 표로 읽는다)
+// 한 줄 = 첫 칸은 제목, 짧은 칸은 그 아래 한 줄에 "머리칸 값", 긴 칸(어느 줄이든 40자 넘는 칸)은 문단. 칸이 둘뿐이면 머리칸 이름은 뺀다
+function tablesToProse(root) {
+  for (const table of root.querySelectorAll('table')) {
+    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    const rows = [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.children]);
+    const long = heads.map((_, i) => rows.some((cells) => (cells[i]?.textContent.trim().length ?? 0) > 40));
+    const named = heads.length > 2;
+    const list = el('div', 'doc-rows');
+    for (const cells of rows) {
+      const row = el('div', 'doc-row');
+      const meta = el('div', 'doc-row-meta');
+      const paras = [];
+      cells.forEach((td, i) => {
+        const text = td.textContent.trim();
+        if (!text || text === '-' || text === '—') return;
+        if (i === 0) { const title = el('div', 'doc-row-title'); title.append(...td.childNodes); row.append(title); return; }
+        const part = el(long[i] ? 'div' : 'span', long[i] ? 'doc-row-text' : 'doc-row-pair');
+        if (named && heads[i]) part.append(el('span', 'doc-row-label', heads[i]));
+        part.append(...td.childNodes);
+        if (long[i]) paras.push(part); else meta.append(part);
+      });
+      if (meta.childNodes.length) row.append(meta);
+      row.append(...paras);
+      list.append(row);
+    }
+    table.replaceWith(list);
+  }
+}
+
 // 기획 서류 리더 — 왼쪽 목록(생성된 것만) · 오른쪽 내용(마크다운). 서버가 화이트리스트로 내려준다
 async function openDocs() {
   if ($('docs-modal')) return;
@@ -5218,6 +5261,7 @@ async function openDocs() {
     const d = await getJson(`/doc?f=${encodeURIComponent(doc.f)}`);
     if (!d) { view.textContent = '문서를 못 읽었어요.'; return; }
     view.innerHTML = DOMPurify.sanitize(marked.parse(d.text), PURIFY);
+    tablesToProse(view);
     addCopyButtons(view);
     view.scrollTop = 0;
   };
