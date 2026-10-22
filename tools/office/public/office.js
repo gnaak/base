@@ -3506,7 +3506,7 @@ function refreshPerson(id) {
     const present = id === 'founder' ? player.seated : atPlace(id, item.place);
     item.node.classList.toggle('away', !present);
     item.node.classList.toggle('working', present && state.working);
-    item.node.title = state.word ? `${label(state.person)} · ${state.word}` : `${label(state.person)} · ${state.person.role}`;
+    setTip(item.node, `${label(state.person)} · ${state.person.role}`); // 이름 · 하는 일만 (보고는 말풍선 · 직원 카드에)
     let icon = '';
     let kind = '';
     if (present && state.waiting) { icon = '!'; kind = 'wait'; }
@@ -3520,7 +3520,7 @@ function refreshPerson(id) {
     else if (id === 'founder' && present && approvals) { icon = `결재 ${approvals}`; kind = 'wait'; }
     item.icon.textContent = icon;
     item.icon.className = `icon ${kind}`;
-    item.icon.title = present && state.working ? state.activity : '';
+    setTip(item.icon, present && state.working ? state.activity : '');
     const chat = present && now < state.lineUntil ? state.line : '';
     const speak = present && state.word && now < state.wordUntil;
     item.bubble.textContent = chat || (speak ? state.word : '');
@@ -5914,6 +5914,7 @@ document.addEventListener('mousemove', (e) => {
   if (tipFor?.tagName === 'CANVAS' && tipEl && !tipEl.hidden) placeTip(tipFor);
 }, { passive: true });
 const hideTip = () => { tipFor = null; if (tipEl) tipEl.hidden = true; };
+const setTip = (n, text) => { if ((n.dataset.tip ?? '') !== (text ?? '')) n.title = text ?? ''; }; // 자주 다시 그리는 곳 — 글이 바뀔 때만
 const tipFromTitle = (n) => { // 기본 툴팁 → 우리 말풍선. 아이콘만 있는 단추는 읽어 주는 이름(aria-label)으로도 남긴다
   const v = n.getAttribute('title');
   n.removeAttribute('title');
