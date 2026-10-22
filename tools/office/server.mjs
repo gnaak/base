@@ -556,9 +556,28 @@ function projectsChanged(owner) {
 const writeSse = (res, ev) => res.write(`data: ${JSON.stringify(ev)}\n\n`);
 // PC 의 hello 를 건물 화면용으로: 같이 있는 사람 · 로비 채팅 · 층별 안내 · 건물 표시 · 내 프로젝트 칩은 건물 것
 const viewHello = (room) => ({
-  ...room.snap, hub: true, players: [...players.values()], lobbyChat, directory: directoryList(),
+  ...room.snap, working: [...room.working], hub: true, players: [...players.values()], lobbyChat, directory: directoryList(),
   gate: { passed: false, strict: false }, room: roomState(room), myProjects: projectsOf(room.owner),
 });
+// 방 저장본(room.snap)은 PC 가 첫 화면을 올린 그 순간 것이라, 지나가는 소식으로 따라 고쳐 둔다 — 칩을 바꿔 돌아오면 이 저장본이 먼저 그려진다.
+// 안 고치면 그 뒤의 대화 · 결재가 빠진 채 그려졌다가 PC 가 새 첫 화면을 보내야(왕복) 나타났다.
+// PC 의 snapshot() 과 같은 규칙: 대화창 소식(emit(…, true))은 300개 · 진행 단계는 150개까지, 새 대화(reset)면 비운다
+const SNAP_HISTORY = new Set(['chat', 'system', 'report', 'qa', 'handoff']);
+function followSnap(snap, ev) {
+  const cap = (list, n) => { if (list.length > n) list.splice(0, list.length - n); };
+  if (SNAP_HISTORY.has(ev.type)) { (snap.history ??= []).push(ev); cap(snap.history, 300); }
+  else if (ev.type === 'step') { (snap.steps ??= []).push(ev); cap(snap.steps, 150); }
+  else if (ev.type === 'word') snap.words = { ...snap.words, [ev.id]: ev.text };
+  else if (ev.type === 'approval' || ev.type === 'question') snap.approvals = [...(snap.approvals ?? []).filter((a) => a.id !== ev.id), ev];
+  else if (ev.type === 'approval_done') snap.approvals = (snap.approvals ?? []).filter((a) => a.id !== ev.id);
+  else if (ev.type === 'reset') { snap.history = []; snap.steps = []; snap.words = {}; }
+  else if (ev.type === 'busy') Object.assign(snap, { busy: ev.busy, queued: ev.queued, since: ev.since });
+  else if (ev.type === 'meeting') snap.meeting = ev.on;
+  else if (ev.type === 'usage' || ev.type === 'limits' || ev.type === 'weather') snap[ev.type] = ev[ev.type];
+  else if (ev.type === 'dev') snap.dev = { up: ev.up, web: ev.web };
+}
+// PC 가 새로 보낸 첫 화면이 저장본과 대화 · 결재가 같으면 보는 사람에게 다시 보내지 않는다 (칩을 바꿀 때마다 대화 전체 · 사무실을 두 번 그렸다)
+const sameView = (a, b) => JSON.stringify([a.history, a.approvals]) === JSON.stringify([b.history, b.approvals]);
 const lobbyHello = (owner, room = null) => ({ ...snapshot(), room: roomState(room), ...(owner ? { myProjects: projectsOf(owner) } : {}) });
 
 function askRunner(room, cmd, ms = 30_000) {
@@ -785,12 +804,13 @@ async function handleRelay(req, res, url) {
     for (const ev of Array.isArray(events) ? events : []) {
       if (ev?.type === 'reply') room.waits.get(ev.rid)?.(ev);
       else if (ev?.type === 'hello') {
+        const same = room.snap && sameView(room.snap, ev);
         room.snap = ev;
         if (Array.isArray(ev.projects)) room.known = ev.projects.slice(0, 30).map((p) => ({ id: String(p?.id ?? '').slice(0, 40), name: cleanProject(p?.name) })).filter((p) => p.id);
         room.working = new Set(Array.isArray(ev.working) ? ev.working : []);
         room.busy = Boolean(ev.busy);
         applyProject(room, ev.project);
-        for (const v of room.viewers) writeSse(v, viewHello(room));
+        if (!same) for (const v of room.viewers) writeSse(v, viewHello(room));
         projectsChanged(owner);
       } else if (ev?.type === 'project') { // 이름 · 단계가 바뀌었다
         applyProject(room, ev.project);
@@ -798,6 +818,7 @@ async function handleRelay(req, res, url) {
       } else if (ev?.type && !['move', 'leave', 'say', 'join', 'directory', 'projects'].includes(ev.type)) {
         if (ev.type === 'work') { if (ev.working && !ev.talk) room.working.add(ev.id); else room.working.delete(ev.id); directoryChanged(); }
         if (ev.type === 'busy') { room.busy = Boolean(ev.busy); projectsChanged(owner); }
+        if (room.snap) followSnap(room.snap, ev);
         for (const v of room.viewers) writeSse(v, ev);
       }
     }
