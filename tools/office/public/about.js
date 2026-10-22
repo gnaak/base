@@ -78,12 +78,14 @@ function terminal() {
   if (!pre) return;
   const lines = pre.textContent.split('\n');
   const kind = (l) => (l.startsWith('>') ? 'say' : l.startsWith('입주 완료') ? 'done' : 'aside');
-  const paint = (n, caret) => {
-    pre.replaceChildren(...lines.slice(0, n).flatMap((l, i) => {
-      const span = Object.assign(document.createElement('span'), { className: kind(l), textContent: l });
-      return i < n - 1 ? [span, '\n'] : [span];
+  const paint = (n, caret) => { // 아직 안 친 줄도 자리는 차지한다 (상자 높이가 늘지 않게)
+    pre.replaceChildren(...lines.flatMap((l, i) => {
+      const span = Object.assign(document.createElement('span'), { className: i < n ? kind(l) : `${kind(l)} later`, textContent: l });
+      const out = [span];
+      if (caret && i === n - 1) out.push(Object.assign(document.createElement('span'), { className: 'caret' }));
+      if (i < lines.length - 1) out.push('\n');
+      return out;
     }));
-    if (caret) pre.append(Object.assign(document.createElement('span'), { className: 'caret' }));
   };
   if (still) { paint(lines.length, false); return; }
   let timer = 0;
@@ -102,15 +104,15 @@ function desk() {
   const msgs = [...log.children];
   let timers = [];
   const reset = () => { timers.forEach(clearTimeout); timers = []; };
-  const play = () => {
+  const play = () => { // 아직 안 온 말풍선도 자리는 차지한다 (상자 높이가 늘지 않게)
     reset();
-    msgs.forEach((m) => { m.hidden = true; m.classList.remove('pop'); });
+    msgs.forEach((m) => { m.classList.add('wait'); m.classList.remove('pop'); });
     state.textContent = '일하는 중';
     state.classList.remove('done');
-    msgs.forEach((m, i) => timers.push(setTimeout(() => { m.hidden = false; m.classList.add('pop'); }, 300 + i * 1100)));
+    msgs.forEach((m, i) => timers.push(setTimeout(() => { m.classList.remove('wait'); m.classList.add('pop'); }, 300 + i * 1100)));
     timers.push(setTimeout(() => { state.textContent = '다 했어요'; state.classList.add('done'); }, 300 + msgs.length * 1100));
   };
-  whenVisible(log, play, () => { reset(); msgs.forEach((m) => { m.hidden = false; }); });
+  whenVisible(log, play, () => { reset(); msgs.forEach((m) => { m.classList.remove('wait'); }); });
 }
 
 // ── 단계: 지금 하는 단계에 불이 옮겨 간다 ──

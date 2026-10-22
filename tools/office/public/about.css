@@ -72,7 +72,7 @@ section { width: min(1080px, 100% - 32px); margin: 0 auto; }
   background: linear-gradient(100deg, var(--text) 30%, var(--main-2) 50%, var(--text) 70%) 0 0 / 250% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 5s ease-in-out infinite;
 }
-.lead { max-width: 680px; color: var(--sub); font-size: clamp(16px, 2.2vw, 19px); }
+.lead { color: var(--sub); font-size: clamp(16px, 2.2vw, 19px); word-break: keep-all; text-wrap: balance; } /* 데스크톱에서는 문장마다 한 줄, 좁으면 어절 단위로 고르게 */
 .lead strong { display: block; margin-bottom: 6px; color: var(--text); font-weight: 600; }
 .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 22px; border-radius: 10px; font-weight: 700; text-decoration: none; transition: transform 0.15s ease; }
@@ -109,11 +109,12 @@ section { width: min(1080px, 100% - 32px); margin: 0 auto; }
 .term-bar i { width: 10px; height: 10px; border-radius: 50%; background: #3b4153; }
 .term-bar span { margin-left: 6px; }
 .tag { margin-left: auto; padding: 1px 8px; border-radius: 6px; background: color-mix(in srgb, var(--warm) 18%, transparent); color: var(--warm); font-size: 11px; font-style: normal; font-weight: 700; }
-.term { margin: 0; padding: 18px 20px 22px; min-height: 260px; color: var(--term-text); font: 14px/1.75 ui-monospace, "Cascadia Mono", Consolas, "Pretendard Variable", "Malgun Gothic", monospace; /* 한글은 화면 글꼴로 (고정폭 글꼴의 한글은 띄엄띄엄) */ white-space: pre-wrap; }
+.term { margin: 0; padding: 18px 20px 22px; color: var(--term-text); font: 14px/1.75 ui-monospace, "Cascadia Mono", Consolas, "Pretendard Variable", "Malgun Gothic", monospace; /* 한글은 화면 글꼴로 (고정폭 글꼴의 한글은 띄엄띄엄) */ white-space: pre-wrap; }
 .term .say { color: #6fc3ff; }
 .term .aside { color: #7d8496; }
 .term .done { color: #4ccb7a; font-weight: 700; }
-.term .caret { display: inline-block; width: 8px; height: 1.1em; margin-left: 2px; vertical-align: -3px; background: var(--term-text); animation: blink 1s steps(1) infinite; }
+.term .later { visibility: hidden; }
+.term .caret { display: inline-block; width: 8px; height: 1.1em; margin: 0 -10px 0 2px; vertical-align: -3px; background: var(--term-text); animation: blink 1s steps(1) infinite; } /* 폭을 차지하지 않아 줄이 꺾이지 않는다 */
 
 /* 직원들이 하는 일 — 줄을 따라 빛이 지나간다 */
 .pipe { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 0; list-style: none; }
@@ -135,11 +136,12 @@ section { width: min(1080px, 100% - 32px); margin: 0 auto; }
 .desk-state::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 2px; background: currentColor; animation: blink 1s steps(1) infinite; }
 .desk-state.done { color: var(--ok); }
 .desk-state.done::before { animation: none; }
-.desk-log { display: flex; flex-direction: column; gap: 10px; min-height: 300px; padding: 18px 16px; }
+.desk-log { display: flex; flex-direction: column; gap: 10px; padding: 18px 16px; }
 .msg { max-width: 78%; padding: 10px 14px; border-radius: 12px; font-size: 14px; }
 .msg.me { align-self: flex-end; background: var(--main); color: var(--main-text); border-bottom-right-radius: 3px; }
 .msg.staff { align-self: flex-start; background: var(--surface-2); border-bottom-left-radius: 3px; }
 .msg.staff b { display: block; margin-bottom: 2px; color: var(--main-2); font-size: 12px; }
+.msg.wait { visibility: hidden; }
 .msg.pop { animation: pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1.2) both; }
 
 /* 카드 · 질문 */
