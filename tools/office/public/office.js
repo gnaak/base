@@ -2718,6 +2718,7 @@ function setMyStatus(status) {
   myStatus = status;
   gatePass = status === 'approved';
   if (status === 'approved' && was === 'pending') greetAtGate(`${me?.name ?? ''}님, 승인됐어요! 들어가세요~`);
+  if (status === 'approved' && hub && pendingRepo() && !$('pc-modal')) openPcModal(); // 받기 링크로 들어왔다 — 레포가 채워진 연결 창
   if (status === 'pending' && was !== 'pending') addMessage({ type: 'system', text: '입장 요청을 보냈어요. 여왕개미님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요 (로비 · 밖은 그냥 다녀도 돼요)' });
   if (status === 'denied') addMessage({ type: 'system', text: '입장이 거절됐어요' });
   updateHint();
@@ -4698,10 +4699,13 @@ async function openPcModal() {
   const win = ['Windows - PowerShell 을 열고 붙여 넣어요. 필요한 도구 설치, 템플릿 받기, 연결까지 한 번에', r.install];
   const osx = ['Mac - 터미널을 열고 붙여 넣어요. 필요한 도구 설치, 템플릿 받기, 연결까지 한 번에', r.installMac];
   const [mine, other] = mac ? [osx, win] : [win, osx];
+  const want = pendingRepo(); // 받기 링크로 들어왔다 — 레포 칸을 채우고 펼쳐 둔다
+  if (want) store.set('office.pendingRepo', '');
   let into = box;
   if (paired || hubRoom?.online) { // 이미 연결해 봤으면 설치 줄은 접어 둔다
     into = el('details', 'pc-more');
     into.append(el('summary', '', '다른 프로젝트 추가'));
+    into.open = Boolean(want);
     box.append(into);
   }
   // 바탕화면에 만들 폴더 이름 — 설치 줄 끝에 /이름 으로 붙는다 (영문 · 숫자 · - _ : 한글 경로는 개발 도구가 가끔 말썽). 칩 이름은 기획 뒤 PROJECT.md 제목으로 바뀐다
@@ -4751,6 +4755,7 @@ async function openPcModal() {
   };
   name.addEventListener('input', () => { nameTouched = true; sync(); });
   repo.addEventListener('input', sync);
+  if (want) repo.value = want;
   sync();
   block('템플릿 폴더가 이미 있어요 - 그 폴더에서', r.command, false, more);
   into.append(more);
@@ -5268,6 +5273,19 @@ const IMPORT_STEPS = [['clone', 'GitHub 에서 받기'], ['runtime', '사무실(
 const OLD_OFFICE = '이 PC 사무실이 아직 옛 버전이에요 · 설정 톱니의 "사무실 새 단장" 으로 새 기능을 받아 주세요'; // ↻ 는 같은 코드로 다시 켜기만 한다
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const DIR_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+// 받기 링크 (?repo=주인/이름) — 팀원 추가 창이 준 링크로 들어오면 연결 창의 GitHub 레포 칸을 채워 연다.
+// 로그인하면 주소가 처음으로 바뀌니(location.replace) 이 브라우저에 하루 둔다. 주소창에선 바로 지운다
+{
+  const r = new URLSearchParams(location.search).get('repo');
+  if (r && REPO_RE.test(r)) store.set('office.pendingRepo', JSON.stringify({ repo: r, at: Date.now() }));
+  if (r != null) history.replaceState(null, '', location.pathname + location.hash);
+}
+function pendingRepo() {
+  try {
+    const v = JSON.parse(store.get('office.pendingRepo') || 'null');
+    return v && Date.now() - v.at < 86_400_000 && /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(v.repo) ? v.repo : '';
+  } catch { return ''; }
+}
 let imp = null; // { list, note, repos, filter, pick, dir, dirTouched, steps, running, done }
 
 function openImport() {
@@ -5506,7 +5524,19 @@ function renderTeam() {
   const ok = /^@?[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(team.name);
   body.append(fields);
   if (team.result) body.append(el('div', `gh-note${team.result.ok ? ' gh-good' : ' gh-bad'}`, team.result.note));
-  else body.append(el('div', 'gh-note', `추가된 팀원은 건물 '내 PC 연결' 의 GitHub 레포 칸에 ${repo} 를 넣어 받아가요`));
+  const origin = hub ? location.origin : team.hub; // 받기 링크는 건물 주소로 (이 PC 에서 바로 보고 있으면 건물 연결 주소)
+  if (origin && repo) { // 추가한 팀원에게 보내면, 열었을 때 연결 창에 레포가 채워져 있다
+    const link = `${origin}/?repo=${repo}`;
+    const row = el('div', 'team-link');
+    const copy = el('button', 'btn team-copy', '받기 링크 복사');
+    copy.type = 'button';
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(link); copy.textContent = '복사했어요'; } catch { copy.textContent = '직접 골라 복사해 주세요'; }
+      setTimeout(() => { copy.textContent = '받기 링크 복사'; }, 2000);
+    };
+    row.append(el('span', 'team-link-text', link), copy);
+    body.append(el('div', 'team-sec', '받기 링크 · 추가한 팀원에게 보내면, 열었을 때 연결 창에 레포가 채워져 있어요'), row);
+  } else if (!team.result) body.append(el('div', 'gh-note', `추가된 팀원은 건물 '내 PC 연결' 의 GitHub 레포 칸에 ${repo} 를 넣어 받아가요`));
   const actions = el('div', 'gh-actions');
   const go = el('button', 'btn main', team.sending && team.sending === team.name ? '추가하는 중…' : '추가');
   go.type = 'button';
@@ -5540,7 +5570,7 @@ function applyTeamEvent(ev) {
   if (ev.step === 'list') {
     team.list = ev.state;
     if (ev.note) team.note = ev.note;
-    if (ev.state === 'done') { team.collabs = ev.collabs ?? []; team.invites = ev.invites ?? []; team.members = ev.members ?? []; }
+    if (ev.state === 'done') { team.collabs = ev.collabs ?? []; team.invites = ev.invites ?? []; team.members = ev.members ?? []; team.hub = ev.hub ?? ''; }
     if (ev.state === 'failed') team.sending = '';
   }
   renderTeam();

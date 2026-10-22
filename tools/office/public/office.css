@@ -721,6 +721,12 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .team-modal .team-sec { margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 .team-modal .team-members { display: flex; flex-wrap: wrap; gap: 6px; }
 .team-modal .team-add { height: 30px; padding: 0 10px; font-size: 13px; }
+.team-modal .team-link { display: flex; align-items: center; gap: 6px; }
+.team-modal .team-link-text {
+  flex: 1; min-width: 0; padding: 8px 10px; border-radius: 6px; background: var(--bg); box-shadow: 0 0 0 1px var(--ring);
+  font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all;
+}
+.team-modal .team-copy { flex: none; }
 .team-modal .team-fields { display: grid; grid-template-columns: 1.6fr 1fr; gap: 6px; }
 .team-modal .team-fields input { min-width: 0; font-size: 13px; }
 .team-modal .team-perm { min-width: 0; padding: 10px 12px; border: 0; border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; box-shadow: 0 0 0 1px var(--ring); }

@@ -1835,6 +1835,7 @@ function startGithubTeam(body = {}) {
       collabs: collabs.map((u) => ({ login: u.login, role: u.role_name ?? '' })),
       invites: (Array.isArray(i.data) ? i.data : []).map((v) => ({ login: v.invitee?.login ?? '', role: v.permissions ?? '' })),
       members: m.ok && Array.isArray(m.data) ? m.data.map((u) => u.login) : [], // 레포 주인이 조직이면 그 멤버 — 바로 추가할 수 있다 (개인 레포면 빈 목록)
+      hub: link?.hub ?? '', // 받기 링크의 건물 주소 (이 PC 에서 바로 볼 때)
     });
   });
 }
