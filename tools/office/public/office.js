@@ -4806,10 +4806,11 @@ $('composer').addEventListener('submit', async (e) => {
     if (!res.ok) addMessage({ type: 'system', text: `못 보냈어요 · ${await res.text()}` });
     return;
   }
-  if (github?.git && /깃허브|깃헙|github/i.test(text) && /올려|올리|푸시|push/i.test(text)) { // "깃허브에 올려줘" — 실장을 거치지 않고 바로 올린다 (에이전트 push 는 훅이 막는다)
+  const ghPull = /받아|풀\s*받|pull/i.test(text);
+  if (github?.git && /깃허브|깃헙|github/i.test(text) && (ghPull || /올려|올리|푸시|push/i.test(text))) { // "깃허브에 올려줘" · "깃허브에서 받아와줘" — 실장을 거치지 않고 바로 (에이전트 push 는 훅이 막는다)
     addMessage({ type: 'chat', who: 'ceo', text });
     openGithub();
-    startGithub();
+    if (ghPull) startGithubPull(); else startGithub();
     return;
   }
   founderBusyUntil = performance.now() + 1500;
@@ -5051,9 +5052,13 @@ async function openDocs() {
 // ── GitHub 에 올리기 ─────────────────────────────────
 // 터미널 · gh 없이 대표 책상 버튼 · 채팅으로 저장소를 만들고 올린다. 로그인은 Git 자격 관리자가 브라우저로 한 번.
 // 진행은 'github' 이벤트로 온다 (로그인 창 · 긴 푸시 때문에 /github/push 는 바로 202 를 준다). 막히면 05-github 안내를 띄운다
-const GH_STEPS = [['login', 'GitHub 로그인'], ['name', '커밋 이름'], ['repo', '저장소 만들기'], ['commit', '변경 담기'], ['push', '올리는 중']];
+const GH_STEPS = {
+  push: [['login', 'GitHub 로그인'], ['name', '커밋 이름'], ['repo', '저장소 만들기'], ['commit', '변경 담기'], ['push', '올리는 중']],
+  pull: [['fetch', 'GitHub 에서 받는 중'], ['merge', '프로젝트에 반영']],
+};
+let ghFlow = 'push'; // 지금 · 마지막 작업 — 올리기(push) · 받아오기(pull)
 let ghSteps = {}; // step -> { state, note }
-let ghResult = null; // { url } — 올린 뒤
+let ghResult = null; // { url } 올린 뒤 · { note } 받아온 뒤
 let ghRunning = false;
 let ghOwners = null; // [내 로그인, 조직…] — 새 저장소를 어디에 만들지 고를 때 (개인 · 조직)
 
@@ -5075,7 +5080,7 @@ function openGithub() {
   if (!github?.git) { addMessage({ type: 'system', text: '내 PC 사무실이 붙어야 GitHub 에 올릴 수 있어요' }); return; }
   const box = el('div', 'gate-modal github-modal');
   box.id = 'github-modal';
-  const { head } = modalHead(box, 'GitHub 에 올리기', true);
+  const { head } = modalHead(box, 'GitHub', true);
   const body = el('div', 'gh-body');
   box.append(head, body);
   $('stage-wrap').append(box);
@@ -5108,7 +5113,7 @@ function renderGithub() {
   } else where.append(el('span', '', '아직 GitHub 에 없어요 · 올리면 비공개 저장소를 새로 만들어요'));
   body.append(where);
   if (g.dirty) body.append(el('div', 'gh-note', '올리지 않은 변경이 있어요 · 올릴 때 같이 담겨요'));
-  const shown = GH_STEPS.filter(([key]) => ghSteps[key]);
+  const shown = GH_STEPS[ghFlow].filter(([key]) => ghSteps[key]);
   if (shown.length) {
     const list = el('div', 'gh-steps');
     for (const [key, label] of shown) {
@@ -5127,7 +5132,7 @@ function renderGithub() {
     a.href = ghResult.url; a.target = '_blank'; a.rel = 'noopener';
     done.append(a);
     body.append(done);
-  }
+  } else if (ghResult?.note) body.append(el('div', 'gh-done', ghResult.note)); // 받아온 뒤
   if (ghOwners) { // 개인 · 조직 고르기
     const pick = el('div', 'gh-pick');
     pick.append(el('div', 'gh-pick-title', '어디에 저장소를 만들까요?'));
@@ -5145,18 +5150,44 @@ function renderGithub() {
   }
   const failed = Object.values(ghSteps).some((s) => s.state === 'failed');
   const actions = el('div', 'gh-actions');
-  const go = el('button', 'btn main gh-go', ghRunning ? '올리는 중…' : ghResult ? '다시 올리기' : g.repoUrl ? '올리기' : '저장소 만들고 올리기');
+  const btns = el('div', 'gh-btns');
+  if (g.repoUrl) { // 올린 적 있으면 받아오기도 (GitHub 최신 → 이 PC)
+    const pull = el('button', 'btn gh-pull', ghRunning && ghFlow === 'pull' ? '받는 중…' : '받아오기');
+    pull.type = 'button';
+    pull.disabled = ghRunning;
+    pull.onclick = () => startGithubPull();
+    btns.append(pull);
+  }
+  const go = el('button', 'btn main gh-go', ghRunning && ghFlow === 'push' ? '올리는 중…' : ghResult?.url ? '다시 올리기' : g.repoUrl ? '올리기' : '저장소 만들고 올리기');
   go.type = 'button';
   go.disabled = ghRunning;
   go.onclick = () => startGithub();
-  actions.append(ghGuideLink('05-github.html', failed ? '막혔나요? 가입 · 로그인 안내' : '가입 · 로그인 안내'), go);
+  btns.append(go);
+  actions.append(ghGuideLink('05-github.html', failed ? '막혔나요? 가입 · 로그인 안내' : '가입 · 로그인 안내'), btns);
   body.append(actions);
   if (!ghRunning) go.focus();
+}
+
+async function startGithubPull() {
+  if (ghRunning) return;
+  ghRunning = true;
+  ghFlow = 'pull';
+  ghSteps = {};
+  ghResult = null;
+  ghOwners = null;
+  renderGithub();
+  const res = await api('/github/pull', {});
+  if (!res.ok) {
+    ghRunning = false;
+    ghSteps = { merge: { state: 'failed', note: await res.text().catch(() => '못 받아왔어요') } };
+    renderGithub();
+  }
 }
 
 async function startGithub(opts = {}) {
   if (ghRunning) return;
   ghRunning = true;
+  ghFlow = 'push';
   ghSteps = {};
   ghResult = null;
   ghOwners = null;
@@ -5176,16 +5207,21 @@ function applyGithubEvent(ev) {
     if ($('github-modal')) renderGithub(); else openGithub();
     return;
   }
-  if (ev.step) ghSteps[ev.step] = { state: ev.state, note: ev.note };
-  const pushed = ev.state === 'done' && ev.step === 'push';
+  if (ev.flow && ev.flow !== ghFlow) { ghFlow = ev.flow; ghSteps = {}; } // 다른 창 · 채팅에서 시작한 작업
+  if (ev.step) ghSteps[ev.step] = { state: ev.state, note: ev.done ? '' : ev.note }; // 받아온 결과는 아래 한 줄로만
+  const pushed = ghFlow === 'push' && ev.state === 'done' && ev.step === 'push';
+  const pulled = ghFlow === 'pull' && ev.state === 'done' && ev.done;
   if (pushed && ev.url) {
     ghResult = { url: ev.url };
     if (github) { github = { ...github, repoUrl: ev.url, remote: github.remote || ev.url, dirty: false }; renderGithubBtn(); }
   }
-  if (pushed || ev.state === 'failed') ghRunning = false;
+  if (pulled) ghResult = { note: ev.note };
+  if (pushed || pulled || ev.state === 'failed') ghRunning = false;
+  const what = ghFlow === 'pull' ? '받아오기' : '올리기';
   if ($('github-modal')) renderGithub();
   else if (pushed) addMessage({ type: 'system', text: `GitHub 에 올렸어요 → ${ev.url ?? ''}` });
-  else if (ev.state === 'failed') addMessage({ type: 'system', text: `GitHub 올리기가 막혔어요 · ${ev.note ?? ''}` });
+  else if (pulled) addMessage({ type: 'system', text: `GitHub 에서 받아왔어요 · ${ev.note ?? ''}` });
+  else if (ev.state === 'failed') addMessage({ type: 'system', text: `GitHub ${what}가 막혔어요 · ${ev.note ?? ''}` });
 }
 
 // 작은 메뉴(전화 · 설정)를 방향키로 — 위아래(W · S 도)로 고르고 Enter 로 누른다. 메뉴에 있는 동안 방향키는 걷지 않는다

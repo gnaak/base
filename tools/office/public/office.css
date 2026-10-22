@@ -685,6 +685,7 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .github-modal .gh-pick-btns { display: flex; flex-direction: column; gap: 6px; }
 .github-modal .gh-owner { width: 100%; text-align: left; }
 .github-modal .gh-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.github-modal .gh-btns { display: inline-flex; gap: 6px; } /* 받아오기 · 올리기 */
 a.gh-guide { color: var(--main); font-size: 13px; text-decoration: none; } /* 막힌 단계 안내 링크 (올리기 모달 · 설치 창) */
 a.gh-guide:hover { text-decoration: underline; }
 .ins-acts a.gh-guide { text-align: center; } /* 설치 창: 막힌 단계 안내는 '새 코드 받기' 위에 가운데로 */

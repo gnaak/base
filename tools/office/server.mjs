@@ -1675,6 +1675,39 @@ function startGithubPush(opts = {}) {
   return { status: 202, body: 'ok' };
 }
 
+// GitHub 에서 받아오기(pull) — 올리기의 짝. git pull 로 앱 코드를 최신으로. .claude(사무실 런타임)는 git 밖이라 그대로 남는다(이 PC 엔 이미 있다).
+// 일하는 중 · 안 올린 변경이 있으면 막는다 (충돌 방지). 사무실 코드(tools/office)가 바뀌었으면 ↻ 다시 켜기를 안내한다
+let githubPullRun = null;
+function startGithubPull() {
+  if (NO_STAFF) return { status: 403, body: '직원이 없는 사무실이에요' };
+  if (githubRun || githubPullRun) return { status: 409, body: '이미 GitHub 작업 중이에요' };
+  const step = (s, state, note = '') => emit({ type: 'github', flow: 'pull', step: s, state, note });
+  const fail = (s, note) => { step(s, 'failed', note); };
+  githubPullRun = (async () => {
+    try {
+      const info = githubInfo();
+      if (!info.git || !info.hasCommit) return fail('merge', 'git 저장소가 아니에요');
+      if (!info.remote) return fail('merge', '아직 GitHub 에 올린 적이 없어요. 먼저 올려 주세요');
+      if (runs.size) return fail('merge', '일하는 중엔 받아올 수 없어요. 끝난 뒤에 다시');
+      if (info.dirty) return fail('merge', '올리지 않은 변경이 있어요. 먼저 올리거나 정리해 주세요');
+      const before = gitTry(['rev-parse', 'HEAD']);
+      const errText = (err) => String(err?.stderr || err?.message || err).replace(/\s+/g, ' ').slice(0, 160);
+      step('fetch', 'doing', 'GitHub 에서 받는 중');
+      try { gitOut(['fetch', 'origin', info.branch], { timeout: 120_000 }); } catch (err) { return fail('fetch', `받기 실패 · ${errText(err)}`); }
+      step('fetch', 'done');
+      step('merge', 'doing', '프로젝트에 반영');
+      try { gitOut(['merge', '--ff-only', `origin/${info.branch}`], { timeout: 60_000 }); } catch (err) { return fail('merge', `반영 실패 (앞선 변경이 있거나 충돌) · ${errText(err)}`); }
+      githubCache = null;
+      const after = gitTry(['rev-parse', 'HEAD']);
+      const changed = before && after && before !== after ? (gitTry(['diff', '--name-only', `${before}..${after}`]) || '').split('\n').filter(Boolean) : [];
+      const officeChanged = changed.some((f) => f.startsWith('tools/office/') || f === 'scripts/office.mjs');
+      const note = changed.length ? `${changed.length}개 파일을 받아왔어요${officeChanged ? ' · 사무실 코드가 바뀌었어요 (↻ 다시 켜기)' : ''}` : '이미 최신이에요';
+      emit({ type: 'github', flow: 'pull', step: 'merge', state: 'done', note, done: true });
+    } finally { githubPullRun = null; }
+  })();
+  return { status: 202, body: 'ok' };
+}
+
 // ── 도구 설명 ───────────────────────────────────────
 function rel(p) {
   if (typeof p !== 'string') return '';
@@ -2288,6 +2321,10 @@ async function handlePost(pathname, body, res, req = null) {
       return send(res, refreshOffice());
     case '/github/push': { // GitHub 에 올리기 — 바로 202, 진행은 'github' 이벤트로 (로그인 창 · 긴 푸시 때문에 /chat 처럼 비동기)
       const r = startGithubPush(body ?? {});
+      return reply(res, r.status, r.body);
+    }
+    case '/github/pull': { // GitHub 에서 받아오기 — 같은 방식 (flow: 'pull')
+      const r = startGithubPull();
       return reply(res, r.status, r.body);
     }
     case '/project/forget': // 건물: 칩의 × · PC 사무실: 건물이 넘겨준 빼기
