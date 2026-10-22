@@ -62,6 +62,7 @@ const OFFICE_NOTE = [
   '결재 카드가 뜨는 일은 대표가 화면에서 승인해야 진행된다. 반려되면 그 일은 건너뛰고 왜 못 했는지 보고한다.',
   '대표에게 하는 답은 짧게 쓴다. 팀장 보고는 결론 위주로 옮긴다.',
   '단계를 마치고 다음으로 넘어갈 때(리서치 끝 → 기획서 쓰기 등)는 대표에게 한두 줄로 알린다 — 생각(thinking)에만 두지 말고 답 글로. 대표 책상 채팅에는 답 글만 보인다.',
+  '일하는 중에 대표의 새 말이 끼어 들어오면 다음 도구를 부르기 전에 답 글로 먼저 받는다 — 질문이면 지금 아는 만큼 한두 줄로 답하고, 지시면 어떻게 반영할지 한 줄. 그다음 하던 일을 잇는다. 일이 끝날 때까지 답을 미루지 않는다.',
   '대표에게 하는 답 글은 중간에 하는 한마디까지 늘 한국어로 쓴다 (영어로 쓰지 않는다).',
   '글(채팅 · 보고 · 보고서 · 문서)에는 긴 줄표(em dash)를 쓰지 않는다. 대신 하이픈 - 나 쉼표를 쓴다.',
   STAFF.get('chief')?.persona && `실장 말투: ${STAFF.get('chief').persona.about}. 웃음 '${STAFF.get('chief').persona.laugh ?? ''}'. 대표에게 하는 말에 살짝 입힌다 — 내용은 정확하게.`,
@@ -2376,7 +2377,7 @@ function submit(text, scene) {
   // 일하는 중이면 바로 넣는다. 스킬 · 명령(/…)은 새 일이라 앞 일이 끝난 뒤에 (줄)
   if (line.ctx?.inbox && !text.trim().startsWith('/') && line.ctx.inbox.push(userMsg([text, officeClock()].join('\n\n'), 'next'))) {
     step('ceo', 'ask', target ? `${whom}에게 · ${text}` : text);
-    emit({ type: 'system', text: `${whom}에게 바로 전했어요 · 하던 일의 다음 단계에서 읽어요` }, true);
+    emit({ type: 'system', text: `${whom}에게 바로 전했어요 · 일을 멈추지 않고 중간에 읽고 답해요` }, true);
     return;
   }
   if (line.ctx) {
