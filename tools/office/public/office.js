@@ -4638,7 +4638,7 @@ function finishInstall() {
 }
 
 // 건물: 내 PC 사무실 연결 창 — 연결 코드와 PC 에서 붙여 넣을 명령. 연결되면 저절로 닫힌다
-async function openPcModal() {
+async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔다 — 레포 칸을 펼쳐 커서를 둔다
   if ($('pc-modal')) return;
   const box = el('div', 'gate-modal pc-modal');
   box.id = 'pc-modal';
@@ -4706,7 +4706,7 @@ async function openPcModal() {
   if (paired || hubRoom?.online) { // 이미 연결해 봤으면 설치 줄은 접어 둔다
     into = el('details', 'pc-more');
     into.append(el('summary', '', '다른 프로젝트 추가'));
-    into.open = Boolean(want);
+    into.open = Boolean(want || opts.focusRepo);
     box.append(into);
   }
   // 바탕화면에 만들 폴더 이름 — 설치 줄 끝에 /이름 으로 붙는다 (영문 · 숫자 · - _ : 한글 경로는 개발 도구가 가끔 말썽). 칩 이름은 기획 뒤 PROJECT.md 제목으로 바뀐다
@@ -4761,7 +4761,8 @@ async function openPcModal() {
   block('템플릿 폴더가 이미 있어요 - 그 폴더에서', r.command, false, more);
   into.append(more);
   box.append(el('p', 'pc-note', '코드는 10분 동안 쓸 수 있어요. 연결되면 이 창이 저절로 닫혀요'));
-  first.focus();
+  if (opts.focusRepo && !want) repo.focus(); // GitHub 아이콘에서 — 받을 레포를 바로 적게
+  else first.focus();
 }
 
 // ── 입력 ──────────────────────────────────────────
@@ -5147,9 +5148,9 @@ let ghResult = null; // { url } 올린 뒤 · { note } 받아온 뒤
 let ghRunning = false;
 let ghOwners = null; // [내 로그인, 조직…] — 새 저장소를 어디에 만들지 고를 때 (개인 · 조직)
 
-function renderGithubBtn() { // 내 PC 사무실을 보고 있으면 늘 보인다 (건물 로비만 보면 숨김) — 옛 사무실이면 누를 때 새 단장을 안내한다
+function renderGithubBtn() { // 건물에선 늘 보인다 — 내 PC 사무실이 없으면 누를 때 레포 받는 설치 줄(내 PC 연결)로, 옛 사무실이면 새 단장 안내
   const b = $('github-btn');
-  if (b) b.hidden = !(github?.git || (hub && hubRoom?.online));
+  if (b) b.hidden = !(github?.git || hub);
 }
 
 function ghGuideLink(file, text) {
@@ -5162,8 +5163,10 @@ function ghGuideLink(file, text) {
 
 function openGithub() {
   if ($('github-modal')) return;
-  if (!github?.git) { // 붙은 PC 사무실이 git 상태를 안 보낸다 = 오늘 전에 깐 옛 사무실
-    addMessage({ type: 'system', text: hub && hubRoom?.online ? '이 PC 사무실이 옛 버전이라 GitHub 기능이 아직 없어요 · 설정 톱니의 "사무실 새 단장" 을 한 번 해 주세요' : '내 PC 사무실이 붙어야 GitHub 을 쓸 수 있어요 (설정 톱니의 내 PC 연결)' });
+  if (!github?.git) {
+    if (hub && hubRoom?.online) addMessage({ type: 'system', text: '이 PC 사무실이 옛 버전이라 GitHub 기능이 아직 없어요 · 설정 톱니의 "사무실 새 단장" 을 한 번 해 주세요' }); // 붙은 사무실이 git 상태를 안 보낸다
+    else if (hub) openPcModal({ focusRepo: true }); // 내 PC 사무실이 아직 없다 — GitHub 레포를 이 PC 에 받는 설치 줄로
+    else addMessage({ type: 'system', text: '이 폴더는 아직 git 저장소가 아니에요' });
     return;
   }
   const box = el('div', 'gate-modal github-modal');
