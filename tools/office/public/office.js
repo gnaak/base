@@ -2722,6 +2722,7 @@ function setMyStatus(status) {
   gatePass = status === 'approved';
   if (status === 'approved' && was === 'pending') greetAtGate(`${me?.name ?? ''}님, 승인됐어요! 들어가세요~`);
   if (status === 'approved' && hub && pendingRepo() && !$('pc-modal')) openPcModal(); // 받기 링크로 들어왔다 — 레포가 채워진 연결 창
+  if (status === 'approved' && hub && ghBack() && !$('pc-modal')) openPcModal(); // 이 창에서 GitHub 승인하고 돌아왔다 — 목록이 뜬 연결 창
   if (status === 'pending' && was !== 'pending') addMessage({ type: 'system', text: '입장 요청을 보냈어요. 여왕개미님이 승인하면 출입 게이트 안 사무실에 들어갈 수 있어요 (로비 · 밖은 그냥 다녀도 돼요)' });
   if (status === 'denied') addMessage({ type: 'system', text: '입장이 거절됐어요' });
   updateHint();
@@ -2915,6 +2916,22 @@ function dirStage(s) {
 }
 // 아이콘 단추 (층별 안내의 내 프로젝트 줄): 들어가기 = 체크, 지우기 = 휴지통
 const ICON_GO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const ICON_COPY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+// 복사 단추 — 복사 아이콘, 복사되면 2초 동안 초록 체크(.copied). text 는 값 또는 누를 때 읽는 함수
+function copyBtn(text, cls = 'btn', tip = '복사') {
+  const b = el('button', `${cls} copy-icon`);
+  b.type = 'button';
+  b.innerHTML = ICON_COPY;
+  b.title = tip;
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(typeof text === 'function' ? text() : text); } catch { b.title = '직접 골라 복사해 주세요'; return; }
+    b.classList.add('copied');
+    b.innerHTML = ICON_GO;
+    clearTimeout(b.timer);
+    b.timer = setTimeout(() => { b.classList.remove('copied'); b.innerHTML = ICON_COPY; }, 2000);
+  };
+  return b;
+}
 const ICON_TRASH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>';
 function dirAct(cls, icon, label, onClick) {
   const b = el('button', `dir-act ${cls}`);
@@ -3046,7 +3063,7 @@ function memberRow(a) {
   if (t) {
     const temp = el('div', 'mem-temp');
     if (t.password) {
-      temp.append('임시 비밀번호', el('code', '', t.password), smallBtn('복사', '', () => navigator.clipboard.writeText(t.password).catch(() => {})),
+      temp.append('임시 비밀번호', el('code', '', t.password), copyBtn(t.password, 'btn', '임시 비밀번호 복사'),
         el('span', 'mem-sub', '창을 닫으면 다시 못 봐요 - 이 사람에게 전해 주세요 (모든 기기에서 로그아웃됐어요)'));
     } else temp.append(t.error);
     row.append(temp);
@@ -4087,14 +4104,7 @@ function renderData() {
 // 말풍선 속 코드 블록(명령 등)에 복사 버튼
 function addCopyButtons(root) {
   for (const pre of root.querySelectorAll('pre')) {
-    const text = pre.textContent.replace(/\n$/, '');
-    const btn = el('button', 'copy-btn', '복사');
-    btn.type = 'button';
-    btn.onclick = async () => {
-      try { await navigator.clipboard.writeText(text); btn.textContent = '복사됨'; } catch { btn.textContent = '복사 못 함'; }
-      setTimeout(() => { btn.textContent = '복사'; }, 1500);
-    };
-    pre.append(btn);
+    pre.append(copyBtn(pre.textContent.replace(/\n$/, ''), 'copy-btn'));
   }
 }
 
@@ -4492,8 +4502,7 @@ function handle(event) {
       applyTeamEvent(event);
       break;
     case 'ghrepos': // 건물의 GitHub 로그인이 끝났다 — 연결 창에 내 레포 목록 (개인 · 조직)
-      gp = { ...gp, list: 'done', repos: event.repos ?? [], me: event.me ?? '', owner: null, page: 0, filter: '', open: true };
-      gpRender?.();
+      ghShow(event);
       break;
     case 'approval_done':
       document.querySelector(`.approval[data-id="${CSS.escape(event.id)}"]`)?.remove();
@@ -4671,19 +4680,8 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
     return;
   }
   const r = await res.json();
-  const block = (title, text, main, into = box) => { // 제목 · 명령 · 복사 단추 (복사되면 2초 동안 초록 체크)
-    const copy = el('button', main ? 'btn main' : 'btn', '복사');
-    copy.type = 'button';
-    copy.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-        copy.classList.add('copied');
-        copy.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-        copy.setAttribute('aria-label', '복사했어요');
-        clearTimeout(copy.timer);
-        copy.timer = setTimeout(() => { copy.classList.remove('copied'); copy.textContent = '복사'; copy.removeAttribute('aria-label'); }, 2000);
-      } catch { copy.textContent = '직접 골라 복사해 주세요'; }
-    };
+  const block = (title, text, main, into = box) => { // 제목 · 명령 · 복사 단추
+    const copy = copyBtn(() => text, main ? 'btn main' : 'btn', '이 줄 복사');
     const row = el('div', 'pc-row');
     const pre = el('pre', 'pc-cmd', text);
     row.append(pre, copy);
@@ -4766,15 +4764,13 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
     api('/github/login', {}).then(async (res) => {
       if (!res.ok) { w?.close(); gp.list = 'failed'; gp.note = await res.text().catch(() => 'GitHub 로그인을 시작하지 못했어요'); gpRender?.(); return; }
       const { url } = await res.json();
-      if (w && !w.closed) w.location.href = url;
-      else location.href = url; // 작은 창이 막혔으면 이 창에서 — 돌아오면 목록은 건물이 15분 기억한다
+      if (w && !w.closed) { w.location.href = url; ghWait(); return; }
+      try { sessionStorage.setItem('office.ghBack', '1'); } catch { /* 없어도 된다 — 돌아와서 연결 창을 직접 열면 목록이 뜬다 */ }
+      location.href = url; // 작은 창이 막혔으면 이 창에서 — 돌아오면 연결 창을 다시 열고, 목록은 건물이 15분 기억한다
     }).catch(() => { w?.close(); gp.list = 'failed'; gp.note = '건물에 닿지 못했어요'; gpRender?.(); });
   };
   if (gp.list !== 'done') api('/github/mylist', {}).then(async (res) => { // 15분 안에 로그인했으면 바로 목록
-    if (!res.ok) return;
-    const d = await res.json();
-    gp = { ...gp, list: 'done', repos: d.repos ?? [], me: d.me ?? '', open: true };
-    gpRender?.();
+    if (res.ok) ghShow(await res.json());
   }).catch(() => {});
   into.append(nameBlock, repoBlock);
   gpRender();
@@ -5457,6 +5453,29 @@ function pendingRepo() {
     return v && Date.now() - v.at < 86_400_000 && /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(v.repo) ? v.repo : '';
   } catch { return ''; }
 }
+// 건물의 GitHub 로그인 — 받은 내 레포 목록을 연결 창에 (실시간 소식 · 2초 확인 · 15분 기억, 어느 길로 와도 같은 모양)
+function ghShow(d) {
+  gp = { ...gp, list: 'done', repos: d.repos ?? [], me: d.me ?? '', owner: null, page: 0, filter: '', open: true };
+  gpRender?.();
+}
+// 실시간 소식이 이 화면에 못 와도 — 승인을 기다리는 동안 2초마다 목록이 생겼는지 본다 (10분까지)
+function ghWait() {
+  const until = Date.now() + 10 * 60_000;
+  const poll = async () => {
+    if (gp.list !== 'doing' || Date.now() > until) return;
+    const res = await api('/github/mylist', {}).catch(() => null);
+    if (res?.ok && gp.list === 'doing') return ghShow(await res.json());
+    setTimeout(poll, 2000);
+  };
+  setTimeout(poll, 2000);
+}
+function ghBack() { // 작은 창이 막혀 이 창에서 GitHub 에 다녀왔다 — 한 번만
+  try {
+    const v = sessionStorage.getItem('office.ghBack');
+    sessionStorage.removeItem('office.ghBack');
+    return v === '1';
+  } catch { return false; }
+}
 let imp = null; // { list, note, repos, filter, pick, dir, dirTouched, steps, running, done }
 
 function openImport() {
@@ -5671,13 +5690,7 @@ function renderTeam() {
   if (origin && repo) { // 추가한 팀원에게 보내면, 열었을 때 연결 창에 레포가 채워져 있다
     const link = `${origin}/?repo=${repo}`;
     const row = el('div', 'team-link');
-    const copy = el('button', 'btn team-copy', '받기 링크 복사');
-    copy.type = 'button';
-    copy.onclick = async () => {
-      try { await navigator.clipboard.writeText(link); copy.textContent = '복사했어요'; } catch { copy.textContent = '직접 골라 복사해 주세요'; }
-      setTimeout(() => { copy.textContent = '받기 링크 복사'; }, 2000);
-    };
-    row.append(el('span', 'team-link-text', link), copy);
+    row.append(el('span', 'team-link-text', link), copyBtn(link, 'btn team-copy', '받기 링크 복사'));
     body.append(el('div', 'team-sec', '받기 링크 · 추가한 팀원에게 보내면, 열었을 때 연결 창에 레포가 채워져 있어요'), row);
   } else if (!team.result) body.append(el('div', 'gh-note', `추가된 팀원은 건물 '내 PC 연결' 의 GitHub 레포 칸에 ${repo} 를 넣어 받아가요`));
   const actions = el('div', 'gh-actions');
