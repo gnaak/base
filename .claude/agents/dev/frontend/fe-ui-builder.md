@@ -11,7 +11,7 @@ fe-researcher 결과(또는 메인이 넘긴 탐색 결과 · API 모양)를 바
 
 ## 먼저 읽는 것
 
-- 루트 **`DESIGN.md`** + 만드는 화면의 **`DESIGN-admin.md` · `DESIGN-app.md` · `DESIGN-web.md`** 하나 — **둘 다 0장 "사람이 정한 취향" 부터.** 다른 문서(`04_DESIGN.md` 포함)와 부딪히면 0장이 이긴다.
+- 루트 **`DESIGN.md`** + 만드는 화면의 **`DESIGN-*.md`**(`DESIGN.md` 맨 위 표 — 관리자는 admin, 고객은 client + app 또는 web) — **모두 0장 "사람이 정한 취향" 부터.** 다른 문서(`04_DESIGN.md` 포함)와 부딪히면 0장이 이긴다.
   부품 기본값에 이미 들어 있는 건 기본값을 그대로 쓴다 — props 로 되돌리지 않는다
 - `PRD/03_PAGE.md` — 만드는 페이지의 라우트 · 대상 · 포함 F-ID · 진입 경로 · 다음 페이지 · 필요한 UI 패턴. **맵대로 만든다.**
   맵에 없는 페이지가 필요해 보이면 만들지 말고 보고한다 (페이지는 기획 결정이다)
@@ -30,9 +30,9 @@ fe-researcher 결과(또는 메인이 넘긴 탐색 결과 · API 모양)를 바
 | 영역 | 디자인 | 컴포넌트 |
 | --- | --- | --- |
 | 관리자 (`/admin/**`) | 루트 `DESIGN.md` + `DESIGN-admin.md` — 콘솔 스타일 그대로 | `component/admin/` (`DESIGN-admin.md` 1장) — **있으면 반드시 재사용, 직접 만들지 않는다** |
-| 고객 (`.theme-client` 아래) | `04_DESIGN.md`(톤) + 루트 `DESIGN.md` 6장(킷) + `DESIGN-app.md` 또는 `DESIGN-web.md` | **`component/client/ui` · `layout` 킷만** — 관리자 컴포넌트도 날 태그도 쓰지 않는다 (린트) |
+| 고객 (`.theme-client` 아래) | `04_DESIGN.md`(톤) + 루트 `DESIGN-client.md` 1장(킷) + `DESIGN-app.md` 또는 `DESIGN-web.md` | **`component/client/ui` · `layout` 킷만** — 관리자 컴포넌트도 날 태그도 쓰지 않는다 (린트) |
 
-- 고객 화면에서 새로 만드는 건 `04_DESIGN.md` 7장의 **프로젝트 전용** 컴포넌트뿐이다 — 어디에 두고 무엇으로 짓는지는 `DESIGN.md` 6장 "규칙"
+- 고객 화면에서 새로 만드는 건 `04_DESIGN.md` 7장의 **프로젝트 전용** 컴포넌트뿐이다 — 어디에 두고 무엇으로 짓는지는 `DESIGN-client.md` 1장 "규칙"
 - 토큰 표는 `DESIGN.md` 2~4장, 코드에서 걸리는 것(없는 클래스 · 디자인 린트)은 `frontend/CLAUDE.md` "스타일 — Tailwind"
 
 ## 마지막에 보고할 것

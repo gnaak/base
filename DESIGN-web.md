@@ -1,6 +1,6 @@
 # DESIGN-web — 고객 화면 (웹이 메인)
 
-웹이 메인인 서비스의 고객 화면을 만들 때 루트 [`DESIGN.md`](DESIGN.md)(공통 · 고객 공통 · 킷)와 함께 읽는다.
+웹이 메인인 서비스의 고객 화면을 만들 때 루트 [`DESIGN.md`](DESIGN.md)(공통 · 토큰) · [`DESIGN-client.md`](DESIGN-client.md)(고객 공통 · 킷)와 함께 읽는다.
 템플릿 기본이 이쪽이다 (`hooks/auth/consent.ts` 의 `CONSENT_SHEET = false`).
 
 ## 0. 사람이 정한 취향 (고객 웹)

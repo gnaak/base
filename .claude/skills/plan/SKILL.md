@@ -131,9 +131,9 @@ must 를 늘려야 하는 것이면 must 에 넣지 말고 "범위 결정 필요
 
 - **phase 0 "준비"** 를 맨 앞에 — PRD 6장 크리티컬 패스와 7장 "사람이 할 것"(사업자 · 심사 신청 · 약관 등). 개발이 아니라 사람이 할 일 목록이고,
   무인 개발은 건너뛰고 테스트 키로 간다. **배포(도메인 · AWS · 서버)는 넣지 않는다** — 사람이 "배포해줘" 하면 deploy 스킬이 준비부터 한다
-- **phase 1 "디자인 기반"** 을 개발 맨 앞에 — `04_DESIGN.md` 적용. 고객 화면 킷(`DESIGN.md` 6장)은 이미 있으니 **토큰과 프로젝트 전용 컴포넌트만** (킷 컴포넌트를 다시 만들지 않는다):
+- **phase 1 "디자인 기반"** 을 개발 맨 앞에 — `04_DESIGN.md` 적용. 고객 화면 킷(`DESIGN-client.md` 1장)은 이미 있으니 **토큰과 프로젝트 전용 컴포넌트만** (킷 컴포넌트를 다시 만들지 않는다):
   - `index.css` 에 **테마 전부** (`.theme-client[data-theme="x"]` · `.dark .theme-client[data-theme="x"]` — 색 + 모양 `--radius-*` · `--control-h-*` + `--font-client`)
-  - 고객 레이아웃(`container/client/layout.tsx`)의 `.theme-client` 에 `data-theme="{기본}"`, 폰트 로딩, `DESIGN.md` 6장에 프로젝트 테마 한 줄
+  - 고객 레이아웃(`container/client/layout.tsx`)의 `.theme-client` 에 `data-theme="{기본}"`, 폰트 로딩, `DESIGN-client.md` 1장에 프로젝트 테마 한 줄
   - `04_DESIGN.md` 7장의 프로젝트 전용 컴포넌트(킷을 묶은 조합 · 킷에 없는 컨트롤)
   - **로고 · 앱 아이콘 · 탭 아이콘** — 고객사 것이 없으면 04_DESIGN 의 한 줄대로 (`DESIGN.md` 0장 "로고" — `public/image.png` 덮어쓰기까지)
   - 완료 기준은 기능이 아니라 이것들 — "고객 화면에서 주 색 · 모서리가 기본 테마 값", "`data-theme` 만 바꾸면 다른 테마 값", "관리자 화면은 그대로",

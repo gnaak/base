@@ -17,14 +17,14 @@ tools: Read, Glob, Grep, Write
 
 ## 먼저 읽을 것 — `DESIGN.md`
 
-- **0장 "사람이 정한 취향"** (+ 고객 화면 종류의 `DESIGN-app.md` · `DESIGN-web.md` 0장) — 테마가 바꾸는 건 색 · 모양 토큰 · 글꼴뿐이고, 0장의 크기 · 글씨 단계 · 포커스 · 표 · 배치 규칙은
+- **0장 "사람이 정한 취향"** (+ 고객 화면은 `DESIGN-client.md` 와 `DESIGN-app.md` · `DESIGN-web.md` 의 0장) — 테마가 바꾸는 건 색 · 모양 토큰 · 글꼴뿐이고, 0장의 크기 · 글씨 단계 · 포커스 · 표 · 배치 규칙은
   테마와 상관없이 지킨다 (후보가 0장과 부딪히면 후보를 고친다).
   **0장을 바꾸는 계획을 쓰지 않는다** — control 높이(`--control-h-*`) · 기본 크기 · 글씨 단계를 키우거나 "phase 1 에서 0장에 쌓는다" 고 적지 않는다.
   플랫폼 검수 · 접근성 때문에 달라야 할 것 같으면 `DECISIONS.md` 후보로 "0장과 다르게: 무엇을 · 왜(출처)". 터치 44px 는 킷이 이미 맞춘다 (누르는 칸만 넓힌다)
 - **5장 "고객 화면만 바꿀 때"** — 테마는 고객 레이아웃 최상단 `class="theme-client" data-theme="a"` 범위의 변수 덮어쓰기다
   (`.theme-client[data-theme="a"]` · `.dark .theme-client[data-theme="a"]`). 관리자 화면은 콘솔 그대로.
   ⚠️ 두 개 — 모든 테마가 같은 변수 집합을 라이트 · 다크 둘 다, 기본 테마도 `[data-theme]` 를 붙인다. 색 값은 공백 구분 RGB(`37 99 235`)
-- **6장 "고객 화면"** — 킷 컴포넌트(고객 화면은 이 킷만 — 린트)와 **"테마가 덮어쓸 수 있는 토큰" 목록**(색 + 모양 `--radius-*` · `--control-h-*` + 글꼴 `--font-client` · `--font-brand`).
+- **`DESIGN-client.md` 1장 "고객 화면 킷"** — 킷 컴포넌트(고객 화면은 이 킷만 — 린트)와 **"테마가 덮어쓸 수 있는 토큰" 목록**(색 + 모양 `--radius-*` · `--control-h-*` + 글꼴 `--font-client` · `--font-brand`).
   **이 목록 밖 변수 · 신규 토큰은 만들지 않는다.** 모양 · 글꼴 값은 CSS 길이 · 글꼴 목록 그대로, 라이트 규칙에 한 번이면 다크에도 간다
 
 ## 원칙
@@ -67,7 +67,7 @@ tools: Read, Glob, Grep, Write
 
 ## 3. 토큰 — `.theme-client[data-theme]` 범위에서 덮어쓸 값
 **모든 테마가 같은 변수 집합을** 채운다 — 색은 라이트·다크 둘 다, 모양·글꼴은 한 번(다크 칸은 "같음").
-변수는 `DESIGN.md` 6장 목록에 있는 것만.
+변수는 `DESIGN-client.md` 1장 목록에 있는 것만.
 | 변수 | a 라이트 | a 다크 | b 라이트 | b 다크 | c 라이트 | c 다크 | 용도 | 비고 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | --primary | 194 65 12 | 251 146 60 | … | … | … | … | 주 버튼·링크 | |
@@ -86,7 +86,7 @@ tools: Read, Glob, Grep, Write
 모바일 우선 여부, 내비게이션(하단 탭 등), 본문 최대 폭, 터치 영역 최소 크기
 
 ## 7. 만들 컴포넌트 — 프로젝트 전용만
-킷(`component/client/ui` · `layout`, DESIGN.md 6장)에 있는 것은 적지 않는다. 없으면 "없음 — 킷만으로 된다".
+킷(`component/client/ui` · `layout`, DESIGN-client.md 1장)에 있는 것은 적지 않는다. 없으면 "없음 — 킷만으로 된다".
 | 컴포넌트 | 위치 | 쓰는 페이지(P-ID) | 무엇으로 |
 | --- | --- | --- | --- |
 | PlanCard | component/client/plan/planCard.tsx | P2, P4 | Card + Badge + Button 조합 |

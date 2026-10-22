@@ -62,7 +62,7 @@ const LONG_DASH_RULES = [
 // 3) 고객 화면은 킷만 — 페이지마다 버튼·입력칸을 새로 그리면 화면마다 모양이 달라지고 테마(모양 토큰)가 안 닿는다.
 //    킷 자체(ui/ · layout/)만 날 태그를 쓴다. 소셜 로그인 버튼(hooks/auth)·ThemeToggle(component/common)은 범위 밖이다
 const CLIENT_KIT_MESSAGE =
-  '고객 화면에서는 날 <button>·<input>·<select>·<textarea> 를 쓰지 않는다 — component/client/ui 의 Button · IconButton · TextField · TextArea · Select · Checkbox · Toggle · RadioGroup · ListRow 를 쓴다. 없는 컨트롤이면 ui/ 에 추가한다. DESIGN.md "고객 화면"'
+  '고객 화면에서는 날 <button>·<input>·<select>·<textarea> 를 쓰지 않는다 — component/client/ui 의 Button · IconButton · TextField · TextArea · Select · Checkbox · Toggle · RadioGroup · ListRow 를 쓴다. 없는 컨트롤이면 ui/ 에 추가한다. DESIGN-client.md "고객 화면 킷"'
 const CLIENT_KIT_RULES = [
   { selector: 'JSXOpeningElement[name.name=/^(button|input|select|textarea)$/]', message: CLIENT_KIT_MESSAGE },
 ]

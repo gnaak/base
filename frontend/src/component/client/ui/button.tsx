@@ -31,7 +31,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variants: Record<ButtonVariant, string> = {
   main: "bg-primary text-text-inverse enabled:hover:bg-primary/90 enabled:active:bg-primary-dark",
-  // 흰 면 + 입력칸과 같은 1px 테두리 — 흰 바탕 위에서도 버튼으로 보이게 (DESIGN.md 0장)
+  // 흰 면 + 입력칸과 같은 1px 테두리 — 흰 바탕 위에서도 버튼으로 보이게 (DESIGN-client.md 0장)
   sub1: "border border-input-border bg-bg-card text-text-main enabled:hover:border-line-strong enabled:hover:bg-bg-hover enabled:active:bg-bg-active",
   sub2: "bg-bg-hover text-text-main enabled:hover:bg-bg-active enabled:active:bg-line-strong",
   danger: "bg-point-red text-text-inverse enabled:hover:bg-point-red/90 enabled:active:bg-point-red/80",

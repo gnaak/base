@@ -1,6 +1,6 @@
 # Base Template — CLAUDE.md
 
-풀스택 프로젝트 베이스 템플릿. 세부 규칙은 `frontend/CLAUDE.md` · `backend/CLAUDE.md`, 화면은 `DESIGN.md`(공통) + 화면 종류의 `DESIGN-admin.md` · `DESIGN-app.md` · `DESIGN-web.md`.
+풀스택 프로젝트 베이스 템플릿. 세부 규칙은 `frontend/CLAUDE.md` · `backend/CLAUDE.md`, 화면은 `DESIGN.md`(공통) + 화면 종류의 `DESIGN-*.md`(`DESIGN.md` 맨 위 표).
 
 ## 기술 스택
 

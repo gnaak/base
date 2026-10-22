@@ -7,7 +7,7 @@ import Spinner from "@/component/client/ui/spinner";
 /**
  * 고객 레이아웃. 최상단 `.theme-client` 가 고객 화면 테마의 범위다 —
  * phase 1 "디자인 기반" 이 여기에 `data-theme="{기본 테마}"` 를 달고, index.css 의
- * `.theme-client[data-theme="x"]` 가 색·모양·글꼴 토큰을 덮어쓴다 (DESIGN.md "고객 화면").
+ * `.theme-client[data-theme="x"]` 가 색·모양·글꼴 토큰을 덮어쓴다 (DESIGN-client.md "고객 화면 킷").
  * 글자색·배경을 여기서 다시 잡는 이유: body 의 값은 :root 토큰으로 계산돼 내려와 테마가 닿지 않는다.
  */
 const ClientLayOut = () => {

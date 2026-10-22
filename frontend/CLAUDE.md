@@ -1,6 +1,6 @@
 # Frontend — CLAUDE.md
 
-루트 스택 + lucide-react. 화면 규칙 · 토큰은 루트 [`DESIGN.md`](../DESIGN.md)(공통) + 화면 종류의 `DESIGN-admin.md` · `DESIGN-app.md` · `DESIGN-web.md`, 여기는 코드 · 데이터 흐름.
+루트 스택 + lucide-react. 화면 규칙 · 토큰은 루트 [`DESIGN.md`](../DESIGN.md)(공통) + 화면 종류의 `DESIGN-*.md`(`DESIGN.md` 맨 위 표), 여기는 코드 · 데이터 흐름.
 
 ## 폴더 구조
 
@@ -40,7 +40,7 @@ src/
 
 ## 고객 화면 킷 — `component/client/ui` · `component/client/layout`
 
-**고객 화면은 이 킷만 쓴다** — 목록 · API · 덮어쓸 수 있는 토큰 · 주의점은 [`DESIGN.md`](../DESIGN.md) 6장, 화면 확인은 개발 서버 `/dev/ui`.
+**고객 화면은 이 킷만 쓴다** — 목록 · API · 덮어쓸 수 있는 토큰 · 주의점은 [`DESIGN-client.md`](../DESIGN-client.md) 1장, 화면 확인은 개발 서버 `/dev/ui`.
 날 `<button>` `<input>` `<select>` `<textarea>` 는 린트 에러다 (아래 "디자인 린트").
 
 ## 테스트 — vitest
@@ -157,7 +157,7 @@ const { user, admin, isLoading, syncAuth, refreshAuth, setUser, setAdmin } = use
 
 ## 스타일 — Tailwind
 
-**토큰 표 · 화면 규칙은 루트 [`DESIGN.md`](../DESIGN.md)** (토큰 2~4장, 고객 킷 6장). 여기엔 코드에서 걸리는 것만.
+**토큰 표 · 화면 규칙은 루트 [`DESIGN.md`](../DESIGN.md)** (토큰 2~4장, 고객 킷은 `DESIGN-client.md`). 여기엔 코드에서 걸리는 것만.
 
 - 색 · 모양은 `src/index.css` 의 CSS 변수 → `tailwind.config.js` 가 클래스로 노출 (`darkMode: "class"`)
 - 새 클래스는 `tailwind.config.js` 에 실제로 있는지 먼저 확인 — 없는 클래스는 에러 없이 조용히 무시된다

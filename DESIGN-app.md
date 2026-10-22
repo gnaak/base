@@ -1,6 +1,6 @@
 # DESIGN-app — 고객 화면 (앱)
 
-휴대폰이 메인인 서비스(PWA · 스토어 앱)의 고객 화면을 만들 때 루트 [`DESIGN.md`](DESIGN.md)(공통 · 고객 공통 · 킷)와 함께 읽는다.
+휴대폰이 메인인 서비스(PWA · 스토어 앱)의 고객 화면을 만들 때 루트 [`DESIGN.md`](DESIGN.md)(공통 · 토큰) · [`DESIGN-client.md`](DESIGN-client.md)(고객 공통 · 킷)와 함께 읽는다.
 
 ## 0. 사람이 정한 취향 (고객 앱)
 

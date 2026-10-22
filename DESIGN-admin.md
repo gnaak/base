@@ -66,7 +66,7 @@
 ## 1. 컴포넌트
 
 `frontend/src/component/admin/` — 관리자 화면용 참고 구현이자 출발점이다. 프로젝트에 맞게 고쳐 쓰거나 새로 만들어도 된다.
-고객 화면은 이걸 쓰지 않고 `component/client/ui` 를 쓴다 (`DESIGN.md` 6장) — prop 이름이 같아서 쓰는 법은 하나다.
+고객 화면은 이걸 쓰지 않고 `component/client/ui` 를 쓴다 (`DESIGN-client.md` 1장) — prop 이름이 같아서 쓰는 법은 하나다.
 
 | 경로 | 컴포넌트 |
 |---|---|
