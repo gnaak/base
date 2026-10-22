@@ -1,6 +1,6 @@
 # Base Template — CLAUDE.md
 
-풀스택 프로젝트 베이스 템플릿. 세부 규칙은 `frontend/CLAUDE.md` · `backend/CLAUDE.md`, 화면은 `DESIGN.md`.
+풀스택 프로젝트 베이스 템플릿. 세부 규칙은 `frontend/CLAUDE.md` · `backend/CLAUDE.md`, 화면은 `DESIGN.md`(공통) + 화면 종류의 `DESIGN-admin.md` · `DESIGN-app.md` · `DESIGN-web.md`.
 
 ## 기술 스택
 
@@ -13,7 +13,7 @@
 | 인프라   | Terraform(EC2·RDS·S3·Cloudflare) + SSM — Docker 없이 nginx·systemd. 배포는 `deploy` 스킬 |
 
 - **백엔드는 `uv`** — `pip` · `python -m venv` 를 쓰지 않는다. 명령 앞에 `uv run` (activate 불필요)
-- **화면을 만들기 전에 `DESIGN.md` 0장 "사람이 정한 취향"** — 사람이 화면을 보고 "이렇게" 하면 부품 기본값을 고치거나 0장에 한 줄 쌓는다.
+- **화면을 만들기 전에 `DESIGN.md` 와 그 화면 종류 `DESIGN-*.md` 의 0장 "사람이 정한 취향"** — 사람이 화면을 보고 "이렇게" 하면 부품 기본값을 고치거나 0장에 한 줄 쌓는다.
   색 · 간격 · 깊이는 토큰만 (직접 쓰면 다크모드가 안 따라온다)
 
 ## 네이밍 규칙

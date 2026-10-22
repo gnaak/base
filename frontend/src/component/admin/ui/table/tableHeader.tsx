@@ -16,7 +16,7 @@ interface TableHeaderProps {
  * TableHeader 컴포넌트
  *
  * - 컬럼 정의(columns)를 기반으로 테이블 헤더(th)를 렌더링합니다.
- * - 모든 열이 가운데 정렬 — 본문과 같다 (DESIGN.md 0장 "표")
+ * - 모든 열이 가운데 정렬 — 본문과 같다 (DESIGN-admin.md 0장 "표")
  * - `width`가 지정된 경우 해당 컬럼에 직접 style width 적용
  * - Table에서 공통적으로 전달되는 rowSizeClass는 th에도 동일하게 적용하여 행 높이 통일
  *

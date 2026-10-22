@@ -9,7 +9,7 @@ interface LoadingProps {
 }
 
 /**
- * 화면 전체를 어둡게 덮고 기다리게 하는 로딩 — AI 생성처럼 몇 초 이상 걸리는 일에 쓴다 (DESIGN.md 0장 "흐름 · 기다림").
+ * 화면 전체를 어둡게 덮고 기다리게 하는 로딩 — AI 생성처럼 몇 초 이상 걸리는 일에 쓴다 (DESIGN-admin.md 0장 "흐름 · 기다림").
  * 덮는 동안 뒤 화면은 눌리지 않는다. 확인 창(z-100)보다는 아래에 깐다.
  */
 const Loading = ({ title, estimateSeconds }: LoadingProps) => {

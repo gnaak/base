@@ -51,7 +51,7 @@ node PRD/pages/tools/tokens.mjs
   - **한 벌의 이야기** — 같은 회사 · 건이 목록 → 상세 → 다음 단계에 이어진다. 목록은 쪽이 넘어갈 만큼, 상태마다 하나 이상
   - **계산은 앱 규칙 그대로** — 금액 · 합계 · 비율은 backend 의 계산 코드를 읽어 같은 식으로. 길면 `PRD/pages/tools/make_dummy.mjs` 로 만든다
   - 개인정보는 가짜(`010-0000-0000` · `example.com`), 사진 자리는 `.ph-img`
-- `common.css` — 프로젝트가 바꾼 부품(`DESIGN.md` 0장 · `component/admin/ui`)이 있으면 맞춘다
+- `common.css` — 프로젝트가 바꾼 부품(`DESIGN*.md` 0장 · `component/admin/ui`)이 있으면 맞춘다
 
 ### 4. 기준 시안 — 메인이 직접 하나
 

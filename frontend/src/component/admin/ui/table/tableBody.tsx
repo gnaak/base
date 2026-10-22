@@ -102,7 +102,7 @@ const TableBody = <Row extends TableRow>({
             }}
           >
             {columns.map((col) => {
-              // 모든 열 가운데 · 한 칸은 한 줄 — 넘치면 말줄임(…), 기본 칸은 마우스를 올리면 전체 (DESIGN.md 0장 "표").
+              // 모든 열 가운데 · 한 칸은 한 줄 — 넘치면 말줄임(…), 기본 칸은 마우스를 올리면 전체 (DESIGN-admin.md 0장 "표").
               // render 로 그린 칸은 title 을 직접 단다
               const plain = col.render ? null : defaultCell(row[col.key]);
               return (

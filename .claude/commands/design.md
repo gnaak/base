@@ -6,8 +6,8 @@ description: 프론트 UI 구현. 프론트 작업 요청 시 사용.
 $ARGUMENTS 기능을 구현하세요:
 
 1. 디자인 규칙을 먼저 읽는다
-   - 루트 `DESIGN.md` — 0장 "사람이 정한 취향" 이 다른 문서(`04_DESIGN.md` 포함)를 이긴다 (phase 에 `시안:` 줄이 있으면 그 시안이 0장보다 이긴다)
-   - 고객 화면: `PRD/04_DESIGN.md` 가 있으면 그것이 우선 (`.theme-client` 범위의 값과 원칙). 컴포넌트는 킷만 (`DESIGN.md` 8장)
+   - 루트 `DESIGN.md` + 화면 종류의 `DESIGN-admin.md` · `DESIGN-app.md` · `DESIGN-web.md` — 0장 "사람이 정한 취향" 이 다른 문서(`04_DESIGN.md` 포함)를 이긴다 (phase 에 `시안:` 줄이 있으면 그 시안이 0장보다 이긴다)
+   - 고객 화면: `PRD/04_DESIGN.md` 가 있으면 그것이 우선 (`.theme-client` 범위의 값과 원칙). 컴포넌트는 킷만 (`DESIGN.md` 6장)
    - `PRD/03_PAGE.md` 가 있으면 만들 페이지의 행(라우트 · 대상 · F-ID · UI 패턴)
 2. fe-researcher 호출 → 관련 코드 탐색
 3. fe-ui-builder 호출 → 컴포넌트/컨테이너 작성

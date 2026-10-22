@@ -12,7 +12,7 @@ export type Size = "sm" | "md" | "lg";
  *
  * @property key     행 데이터에서 읽을 key
  * @property header  테이블 헤더에 표시될 텍스트
- * @property width   개별 컬럼 가로 너비 — px 로 (DESIGN.md 0장 "표")
+ * @property width   개별 컬럼 가로 너비 — px 로 (DESIGN-admin.md 0장 "표")
  * @property render  셀 커스텀 렌더 함수(row → ReactNode)
  *
  * 정렬 옵션은 없다 — 모든 열이 가운데다 (긴 글 · 금액도)
@@ -120,7 +120,7 @@ const Table = <Row extends TableRow>({
   // 열 폭이 전부 px 면 그 합 밑으로는 줄이지 않는다 — 좁은 화면에서 열이 뭉개지지 않고 표만 가로로 밀린다
   const pxWidths = columns.map((col) => (col.width?.endsWith("px") ? parseInt(col.width, 10) : NaN));
   const minWidth = pxWidths.length > 0 && pxWidths.every((n) => !Number.isNaN(n)) ? pxWidths.reduce((a, b) => a + b, 0) : undefined;
-  // 비었고 로딩이 아니면 머리줄 아래에 빈 상태 상자 — 부모가 flex 높이를 주면 화면 끝까지 늘어난다 (DESIGN.md 0장 "표")
+  // 비었고 로딩이 아니면 머리줄 아래에 빈 상태 상자 — 부모가 flex 높이를 주면 화면 끝까지 늘어난다 (DESIGN-admin.md 0장 "표")
   const isEmpty = data.length === 0 && !loading;
   const emptyMinHeight = (rowCount && rowCount > 0 ? rowCount : DEFAULT_EMPTY_ROWS) * rowHeights[size];
   return (

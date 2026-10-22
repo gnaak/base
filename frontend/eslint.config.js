@@ -36,10 +36,10 @@ const DEFAULT_SUFFIX_MESSAGE =
 const LONG_DASH = '[—–ㅡ]'
 const LONG_DASH_MESSAGE = '화면 글자에 긴 줄표(— · – · ㅡ)를 쓰지 않는다 — 빈 값은 `-`, 구분은 `·` · 쉼표. DESIGN.md 0장 "빈 값 · 빈 화면"'
 
-// 5) 날짜 (관리자 화면만) — 브라우저 기본 날짜 입력은 OS · 브라우저마다 모양이 다르고 토큰 · 다크모드가 안 먹는다 (DESIGN.md 0장 "관리자 화면 배치").
+// 5) 날짜 (관리자 화면만) — 브라우저 기본 날짜 입력은 OS · 브라우저마다 모양이 다르고 토큰 · 다크모드가 안 먹는다 (DESIGN-admin.md 0장 "관리자 화면 배치").
 //    고객 화면은 휴대폰 기본 날짜 입력이 오히려 쓰기 편해서 막지 않는다
 const NATIVE_DATE_MESSAGE =
-  '브라우저 기본 날짜 입력(type="date" 등)을 쓰지 않는다 — 관리자는 ui/form/calendar 의 Calendar (날짜 하나면 single). DESIGN.md 0장 "관리자 화면 배치"'
+  '브라우저 기본 날짜 입력(type="date" 등)을 쓰지 않는다 — 관리자는 ui/form/calendar 의 Calendar (날짜 하나면 single). DESIGN-admin.md 0장 "관리자 화면 배치"'
 
 const DESIGN_SYNTAX_RULES = [
   { selector: `Literal[value=/${FIXED_COLOR}/]`, message: FIXED_COLOR_MESSAGE },

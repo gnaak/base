@@ -17,7 +17,7 @@ window.SPEC = {
   logo: "",
   features: { count: 0, label: "" },
   date: "2026-01-01",
-  basis: "PRD/02_PRD.md · PRD/03_PAGE.md · DESIGN.md · 실제 앱 frontend/src",
+  basis: "PRD/02_PRD.md · PRD/03_PAGE.md · DESIGN*.md · 실제 앱 frontend/src",
   zones: {
     admin: { label: "관리자 화면", tag: "PC 웹" },
     client: { label: "고객 화면", tag: "휴대폰" }

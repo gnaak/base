@@ -69,7 +69,7 @@ const statusBadge = (active: boolean) => (
 
 const dim = (value: string | null) => <span className="whitespace-nowrap tabular-nums text-text-sub">{value ?? "-"}</span>;
 
-// 정렬은 기본(가운데)에 맡긴다 — 헤더 · 본문 · 날짜 열까지 전부. 맨 앞은 ID, 순서는 무엇 → 상태 → 날짜 (DESIGN.md 0장)
+// 정렬은 기본(가운데)에 맡긴다 — 헤더 · 본문 · 날짜 열까지 전부. 맨 앞은 ID, 순서는 무엇 → 상태 → 날짜 (DESIGN-admin.md 0장 "표")
 // 폭은 모든 열을 px 로 — 합이 본문 폭(약 1100px)에 가깝게. 남는 폭은 열마다 조금씩 나뉜다
 // (% 로 나누면 열 사이가 휑하고, 한 열에 몰아주면 그 열만 길어진다)
 const columns: Column<RecentUser>[] = [
@@ -133,7 +133,7 @@ const AdminMain = () => {
         />
       </section>
 
-      {/* 목록 — flex-1 까지 이어져야 빈 표가 화면 끝까지 늘어난다 (DESIGN.md 0장 "표") */}
+      {/* 목록 — flex-1 까지 이어져야 빈 표가 화면 끝까지 늘어난다 (DESIGN-admin.md 0장 "표") */}
       <section className="flex flex-1 flex-col gap-3">
         <div className="flex items-baseline justify-between">
           <h2 className="text-[15px] font-semibold tracking-tight text-text-main">

@@ -117,7 +117,7 @@ tools: Read, Grep, Glob, Write, Edit
 
 ## 참조 문서를 맡으면
 
-- `design-guide.html` — 색(토큰을 CSS 변수로 그려 다크 전환이 따라온다) · 글꼴 · 글씨 크기 · 모양 · 그림자, 루트 `DESIGN.md` 0장 "사람이 정한 취향" 요약(규칙마다 작은 예시),
+- `design-guide.html` — 색(토큰을 CSS 변수로 그려 다크 전환이 따라온다) · 글꼴 · 글씨 크기 · 모양 · 그림자, 루트 `DESIGN.md` · `DESIGN-*.md` 0장 "사람이 정한 취향" 요약(규칙마다 작은 예시),
   고객 화면 테마가 있으면 그 테마. 위쪽에 라이트 · 다크 토글(`data-mode`)
 - `ui-components.html` — `common.css` 부품 실물 + 복사용 클래스 이름 + 앱의 어느 컴포넌트인지, `app.js` 의 이 프로젝트 공통 부품
 - 둘 다 `assets/tokens.css` · `common.css` · `app.js` · `screen.js` 를 부르고(경로는 `assets/…`), 셸은 쓰지 않는다

@@ -90,7 +90,7 @@ async def get_me(p: UserProvider):
 - `message` 는 사람이 읽는 문장, `errorCode` 는 `core/utils/error_code.py` 의 `ErrorCode` 상수. 새로 더하면 프론트 `src/types/errorCode.ts` 도 (1:1)
 - 요청 스키마 검증 실패는 전역 핸들러가 `422` + `errorCode: "VALIDATION_ERROR"` 로 바꾼다 (메시지 `"email: Field required"`)
 
-**관리 대상은 CRUD 세트** — 목록 · 등록 · 수정을 만들면 `DELETE /{id}` 도 만든다 (화면은 `RowActions` 의 쓰레기통, `DESIGN.md` 0장 "표").
+**관리 대상은 CRUD 세트** — 목록 · 등록 · 수정을 만들면 `DELETE /{id}` 도 만든다 (화면은 `RowActions` 의 쓰레기통, `DESIGN-admin.md` 0장 "표").
 - 다른 기록이 가리키고 있으면 지우지 않는다 — 연쇄 삭제 대신 `409` + 무엇이 쓰는지 사람이 읽는 `message` (`ErrorCode.XXX_IN_USE`)
 - 지난 기록에 남아야 하는 것(돈 · 주문 · 발송에 쓰인 것)은 삭제 대신 "사용 안 함"으로 숨긴다 — 목록 응답에 그 상태를 실어 화면이 쓰레기통을 흐리게 한다
 

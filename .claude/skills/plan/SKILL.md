@@ -7,7 +7,7 @@ allowed-tools: Bash PowerShell Skill WebSearch WebFetch Read Write Edit Glob Gre
 $ARGUMENTS
 
 `$ARGUMENTS` 의 아이디어로 새 프로젝트를 기획한다. 결과물은 `PRD/` 와 `PROJECT.md` · `PROGRESS.md` · `DECISIONS.md` 다.
-**코드 · 마이그레이션 · 설정 파일은 한 줄도 고치지 않는다** (`DESIGN.md` · `index.css` 포함 — 적용은 phase 1). 개발은 `/autopilot` 이 한다 (손으로는 `/feature` · `/fullstack`).
+**코드 · 마이그레이션 · 설정 파일은 한 줄도 고치지 않는다** (`DESIGN*.md` · `index.css` 포함 — 적용은 phase 1). 개발은 `/autopilot` 이 한다 (손으로는 `/feature` · `/fullstack`).
 
 **무인으로 돈다** — 사람이 붙는 곳은 처음 인터뷰뿐이고, 그 뒤로는 묻지도 기다리지도 않는다 (결정 기준은 루트 `CLAUDE.md` "무인 개발").
 셸은 커밋처럼 꼭 필요할 때만, 한 줄짜리로 — 세기 · 찾기는 Grep 도구와 Read (복잡한 셸은 허용이 있어도 확인 창이 뜬다).
@@ -72,7 +72,7 @@ DECISIONS.md                 ← 사람이 아침에 보는 페이지의 원본 
 - 3 리서치: `ux` · `design` 은 부르지 않는다 (경쟁 · 연동 · 규제만)
 - 5 페이지 맵: page-mapper 에게 "시안 파일 하나 = 화면 하나, 시안에 있는 것만" 이라고 넘긴다. 검토(`prd-reviewer`)는 건너뛴다
 - 5 디자인: design-writer 에게 "후보를 만들지 말고 시안에서 색 · 글꼴 · 모서리를 뽑아 테마 하나" 라고 넘긴다. 검토는 건너뛴다
-- `PROJECT.md` 의 화면 phase 에 "시안: PRD/sources/{파일}" 줄을 넣는다 — fe-ui-builder 가 그 파일을 열어 **그대로** 옮긴다 (DESIGN.md 0장보다 시안이 이긴다)
+- `PROJECT.md` 의 화면 phase 에 "시안: PRD/sources/{파일}" 줄을 넣는다 — fe-ui-builder 가 그 파일을 열어 **그대로** 옮긴다 (DESIGN*.md 0장보다 시안이 이긴다)
 
 ## 3. 리서치 — `plan-researcher` 5개를 **한 메시지에서 병렬로**
 
@@ -131,9 +131,9 @@ must 를 늘려야 하는 것이면 must 에 넣지 말고 "범위 결정 필요
 
 - **phase 0 "준비"** 를 맨 앞에 — PRD 6장 크리티컬 패스와 7장 "사람이 할 것"(사업자 · 심사 신청 · 약관 등). 개발이 아니라 사람이 할 일 목록이고,
   무인 개발은 건너뛰고 테스트 키로 간다. **배포(도메인 · AWS · 서버)는 넣지 않는다** — 사람이 "배포해줘" 하면 deploy 스킬이 준비부터 한다
-- **phase 1 "디자인 기반"** 을 개발 맨 앞에 — `04_DESIGN.md` 적용. 고객 화면 킷(`DESIGN.md` 8장)은 이미 있으니 **토큰과 프로젝트 전용 컴포넌트만** (킷 컴포넌트를 다시 만들지 않는다):
+- **phase 1 "디자인 기반"** 을 개발 맨 앞에 — `04_DESIGN.md` 적용. 고객 화면 킷(`DESIGN.md` 6장)은 이미 있으니 **토큰과 프로젝트 전용 컴포넌트만** (킷 컴포넌트를 다시 만들지 않는다):
   - `index.css` 에 **테마 전부** (`.theme-client[data-theme="x"]` · `.dark .theme-client[data-theme="x"]` — 색 + 모양 `--radius-*` · `--control-h-*` + `--font-client`)
-  - 고객 레이아웃(`container/client/layout.tsx`)의 `.theme-client` 에 `data-theme="{기본}"`, 폰트 로딩, `DESIGN.md` 8장에 프로젝트 테마 한 줄
+  - 고객 레이아웃(`container/client/layout.tsx`)의 `.theme-client` 에 `data-theme="{기본}"`, 폰트 로딩, `DESIGN.md` 6장에 프로젝트 테마 한 줄
   - `04_DESIGN.md` 7장의 프로젝트 전용 컴포넌트(킷을 묶은 조합 · 킷에 없는 컨트롤)
   - **로고 · 앱 아이콘 · 탭 아이콘** — 고객사 것이 없으면 04_DESIGN 의 한 줄대로 (`DESIGN.md` 0장 "로고" — `public/image.png` 덮어쓰기까지)
   - 완료 기준은 기능이 아니라 이것들 — "고객 화면에서 주 색 · 모서리가 기본 테마 값", "`data-theme` 만 바꾸면 다른 테마 값", "관리자 화면은 그대로",

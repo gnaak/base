@@ -15,7 +15,7 @@ interface ConsentSheetProps {
 
 /**
  * 로그인 동의 시트 — 휴대폰은 바텀시트. 전체 동의 + 항목 줄(필수 · 선택), 필수를 다 체크해야 "동의하고 계속하기".
- * 항목은 `hooks/auth/consent.ts` 에서 고친다 (DESIGN.md 0장 "시작 · 로그인 화면").
+ * 항목은 `hooks/auth/consent.ts` 에서 고친다 (DESIGN-app.md 0장 "시작 · 로그인 화면").
  */
 const ConsentSheet = ({ open, onClose, onAgree, items = CONSENT_ITEMS, title = CONSENT_TITLE }: ConsentSheetProps) => {
   const [checked, setChecked] = useState<Record<string, boolean>>({});

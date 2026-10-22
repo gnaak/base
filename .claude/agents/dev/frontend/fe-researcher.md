@@ -13,5 +13,5 @@ tools: Read, Grep, Glob
 3. 인증이 얽힌 화면이면 AuthProvider 와 useAuth 사용처
 4. 주의해야 할 의존성
 5. 루트 `PRD/03_PAGE.md` · `PRD/04_DESIGN.md` 가 있으면 요청과 관련된 P-ID 의 행(라우트 · 대상 · F-ID · UI 패턴)과
-   그 페이지가 쓸 컴포넌트 — 고객 화면 킷(`DESIGN.md` 8장) 중 무엇 + `04_DESIGN.md` 7장의 프로젝트 전용 — 를 뽑는다.
+   그 페이지가 쓸 컴포넌트 — 고객 화면 킷(`DESIGN.md` 6장) 중 무엇 + `04_DESIGN.md` 7장의 프로젝트 전용 — 를 뽑는다.
    고객 레이아웃의 `.theme-client` 에 `data-theme` 이 이미 걸렸는지(phase 1)도 확인

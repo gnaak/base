@@ -25,7 +25,7 @@ tools: Read, Grep, Glob, Bash
 
 ## 지키는 것 (지우지 않는다)
 
-- `.env*` · `.claude/` · `PRD/` · `PROJECT.md` · `PROGRESS.md` · `DECISIONS.md` · `CLAUDE.md` · `DESIGN.md` · `README*` · `CHANGELOG.md`
+- `.env*` · `.claude/` · `PRD/` · `PROJECT.md` · `PROGRESS.md` · `DECISIONS.md` · `CLAUDE.md` · `DESIGN*.md` · `README*` · `CHANGELOG.md`
 - `backend/alembic/versions/` — 마이그레이션은 DB 기록이다. 안 쓰는 것처럼 보여도 지우지 않는다
 - `frontend/public/` (주소로만 불린다) · `deploy/` · `infra/` · `scripts/` · `.github/` · `tools/`
 - 진입점 · 설정 — `main.py` · `App.tsx` · `main.tsx` · `vite.config.*` · `tailwind.config.*` · `pyproject.toml` · `package.json` · lock 파일

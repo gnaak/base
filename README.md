@@ -83,7 +83,7 @@ node scripts/office.mjs --open # 사무실 · 끄기: node scripts/office.mjs st
 | 잠자기 · 사용 한도 | 끝날 때까지 PC 가 잠들지 않는다. 사용 한도에 걸리면 풀린 뒤 알아서 이어 간다 |
 
 **아침에 볼 것** — ① `DECISIONS.md` 맨 위 "🌙 무인 실행 결과"(phase 별 ✅ / ❌ · 🔴 사람이 정할 결정) ② 화면 `node scripts/dev.mjs --open`
-(관리자 `/admin` 은 `admin` / `1234`) ③ 고칠 게 있으면 그냥 말한다 — 다음 프로젝트에도 쓸 취향이면 [`DESIGN.md`](DESIGN.md) 0장에 쌓인다 ④ 마음에 들면 push · merge 를 요청한다
+(관리자 `/admin` 은 `admin` / `1234`) ③ 고칠 게 있으면 그냥 말한다 — 다음 프로젝트에도 쓸 취향이면 `DESIGN*.md` 0장에 쌓인다 ④ 마음에 들면 push · merge 를 요청한다
 
 | 손으로 부를 때 | 언제 |
 | --- | --- |
@@ -155,7 +155,7 @@ docs/guides/    처음 쓰는 사람용 안내 페이지
 | 인증 계약 · 무한 새로고침 · 작업 원칙 · 검증 명령 · 커밋 규칙 · 배포 주의 | [`CLAUDE.md`](CLAUDE.md) |
 | 라우터 패턴 · 응답 규약 · 레이트리밋 · 세션 무효화 · 마이그레이션 · 테스트 | [`backend/CLAUDE.md`](backend/CLAUDE.md) |
 | useAPI · 인증 상태 · 라우트 가드 · E2E | [`frontend/CLAUDE.md`](frontend/CLAUDE.md) |
-| 사람이 정한 취향 · 토큰 · UI 킷 규칙 | [`DESIGN.md`](DESIGN.md) |
+| 사람이 정한 취향 · 토큰 · UI 킷 규칙 | [`DESIGN.md`](DESIGN.md)(공통) · [`DESIGN-admin.md`](DESIGN-admin.md) · [`DESIGN-app.md`](DESIGN-app.md) · [`DESIGN-web.md`](DESIGN-web.md) |
 | 사무실 · 건물 모드 · 결재 · 설치 한 줄 | [`tools/office/README.md`](tools/office/README.md) |
 | 에이전트 · 스킬 · 훅 (받은 폴더 잠금 · 건물 확인 포함) | [`.claude/README.md`](.claude/README.md) |
 | 자동 배포 (Terraform · CI · 롤백) / 손 배포 | [`infra/README.md`](infra/README.md) / [`deploy/README.md`](deploy/README.md) |
