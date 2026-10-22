@@ -1,4 +1,4 @@
-/* 소개 페이지 (/about) — 사무실과 같은 색 · 글꼴. 다크가 기본, 사무실에서 라이트를 골랐으면 라이트 (theme.js) */
+/* 소개 페이지 (/about) — 사무실과 같은 색 · 글꼴. 다크가 기본, 위 막대의 해 · 달 버튼이나 사무실에서 라이트를 골랐으면 라이트 (같은 키, theme.js) */
 :root {
   --bg: #12141d;
   --bg-2: #171a26;
@@ -40,8 +40,9 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.65; overflow-x: hidden; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; scrollbar-width: none; } /* 메뉴로 건너뛰면 위 막대 아래로 소제목이 보이게. 스크롤바는 숨긴다 (휠 · 터치는 그대로) */
+html::-webkit-scrollbar { display: none; }
+body { margin: 0; background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.65; overflow-x: hidden; word-break: keep-all; overflow-wrap: break-word; } /* 한글은 어절 단위로 꺾는다 */
 a { color: inherit; }
 h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -0.02em; }
 p { margin: 0; }
@@ -59,6 +60,9 @@ section { width: min(1080px, 100% - 32px); margin: 0 auto; }
 .nav { display: flex; align-items: center; gap: 20px; font-size: 14px; }
 .nav a { color: var(--sub); text-decoration: none; }
 .nav .nav-cta { padding: 7px 14px; border-radius: 8px; background: var(--main); color: var(--main-text); font-weight: 600; }
+.theme-btn { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--sub); cursor: pointer; }
+.theme-btn:hover { background: var(--surface-2); color: var(--text); }
+:root[data-theme="light"] .theme-btn .i-sun, :root:not([data-theme="light"]) .theme-btn .i-moon { display: none; } /* 다크면 해 · 라이트면 달 (사무실과 같다) */
 
 /* 첫 화면 */
 .hero { position: relative; display: flex; flex-direction: column; align-items: center; gap: 22px; padding-top: 96px; text-align: center; }
@@ -72,7 +76,7 @@ section { width: min(1080px, 100% - 32px); margin: 0 auto; }
   background: linear-gradient(100deg, var(--text) 30%, var(--main-2) 50%, var(--text) 70%) 0 0 / 250% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 5s ease-in-out infinite;
 }
-.lead { color: var(--sub); font-size: clamp(16px, 2.2vw, 19px); word-break: keep-all; text-wrap: balance; } /* 데스크톱에서는 문장마다 한 줄, 좁으면 어절 단위로 고르게 */
+.lead { color: var(--sub); font-size: clamp(16px, 2.2vw, 19px); text-wrap: balance; } /* 데스크톱에서는 문장마다 한 줄, 좁으면 고르게 */
 .lead strong { display: block; margin-bottom: 6px; color: var(--text); font-weight: 600; }
 .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 22px; border-radius: 10px; font-weight: 700; text-decoration: none; transition: transform 0.15s ease; }
@@ -116,15 +120,14 @@ section { width: min(1080px, 100% - 32px); margin: 0 auto; }
 .term .later { visibility: hidden; }
 .term .caret { display: inline-block; width: 8px; height: 1.1em; margin: 0 -10px 0 2px; vertical-align: -3px; background: var(--term-text); animation: blink 1s steps(1) infinite; } /* 폭을 차지하지 않아 줄이 꺾이지 않는다 */
 
-/* 직원들이 하는 일 — 줄을 따라 빛이 지나간다 */
-.pipe { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 0; list-style: none; }
-.pipe::before { content: ""; position: absolute; top: 24px; left: 6%; right: 6%; height: 2px; background: var(--line); }
-.pipe::after {
-  content: ""; position: absolute; top: 19px; left: 6%; width: 12px; height: 12px; border-radius: 50%; background: var(--main-2);
-  box-shadow: 0 0 14px var(--main-2); animation: travel 6s ease-in-out infinite;
-}
-.pipe-step { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 44px 14px 16px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); transition: box-shadow 0.4s ease, transform 0.4s ease; }
-.pipe-step b { font-size: 17px; }
+/* 직원들이 하는 일 — 처음과 끝은 사람, 가운데 셋은 직원끼리 이어진다 (그 사이 줄만 파랗게). 지금 단계에 불이 옮겨 간다 */
+.pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 0; list-style: none; }
+.pipe-step { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); transition: box-shadow 0.4s ease, transform 0.4s ease; }
+.pipe-step + .pipe-step::before { content: ""; position: absolute; top: 26px; right: 100%; width: 12px; height: 2px; background: var(--line); } /* 앞 카드와 잇는 줄 (칩 높이) */
+.pipe-step.bot + .pipe-step.bot::before { background: var(--main); }
+.pipe-step .who { margin-bottom: 6px; padding: 0 8px; border-radius: 6px; background: color-mix(in srgb, var(--main) 18%, transparent); color: var(--main-2); font-size: 11px; font-weight: 700; line-height: 20px; }
+.pipe-step .who.me { background: color-mix(in srgb, var(--warm) 18%, transparent); color: var(--warm); }
+.pipe-step b { font-size: 17px; line-height: 1.3; }
 .pipe-step span { color: var(--sub); font-size: 13px; }
 .pipe-step.on { box-shadow: 0 0 0 2px var(--main), 0 10px 30px var(--glow); transform: translateY(-3px); }
 
@@ -168,7 +171,6 @@ section { width: min(1080px, 100% - 32px); margin: 0 auto; }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes shine { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
 @keyframes breathe { 0%, 100% { opacity: 0.75; transform: translateX(-50%) scale(1); } 50% { opacity: 1; transform: translateX(-50%) scale(1.06); } }
-@keyframes travel { 0% { left: 6%; } 50% { left: calc(94% - 12px); } 100% { left: 6%; } }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
 
@@ -176,9 +178,7 @@ section { width: min(1080px, 100% - 32px); margin: 0 auto; }
 @media (max-width: 900px) {
   .facts dl, .steps, .cards { grid-template-columns: repeat(2, 1fr); }
   .pipe { grid-template-columns: 1fr; }
-  .pipe::before { top: 6%; bottom: 6%; left: 27px; right: auto; width: 2px; height: auto; }
-  .pipe::after { left: 22px; animation-name: travel-down; }
-  .pipe-step { padding: 16px 16px 16px 52px; }
+  .pipe-step + .pipe-step::before { top: auto; right: auto; bottom: 100%; left: 34px; width: 2px; height: 12px; } /* 세로로 쌓이면 칩 아래로 잇는다 */
 }
 @media (max-width: 560px) {
   main { gap: 80px; }
@@ -188,7 +188,6 @@ section { width: min(1080px, 100% - 32px); margin: 0 auto; }
   .msg { max-width: 90%; }
   .foot { flex-direction: column; }
 }
-@keyframes travel-down { 0% { top: 6%; } 50% { top: calc(94% - 12px); } 100% { top: 6%; } }
 
 /* 움직임 줄이기를 켠 사람에게는 멈춘 그림으로 */
 @media (prefers-reduced-motion: reduce) {

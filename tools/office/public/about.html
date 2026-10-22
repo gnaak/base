@@ -63,6 +63,10 @@
       <a href="#how">시작하기</a>
       <a href="#flow">직원들이 하는 일</a>
       <a href="#faq">자주 묻는 질문</a>
+      <button type="button" class="theme-btn" id="theme-btn" title="라이트 모드로" aria-label="라이트 모드로">
+        <svg class="i-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
       <a class="nav-cta" href="/">건물에 들어가기</a>
     </nav>
   </header>
@@ -117,11 +121,11 @@
       <h2>직원들은 무엇을 하나요?</h2>
       <p class="sub">가운데 셋은 사람에게 묻지 않고 이어져요. 결정이 필요하면 멈추지 않고, 안전한 쪽 기본값으로 진행한 뒤 기록해 둬요.</p>
       <ol class="pipe">
-        <li class="pipe-step reveal"><b>말하기</b><span>대표 책상에 만들 것을</span></li>
-        <li class="pipe-step reveal"><b>/start</b><span>범위를 정하고 도구 · DB · 시크릿 준비, 테스트 통과까지</span></li>
-        <li class="pipe-step reveal"><b>/plan</b><span>리서치 5종 → 기획서 → 페이지 맵 → 화면 테마 → 단계 계획</span></li>
-        <li class="pipe-step reveal"><b>/autopilot</b><span>단계마다 구현 → 테스트 → 커밋, 마무리에 E2E · 보안 검토</span></li>
-        <li class="pipe-step reveal"><b>아침 확인</b><span>결과 화면과 사람이 정할 것(DECISIONS.md)</span></li>
+        <li class="pipe-step reveal"><small class="who me">사람</small><b>말하기</b><span>대표 책상에 만들 것을</span></li>
+        <li class="pipe-step bot reveal"><small class="who">직원</small><b>/start</b><span>범위를 정하고 도구 · DB · 시크릿 준비, 테스트 통과까지</span></li>
+        <li class="pipe-step bot reveal"><small class="who">직원</small><b>/plan</b><span>리서치 5종 → 기획서 → 페이지 맵 → 화면 테마 → 단계 계획</span></li>
+        <li class="pipe-step bot reveal"><small class="who">직원</small><b>/autopilot</b><span>단계마다 구현 → 테스트 → 커밋, 마무리에 E2E · 보안 검토</span></li>
+        <li class="pipe-step reveal"><small class="who me">사람</small><b>아침 확인</b><span>결과 화면과 사람이 정할 것(DECISIONS.md)</span></li>
       </ol>
 
       <div class="desk reveal" aria-label="대표 책상 화면 예시">

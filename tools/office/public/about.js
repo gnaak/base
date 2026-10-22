@@ -139,6 +139,21 @@ function reveal() {
   }
 }
 
+// ── 화면 밝기: 다크(기본) · 라이트. 사무실과 같은 키에 기억한다 (theme.js 가 그리기 전에 읽는다) ──
+function themeToggle() {
+  const btn = document.getElementById('theme-btn');
+  if (!btn) return;
+  const root = document.documentElement;
+  const label = () => { const tip = root.dataset.theme === 'light' ? '다크 모드로' : '라이트 모드로'; btn.title = tip; btn.setAttribute('aria-label', tip); };
+  btn.addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem('office-theme', root.dataset.theme); } catch { /* 저장소를 못 쓰면 이번 화면만 */ }
+    label();
+  });
+  label();
+}
+
+themeToggle();
 reveal();
 street();
 terminal();
