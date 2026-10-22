@@ -6,7 +6,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { cpSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, hostname, tmpdir } from 'node:os';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
@@ -507,6 +507,7 @@ const pairCodes = new Map(); // 연결 코드 -> { id, until }
 const tickets = new Map(); // 표 -> { id, project, until }
 const roomKey = (owner, project) => `${owner}:${project}`;
 const cleanProject = (v) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
+const cleanRepo = (v) => String(v ?? '').toLowerCase().replace(/[^a-z0-9._/:-]/g, '').slice(0, 120); // PC 가 알린 레포 열쇠 (github.com/owner/name)
 function roomFor(owner, project, name = '') {
   const key = roomKey(owner, project);
   if (!rooms.has(key)) rooms.set(key, { key, owner, project: { id: project, name: name || project }, pull: null, snap: null, viewers: new Set(), waits: new Map(), working: new Set(), busy: false, known: [] });
@@ -519,15 +520,27 @@ const roomState = (room) => ({ online: Boolean(room?.pull), project: room?.proje
 // 내 프로젝트 칩: 켜진 방 + PC 가 알려 준, 켰던 적 있는 프로젝트 (꺼진 것은 흐리게)
 function projectsOf(owner) {
   const list = new Map();
-  for (const r of roomsOf(owner)) for (const p of r.known) if (!list.has(p.id)) list.set(p.id, { id: p.id, name: p.name, online: false, busy: false });
-  for (const r of roomsOf(owner)) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, waiting: r.pull ? r.snap?.approvals?.length ?? 0 : 0, deletable: Boolean(r.deletable), dbs: r.project.dbs ?? [] }); // waiting: 대표를 기다리는 결재 · 질문 (칩이 깜빡인다)
-  return [...list.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
+  for (const r of roomsOf(owner)) for (const p of r.known) if (!list.has(p.id)) list.set(p.id, { id: p.id, name: p.name, online: false, busy: false, repo: p.repo ?? '' });
+  for (const r of roomsOf(owner)) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, waiting: r.pull ? r.snap?.approvals?.length ?? 0 : 0, deletable: Boolean(r.deletable), dbs: r.project.dbs ?? [], repo: r.project.repo ?? '', pc: r.project.pc ?? '' }); // waiting: 대표를 기다리는 결재 · 질문 (칩이 깜빡인다)
+  // 같은 레포를 다른 PC(집 · 회사)에서 켠 칩은 하나로 — 켜진 쪽만 보이고, 둘 다 켜져 있으면 PC 이름을 붙여 둘 다, 다 꺼져 있으면 하나.
+  // 방(일 · 대화 기록)은 PC 마다 따로다 — 칩만 묶는다
+  const groups = new Map();
+  for (const p of list.values()) { const k = p.repo || `id:${p.id}`; groups.set(k, [...(groups.get(k) ?? []), p]); }
+  const out = [];
+  for (const g of groups.values()) {
+    const on = g.filter((p) => p.online);
+    if (on.length > 1) out.push(...on.map((p) => (p.pc ? { ...p, name: `${p.name} · ${p.pc}` } : p)));
+    else out.push(on[0] ?? g[0]);
+  }
+  return out.map(({ repo, pc, ...p }) => p).sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
 }
 // PC 가 알려 준 프로젝트 정보(hello · project 소식) — 이름 · 지우기 가능 · 단계. 다른 사람 화면에도 가니 글자 · 숫자를 다듬는다
 function applyProject(room, p) {
   if (!p || typeof p !== 'object') return;
   room.project.name = cleanProject(p.name) || room.project.name;
   room.deletable = Boolean(p.deletable);
+  room.project.repo = cleanRepo(p.repo);
+  room.project.pc = cleanProject(p.pc).slice(0, 30);
   room.project.dbs = Array.isArray(p.dbs) ? p.dbs.filter((n) => typeof n === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(n)).slice(0, 5) : []; // 지우기 창에만 (주인 화면)
   const s = p.stage;
   const int = (v) => Math.max(0, Math.min(99, Math.trunc(Number(v)) || 0));
@@ -806,7 +819,7 @@ async function handleRelay(req, res, url) {
       else if (ev?.type === 'hello') {
         const same = room.snap && sameView(room.snap, ev);
         room.snap = ev;
-        if (Array.isArray(ev.projects)) room.known = ev.projects.slice(0, 30).map((p) => ({ id: String(p?.id ?? '').slice(0, 40), name: cleanProject(p?.name) })).filter((p) => p.id);
+        if (Array.isArray(ev.projects)) room.known = ev.projects.slice(0, 30).map((p) => ({ id: String(p?.id ?? '').slice(0, 40), name: cleanProject(p?.name), repo: cleanRepo(p?.repo) })).filter((p) => p.id);
         room.working = new Set(Array.isArray(ev.working) ? ev.working : []);
         room.busy = Boolean(ev.busy);
         applyProject(room, ev.project);
@@ -844,7 +857,17 @@ function projectInfo() {
     const m = readFileSync(path.join(REPO, 'PROJECT.md'), 'utf8').match(/^#\s+(?:PROJECT\s*:\s*)?(.+?)\s*$/im);
     if (m) name = m[1].slice(0, 40);
   } catch { /* 기획 전 */ }
-  return { id, name, deletable: existsSync(FROM_HUB), stage: stageOf(), dbs: dbNamesOf(REPO) };
+  return { id, name, deletable: existsSync(FROM_HUB), stage: stageOf(), dbs: dbNamesOf(REPO), repo: repoKey(), pc: hostname().slice(0, 30) };
+}
+// 같은 레포를 다른 PC 에서 켜도 건물이 칩 하나로 묶는 열쇠 — origin 주소를 github.com/owner/name 꼴로 (원격이 없으면 빈 값 · 폴더 id 로 따로)
+let repoCache = null;
+function repoKey() {
+  if (repoCache && Date.now() - repoCache.at < 60_000) return repoCache.key;
+  let url = '';
+  try { url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: REPO, encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* git 이 없거나 원격이 없다 */ }
+  const key = url.toLowerCase().replace(/^git@([^:]+):/, '$1/').replace(/^[a-z+]+:\/\//, '').replace(/^[^@/]+@/, '').replace(/\/+$/, '').replace(/\.git$/, '').slice(0, 120);
+  repoCache = { at: Date.now(), key };
+  return key;
 }
 // 그 프로젝트의 로컬 MySQL DB 이름 (/start 가 만든 셋) — backend/.env 의 local_mysql_db · test_mysql_db 와 frontend/e2e/env.ts 의 e2e DB.
 // 그 두 줄만 본다 (다른 값 · 비밀값은 꺼내지 않는다). 템플릿 기본 이름은 여러 프로젝트가 같이 쓰니 뺀다 — prepare_local 의 KEEP_DBS 와 같다
@@ -1021,7 +1044,7 @@ function knownProjects(add = false) {
       writeFileSync(PROJECTS_FILE, `${JSON.stringify(list, null, 2)}\n`);
     } catch { /* 못 적어도 붙는다 */ }
   }
-  return list.filter((p) => p?.id && (!p.path || existsSync(p.path))).map((p) => ({ id: p.id, name: p.name }));
+  return list.filter((p) => p?.id && (!p.path || existsSync(p.path))).map((p) => ({ id: p.id, name: p.name, repo: p.repo ?? '' }));
 }
 const linkQuery = () => `k=${encodeURIComponent(link.runnerKey)}&p=${link.project.id}`;
 function relayQueue(ev) {
