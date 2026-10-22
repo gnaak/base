@@ -700,16 +700,33 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .github-modal .gh-linkbtn:hover { text-decoration: underline; }
 .github-modal .gh-note.gh-bad { color: var(--bad); }
 /* 다른 레포 받아오기 창 — 내 레포 고르기 · 폴더 이름 */
-.import-modal .imp-list { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; scrollbar-width: thin; }
+/* ① 개인 · 조직 고르기 */
+.import-modal .imp-owners { display: flex; flex-direction: column; gap: 6px; }
+.import-modal .imp-owner {
+  display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding: 11px 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.import-modal .imp-owner:hover, .import-modal .imp-owner:focus-visible { outline: none; border-color: var(--ring-2); }
+.import-modal .imp-owner-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-modal .imp-owner-sub { font-size: 12px; color: var(--text-2); }
+.import-modal .imp-owner svg { color: var(--text-2); }
+/* ② 그 안의 레포 — 스크롤 없이 쪽 넘기기, 비공개는 줄 오른쪽 끝 */
+.import-modal .imp-head { display: flex; align-items: center; gap: 10px; }
+.import-modal .imp-owner-title { font-size: 13px; }
+.import-modal .imp-list { display: flex; flex-direction: column; gap: 4px; }
 .import-modal .imp-repo {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; flex: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; flex: none;
   border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
 .import-modal .imp-repo:hover { border-color: var(--ring-2); }
-.import-modal .imp-repo.on { border-color: var(--main); box-shadow: 0 0 0 1px var(--main); }
-.import-modal .imp-name { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
-.import-modal .imp-lock { padding: 1px 6px; border-radius: 9px; background: var(--panel-2); color: var(--text-2); font-style: normal; font-size: 11px; font-weight: 500; }
-.import-modal .imp-sub { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.import-modal .imp-repo.on { border-color: var(--main); }
+.import-modal .imp-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.import-modal .imp-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-modal .imp-lock { flex: none; padding: 1px 7px; border-radius: 9px; background: var(--panel-2); color: var(--text-2); font-style: normal; font-size: 11px; font-weight: 500; }
+.import-modal .imp-sub { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-modal .imp-pager { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.import-modal .imp-page { height: 30px; padding: 0 10px; font-size: 12px; }
+.import-modal .imp-page-no { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .import-modal .imp-empty { margin: 8px 0; font-size: 12px; color: var(--text-2); text-align: center; }
 .import-modal .imp-fields { display: grid; grid-template-columns: 1.6fr 1fr; gap: 6px; }
 .import-modal .imp-fields input, .import-modal .imp-search { min-width: 0; font-size: 13px; }
@@ -729,7 +746,38 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .team-modal .team-copy { flex: none; }
 .team-modal .team-fields { display: grid; grid-template-columns: 1.6fr 1fr; gap: 6px; }
 .team-modal .team-fields input { min-width: 0; font-size: 13px; }
-.team-modal .team-perm { min-width: 0; padding: 10px 12px; border: 0; border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; box-shadow: 0 0 0 1px var(--ring); }
+/* GitHub 계열 창(올리기 · 받아오기 · 팀원) 칸 — 얇은 테두리 하나, 포커스 땐 파란 선만 (두꺼운 바깥선 없이) */
+.github-modal input {
+  height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; box-shadow: none;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 13px;
+}
+.github-modal input:hover { border-color: var(--ring-2); }
+.github-modal input:focus, .github-modal input:focus-visible { outline: none; box-shadow: none; border-color: var(--main); }
+/* 커스텀 드롭다운 — 브라우저 기본 select 대신. 목록은 사용량 카드와 같은 모양 */
+.dd { position: relative; min-width: 0; }
+.dd-btn {
+  width: 100%; height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.dd-btn:hover { border-color: var(--ring-2); }
+.dd-btn:focus-visible, .dd.open .dd-btn { outline: none; border-color: var(--main); }
+.dd-btn .dd-cur { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-btn svg { flex: none; color: var(--text-2); transition: transform 0.15s ease; }
+.dd.open .dd-btn svg { transform: rotate(180deg); }
+.dd-menu { /* 불투명 — 아래 글자가 비치지 않게. 폭은 내용만큼(단추보다 좁지 않게), 오른쪽 끝에 맞춘다 */
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 100%; width: max-content; max-width: 320px;
+  display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+.dd-menu[hidden] { display: none; }
+.dd-opt {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; padding: 7px 9px;
+  border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.dd-opt:hover, .dd-opt:focus-visible { outline: none; background: var(--panel-2); }
+.dd-opt .dd-t { font-size: 13px; font-weight: 600; }
+.dd-opt .dd-s { grid-column: 1; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.dd-opt .dd-check { grid-row: 1 / span 2; grid-column: 2; color: var(--main); font-weight: 700; }
 a.gh-guide { color: var(--main); font-size: 13px; text-decoration: none; } /* 막힌 단계 안내 링크 (올리기 모달 · 설치 창) */
 a.gh-guide:hover { text-decoration: underline; }
 .ins-acts a.gh-guide { text-align: center; } /* 설치 창: 막힌 단계 안내는 '새 코드 받기' 위에 가운데로 */

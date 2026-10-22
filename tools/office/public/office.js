@@ -2676,6 +2676,7 @@ function openMeModal(first = false) {
 function applyHub() {
   const on = Boolean(hubRoom?.online); // 내 PC 사무실이 붙어 있으면 여기서 일을 맡긴다 (내 PC 로 넘어간다)
   if (hub) $('reset').disabled = !on;
+  renderGithubBtn(); // 내 PC 사무실이 붙고 떨어질 때마다
   composerMode = '';
   syncComposer(); // 채팅 칸은 서 있는 곳에 따라 (로비 채팅 · 일 맡기기)
   $('restart-btn').hidden = hub; // 건물 서버는 다시 켜지 않는다 (내 PC 사무실은 그 PC 에서)
@@ -5083,6 +5084,56 @@ async function openDocs() {
   side.querySelector('button').click(); // 첫 문서 바로 열기
 }
 
+// 커스텀 드롭다운 — 브라우저 기본 select 대신 (카드 모양 목록 · 굵은 이름 + 설명 · 고른 것에 체크 · 방향키 · Enter · Esc).
+// options: [{ value, label, short?, sub? }] — 단추엔 label · short, 목록엔 label + sub
+function dropdown(options, value, onChange, label) {
+  const wrap = el('div', 'dd');
+  const btn = el('button', 'dd-btn');
+  btn.type = 'button';
+  btn.setAttribute('aria-haspopup', 'listbox');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-label', label);
+  const menu = el('div', 'dd-menu');
+  menu.hidden = true;
+  menu.setAttribute('role', 'listbox');
+  const paint = () => {
+    const o = options.find((x) => x.value === value) ?? options[0];
+    btn.replaceChildren(el('span', 'dd-cur', o.short ? `${o.label} · ${o.short}` : o.label));
+    btn.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>');
+  };
+  const close = () => { menu.hidden = true; wrap.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
+  const open = () => {
+    menu.replaceChildren(...options.map((o) => {
+      const item = el('button', 'dd-opt');
+      item.type = 'button';
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(o.value === value));
+      item.append(el('span', 'dd-t', o.label));
+      if (o.sub) item.append(el('span', 'dd-s', o.sub));
+      if (o.value === value) item.append(el('span', 'dd-check', '✓'));
+      item.onclick = () => { value = o.value; paint(); close(); btn.focus(); onChange(o.value); };
+      return item;
+    }));
+    menu.hidden = false;
+    wrap.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+    (menu.querySelector('[aria-selected="true"]') ?? menu.firstChild)?.focus();
+  };
+  btn.onclick = () => (menu.hidden ? open() : close());
+  btn.addEventListener('keydown', (e) => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && menu.hidden) { e.preventDefault(); open(); } });
+  menu.addEventListener('keydown', (e) => {
+    const items = [...menu.children];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); } // 창은 닫지 않고 목록만
+  });
+  wrap.addEventListener('focusout', (e) => { if (!wrap.contains(e.relatedTarget)) close(); });
+  paint();
+  wrap.append(btn, menu);
+  return wrap;
+}
+
 // ── GitHub 에 올리기 ─────────────────────────────────
 // 터미널 · gh 없이 대표 책상 버튼 · 채팅으로 저장소를 만들고 올린다. 로그인은 Git 자격 관리자가 브라우저로 한 번.
 // 진행은 'github' 이벤트로 온다 (로그인 창 · 긴 푸시 때문에 /github/push 는 바로 202 를 준다). 막히면 05-github 안내를 띄운다
@@ -5096,9 +5147,9 @@ let ghResult = null; // { url } 올린 뒤 · { note } 받아온 뒤
 let ghRunning = false;
 let ghOwners = null; // [내 로그인, 조직…] — 새 저장소를 어디에 만들지 고를 때 (개인 · 조직)
 
-function renderGithubBtn() { // 내 PC 사무실이 붙어 git · 커밋이 있을 때만 보인다 (건물만 보면 숨김)
+function renderGithubBtn() { // 내 PC 사무실을 보고 있으면 늘 보인다 (건물 로비만 보면 숨김) — 옛 사무실이면 누를 때 새 단장을 안내한다
   const b = $('github-btn');
-  if (b) b.hidden = !(github?.git && github?.hasCommit);
+  if (b) b.hidden = !(github?.git || (hub && hubRoom?.online));
 }
 
 function ghGuideLink(file, text) {
@@ -5111,7 +5162,10 @@ function ghGuideLink(file, text) {
 
 function openGithub() {
   if ($('github-modal')) return;
-  if (!github?.git) { addMessage({ type: 'system', text: '내 PC 사무실이 붙어야 GitHub 에 올릴 수 있어요' }); return; }
+  if (!github?.git) { // 붙은 PC 사무실이 git 상태를 안 보낸다 = 오늘 전에 깐 옛 사무실
+    addMessage({ type: 'system', text: hub && hubRoom?.online ? '이 PC 사무실이 옛 버전이라 GitHub 기능이 아직 없어요 · 설정 톱니의 "사무실 새 단장" 을 한 번 해 주세요' : '내 PC 사무실이 붙어야 GitHub 을 쓸 수 있어요 (설정 톱니의 내 PC 연결)' });
+    return;
+  }
   const box = el('div', 'gate-modal github-modal');
   box.id = 'github-modal';
   const { head } = modalHead(box, 'GitHub', true);
@@ -5291,7 +5345,7 @@ let imp = null; // { list, note, repos, filter, pick, dir, dirTouched, steps, ru
 function openImport() {
   $('github-modal')?.remove();
   if ($('import-modal')) return;
-  imp = { list: 'doing', note: '레포 목록을 불러오는 중 · 처음이면 GitHub 로그인 창이 떠요', repos: [], filter: '', pick: '', dir: '', dirTouched: false, steps: {}, running: false, done: null };
+  imp = { list: 'doing', note: '레포 목록을 불러오는 중 · 처음이면 GitHub 로그인 창이 떠요', repos: [], me: '', owner: null, page: 0, filter: '', pick: '', dir: '', dirTouched: false, steps: {}, running: false, done: null };
   const box = el('div', 'gate-modal github-modal import-modal');
   box.id = 'import-modal';
   const { head } = modalHead(box, 'GitHub 에서 받아오기', true);
@@ -5342,30 +5396,69 @@ function renderImport() {
     body.append(actions);
     return;
   }
+  const kindOf = (o) => (o === imp.me ? '개인' : '조직');
   if (imp.list !== 'done') body.append(el('div', `gh-note${imp.list === 'failed' ? ' gh-bad' : ''}`, imp.note));
-  else {
+  else if (!imp.owner) { // ① 어디의 레포 — 개인 · 조직1 · 조직2 (개인 먼저, 조직은 최근에 올린 순)
+    const groups = new Map();
+    for (const r of imp.repos) { if (!groups.has(r.owner)) groups.set(r.owner, []); groups.get(r.owner).push(r); }
+    const owners = [...groups.keys()].sort((a, b) => (a === imp.me ? -1 : b === imp.me ? 1 : 0));
+    body.append(el('div', 'team-sec', '어디의 레포를 받을까요?'));
+    const list = el('div', 'imp-owners');
+    for (const o of owners) {
+      const b = el('button', 'imp-owner');
+      b.type = 'button';
+      b.append(el('span', 'imp-owner-name', o), el('span', 'imp-owner-sub', `${kindOf(o)} · 레포 ${groups.get(o).length}개`));
+      b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>');
+      b.onclick = () => { imp.owner = o; imp.page = 0; imp.filter = ''; renderImport(); };
+      list.append(b);
+    }
+    if (!owners.length) list.append(el('p', 'imp-empty', '받을 수 있는 레포가 없어요'));
+    body.append(list);
+  } else { // ② 그 안의 레포 — 찾기 · 스크롤 없이 쪽 넘기기
+    const PAGE = 6;
+    const head = el('div', 'imp-head');
+    const back = el('button', 'gh-linkbtn', '‹ 다른 곳');
+    back.type = 'button';
+    back.onclick = () => { imp.owner = null; imp.page = 0; imp.filter = ''; renderImport(); };
+    head.append(back, el('strong', 'imp-owner-title', `${imp.owner} · ${kindOf(imp.owner)}`));
+    const all = imp.repos.filter((r) => r.owner === imp.owner);
     const search = el('input', 'imp-search');
-    search.placeholder = `레포 찾기 · ${imp.repos.length}개`;
+    search.placeholder = `${all.length}개 중에서 찾기`;
     search.value = imp.filter;
     search.spellcheck = false;
     search.setAttribute('aria-label', '레포 찾기');
-    search.oninput = () => { imp.filter = search.value; renderImport(); };
+    search.oninput = () => { imp.filter = search.value; imp.page = 0; renderImport(); };
     const q = imp.filter.trim().toLowerCase();
-    const shown = imp.repos.filter((r) => !q || r.full.toLowerCase().includes(q) || r.desc.toLowerCase().includes(q)).slice(0, 80);
+    const hits = all.filter((r) => !q || r.name.toLowerCase().includes(q) || r.desc.toLowerCase().includes(q));
+    const pages = Math.max(1, Math.ceil(hits.length / PAGE));
+    imp.page = Math.min(imp.page, pages - 1);
     const list = el('div', 'imp-list');
-    for (const r of shown) {
+    for (const r of hits.slice(imp.page * PAGE, imp.page * PAGE + PAGE)) {
       const b = el('button', `imp-repo${imp.pick === r.full ? ' on' : ''}`);
       b.type = 'button';
-      const top = el('span', 'imp-name', r.full);
-      if (r.private) top.append(el('i', 'imp-lock', '비공개'));
-      b.append(top);
+      const main = el('span', 'imp-main');
+      main.append(el('span', 'imp-name', r.name));
       const sub = [r.desc, r.at ? ago(Date.parse(r.at)) : ''].filter(Boolean).join(' · ');
-      if (sub) b.append(el('small', 'imp-sub', sub));
+      if (sub) main.append(el('small', 'imp-sub', sub));
+      b.append(main);
+      if (r.private) b.append(el('i', 'imp-lock', '비공개')); // 오른쪽 끝
       b.onclick = () => { imp.pick = r.full; if (!imp.dirTouched) imp.dir = r.name; renderImport(); };
       list.append(b);
     }
-    if (!shown.length) list.append(el('p', 'imp-empty', q ? '맞는 레포가 없어요 · 아래에 주인/이름으로 직접 넣어도 돼요' : '받을 수 있는 레포가 없어요'));
-    body.append(search, list);
+    if (!hits.length) list.append(el('p', 'imp-empty', q ? '맞는 레포가 없어요 · 아래에 주인/이름으로 직접 넣어도 돼요' : '레포가 없어요'));
+    body.append(head, search, list);
+    if (pages > 1) {
+      const pager = el('div', 'imp-pager');
+      const step = (d, text) => {
+        const p = el('button', 'btn imp-page', text);
+        p.type = 'button';
+        p.disabled = imp.page + d < 0 || imp.page + d >= pages;
+        p.onclick = () => { imp.page += d; renderImport(); };
+        return p;
+      };
+      pager.append(step(-1, '‹ 이전'), el('span', 'imp-page-no', `${imp.page + 1} / ${pages}`), step(1, '다음 ›'));
+      body.append(pager);
+    }
   }
   const repoIn = el('input', 'imp-repo-in');
   repoIn.placeholder = '주인/이름 (예: team/app)';
@@ -5417,7 +5510,7 @@ function applyImportEvent(ev) {
     if (ev.step === 'list') {
       imp.list = ev.state;
       if (ev.note) imp.note = ev.note;
-      if (ev.state === 'done') imp.repos = ev.repos ?? [];
+      if (ev.state === 'done') { imp.repos = ev.repos ?? []; imp.me = ev.me ?? ''; }
     } else {
       imp.steps[ev.step] = { state: ev.state, note: ev.note };
       if (ev.done) { imp.done = { id: ev.id, name: ev.name, url: ev.url }; imp.running = false; }
@@ -5511,15 +5604,10 @@ function renderTeam() {
   name.setAttribute('aria-label', '추가할 GitHub 아이디');
   name.oninput = () => { team.name = name.value.trim(); renderTeam(); };
   name.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendInvite(); } };
-  const perm = el('select', 'team-perm');
-  perm.setAttribute('aria-label', '권한');
-  for (const [v, label] of [['push', '쓰기 (올리기까지)'], ['pull', '읽기 (받기만)']]) {
-    const o = el('option', '', label);
-    o.value = v;
-    o.selected = team.perm === v;
-    perm.append(o);
-  }
-  perm.onchange = () => { team.perm = perm.value; };
+  const perm = dropdown([
+    { value: 'push', label: '쓰기', short: '올리기까지', sub: '받아오기 · 올리기 둘 다' },
+    { value: 'pull', label: '읽기', short: '받기만', sub: '받아오기만 (올리기는 안 돼요)' },
+  ], team.perm, (v) => { team.perm = v; }, '권한');
   fields.append(name, perm);
   const ok = /^@?[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(team.name);
   body.append(fields);

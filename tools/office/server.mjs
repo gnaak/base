@@ -1753,6 +1753,7 @@ function startGithubRepos() {
     say({ step: 'list', state: 'doing', note: '레포 목록을 불러오는 중 · 처음이면 GitHub 로그인 창이 떠요' });
     const token = await ghToken({ interactive: true });
     if (!token) return say({ step: 'list', state: 'failed', note: 'GitHub 로그인을 못 했어요. 다시 눌러 주세요' });
+    const me = (await ghApi(token, '/user')).data?.login ?? ''; // 개인 · 조직을 나눠 보여 주려고
     const repos = [];
     for (let page = 1; page <= 3; page++) { // 최근에 올린 순으로 300개까지
       const r = await ghApi(token, `/user/repos?per_page=100&page=${page}&sort=pushed&affiliation=owner,collaborator,organization_member`);
@@ -1760,7 +1761,7 @@ function startGithubRepos() {
       repos.push(...r.data.map((x) => ({ full: x.full_name, owner: x.owner?.login ?? '', name: x.name, private: Boolean(x.private), desc: String(x.description ?? '').slice(0, 120), at: x.pushed_at ?? '' })));
       if (r.data.length < 100) break;
     }
-    say({ step: 'list', state: 'done', repos });
+    say({ step: 'list', state: 'done', repos, me });
   });
 }
 
