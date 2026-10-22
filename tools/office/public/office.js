@@ -2366,11 +2366,13 @@ const inLobbyChat = () => hub && (player.floor === LOBBY || player.floor === OUT
 function lobbyHeard(ev, backfill = false) {
   if (!backfill && !(player.floor === LOBBY || player.floor === OUT)) return;
   const mine = ev.id === me?.id;
+  if (mine && !backfill && takeSent(ev.text)) return; // 보낼 때 이미 띄웠다 (채팅 · 머리 위)
   addMessage(mine ? { type: 'chat', who: 'ceo', text: ev.text } : { type: 'lobby', name: ev.name, text: ev.text });
   if (backfill) return;
   const who = mine ? player : others.get(ev.id);
-  if (who) { who.say = ev.text.length > 40 ? `${ev.text.slice(0, 39)}…` : ev.text; who.sayUntil = performance.now() + 5000; }
+  if (who) overHead(who, ev.text);
 }
+const overHead = (who, text) => { who.say = text.length > 40 ? `${text.slice(0, 39)}…` : text; who.sayUntil = performance.now() + 5000; }; // 머리 위 말 5초
 
 // 채팅 칸: 건물에선 로비 · 밖이면 로비 채팅, 사무실 안이면 내 PC 가 붙어 있을 때만 일 맡기기
 let composerMode = '';
@@ -4122,7 +4124,7 @@ function whoTag(id, text = whoName(id)) {
   return w;
 }
 
-function addMessage(event) {
+function addMessage(event, replace = null) {
   const log = $('log');
   log.querySelector('.empty')?.remove();
   let node;
@@ -4165,9 +4167,32 @@ function addMessage(event) {
   } else {
     node = el('div', 'msg system', event.text);
   }
+  if (replace?.isConnected) { replace.replaceWith(node); return node; } // 바로 띄운 내 말을 서버가 돌려준 것으로 (직원을 부른 말이면 [이름] 이 붙는다)
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   log.append(node);
   if (atBottom || event.who === 'ceo') log.scrollTop = log.scrollHeight;
+  return node;
+}
+
+// 보낸 말은 서버 왕복을 기다리지 않고 바로 띄운다. 서버가 돌려준 같은 말은 그 자리를 바꿔 끼우기만 한다 (두 번 뜨지 않게)
+// unechoed: 아직 돌아오지 않은 내 말 — 보낸 순서대로, 같은 말이면 먼저 보낸 것부터 짝짓는다. 대화를 새로 그리면(hello · reset) 비운다
+const unechoed = [];
+function showSent(text) {
+  const item = { text, node: addMessage({ type: 'chat', who: 'ceo', text }) };
+  unechoed.push(item);
+  return item;
+}
+function takeSent(text) {
+  const i = unechoed.findIndex((s) => s.text === text);
+  return i < 0 ? null : unechoed.splice(i, 1)[0];
+}
+async function unsend(item, text, res) { // 못 보냈다 — 띄운 말풍선을 거두고, 쓰던 칸이 비어 있으면 말을 되돌려 준다
+  const i = unechoed.indexOf(item);
+  if (i < 0) return; // 서버가 이미 돌려줬다 = 갔다 (응답만 끊겼다)
+  unechoed.splice(i, 1);
+  item.node.remove();
+  if (!$('input').value) $('input').value = text;
+  addMessage({ type: 'system', text: `못 보냈어요 · ${res ? await res.text() : '서버에 닿지 않았어요'}` });
 }
 
 function showEmpty() {
@@ -4369,6 +4394,7 @@ function handle(event) {
       limits = event.limits ?? limits;
       renderLimits();
       $('log').replaceChildren();
+      unechoed.length = 0; // 아직 안 돌아온 내 말이 있었으면 history 에 있거나 곧 따로 온다
       $('approvals').replaceChildren();
       visits.clear();
       trips.clear();
@@ -4468,7 +4494,7 @@ function handle(event) {
     case 'chat':
     case 'system':
     case 'report':
-      addMessage(event);
+      addMessage(event, event.type === 'chat' && event.who === 'ceo' ? takeSent(event.text)?.node : null); // 바로 띄운 내 말이면 그 자리에
       setTimeout(() => deliverReport(event.who), 900); // 일이 끝났다는 소식(work)이 먼저 오게 조금 기다렸다가 서류를 들고 간다
       break;
     case 'qa':
@@ -4541,6 +4567,7 @@ function handle(event) {
       break;
     case 'reset':
       $('log').replaceChildren();
+      unechoed.length = 0;
       showEmpty();
       clearSteps();
       break;
@@ -4950,8 +4977,12 @@ $('composer').addEventListener('submit', async (e) => {
   showTab('desk');
   input.focus(); // 보낸 뒤에도 채팅 칸을 활성으로 — 바로 다음 말을 이어 쓸 수 있다 (걸으려면 Esc)
   if (inLobbyChat()) { // 건물의 로비 · 밖: 같이 있는 사람에게만 (Claude 에게 가지 않는다)
-    const res = await api('/say', { text, floor: player.floor });
-    if (!res.ok) addMessage({ type: 'system', text: `못 보냈어요 · ${await res.text()}` });
+    const said = text.replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 300); // 서버(lobbySay)가 다듬어 돌려줄 모양 그대로 — 돌아온 말과 짝지으려고
+    if (!said) return;
+    const mine = showSent(said);
+    overHead(player, said);
+    const res = await api('/say', { text, floor: player.floor }).catch(() => null);
+    if (!res?.ok) unsend(mine, text, res);
     return;
   }
   const ghPull = /받아|풀\s*받|pull/i.test(text);
@@ -4962,8 +4993,9 @@ $('composer').addEventListener('submit', async (e) => {
     return;
   }
   founderBusyUntil = performance.now() + 1500;
-  const res = await api('/chat', { text, scene: sceneFor() });
-  if (!res.ok) addMessage({ type: 'system', text: `못 보냈어요 · ${await res.text()}` });
+  const mine = showSent(text.slice(0, 8000)); // 서버(/chat)가 돌려줄 모양 그대로
+  const res = await api('/chat', { text, scene: sceneFor() }).catch(() => null);
+  if (!res?.ok) unsend(mine, text, res);
 });
 
 $('input').addEventListener('keydown', (e) => {
