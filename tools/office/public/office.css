@@ -753,6 +753,18 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .pc-modal .pc-ghnote.bad { color: var(--bad); }
 .pc-modal .repo-picker + .pc-ghnote { margin-top: 8px; }
 .pc-modal .pc-ghnote a.gh-linkbtn { text-decoration: none; }
+.pc-modal .pc-ghempty { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 12px; color: var(--text-2); line-height: 1.5; }
+.pc-modal .pc-ghempty strong { font-size: 13px; color: var(--text); }
+.pc-modal .pc-ghempty a.gh-linkbtn { margin-top: 2px; text-decoration: none; }
+/* 받기 링크로 처음 온 PC — 세 단계 */
+.pc-modal .pc-lead { margin: -6px 0 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
+.pc-modal .pc-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.pc-modal .pc-step { display: grid; grid-template-columns: 26px 1fr; column-gap: 12px; align-items: start; }
+.pc-modal .pc-num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--main); color: #fff; font-size: 13px; font-weight: 700; }
+.pc-modal .pc-step-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 3px; }
+.pc-modal .pc-step-body > strong, .pc-modal .pc-steps .pc-title { font-size: 14px; font-weight: 700; color: var(--text); }
+.pc-modal .pc-step-sub { font-size: 12px; color: var(--text-2); line-height: 1.5; }
+.pc-modal .pc-steps .pc-block { gap: 8px; }
 .chip.chip-add { border-style: dashed; color: var(--text-2); } /* 내 프로젝트 줄 끝 — GitHub 에서 받아오기 */
 .github-modal .gh-dot { color: var(--text-2); }
 .github-modal .gh-note.gh-good { color: var(--work); }

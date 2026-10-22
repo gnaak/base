@@ -4706,8 +4706,31 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
   const osx = ['Mac - 터미널을 열고 붙여 넣어요. 필요한 도구 설치, 템플릿 받기, 연결까지 한 번에', r.installMac];
   const [mine, other] = mac ? [osx, win] : [win, osx];
   const want = pendingRepo(); // 받기 링크로 들어왔다 — 레포 칸을 채우고 펼쳐 둔다 (줄을 복사하거나 창을 닫으면 지운다)
+  // 받기 링크로 처음 온 PC — 할 일 세 단계만 크게 보이고, 폴더 이름 · 레포 · 다른 방법은 접어 둔다
+  const linkMode = Boolean(want) && !paired && !hubRoom?.online;
   let into = box;
-  if (paired || hubRoom?.online) { // 이미 연결해 봤으면 설치 줄은 접어 둔다
+  let stepOne = null;
+  if (linkMode) {
+    head.firstChild.textContent = `${want.split('/')[1]} 받기`;
+    box.append(el('p', 'pc-lead', `${want} 를 이 PC 에 받아 내 사무실로 켜요. 아래 세 단계면 돼요`));
+    const ol = el('ol', 'pc-steps');
+    const step = (n, title, sub) => {
+      const li = el('li', 'pc-step');
+      const body = el('div', 'pc-step-body');
+      if (title) body.append(el('strong', '', title));
+      if (sub) body.append(el('span', 'pc-step-sub', sub));
+      li.append(el('span', 'pc-num', String(n)), body);
+      ol.append(li);
+      return body;
+    };
+    stepOne = step(1);
+    step(2, mac ? '터미널을 열어요' : 'PowerShell 을 열어요', mac ? '⌘ + 스페이스 → "터미널" 입력 → 엔터' : '키보드 윈도우 키 → "PowerShell" 입력 → 엔터');
+    step(3, '붙여 넣고 엔터', `${mac ? '⌘ + V' : 'Ctrl + V (또는 마우스 오른쪽 클릭)'} · 처음 PC 는 5~10분 걸려요. 중간에 GitHub 로그인 창이 뜨면 로그인해 주세요. 진행은 이 창에 보이고, 끝나면 내 사무실로 바뀌어요`);
+    box.append(ol);
+    into = el('details', 'pc-more');
+    into.append(el('summary', '', '폴더 이름 · 받을 레포 바꾸기'));
+    box.append(into);
+  } else if (paired || hubRoom?.online) { // 이미 연결해 봤으면 설치 줄은 접어 둔다
     into = el('details', 'pc-more');
     into.append(el('summary', '', '다른 프로젝트 추가'));
     into.open = Boolean(want || opts.focusRepo);
@@ -4748,14 +4771,29 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
     ghBtn.textContent = gp.list === 'done' ? (gp.open ? '목록 접기' : `GitHub · ${gp.me}`) : 'GitHub 로 고르기';
     pickBox.replaceChildren();
     if (gp.list === 'doing' || gp.list === 'failed') pickBox.append(el('div', `pc-ghnote${gp.list === 'failed' ? ' bad' : ''}`, gp.note));
-    if (gp.list === 'done' && gp.open) pickBox.append(repoPicker(gp, () => gpRender?.(), (r) => { // 고르면 접는다 — 다음은 설치 줄 복사
+    const none = gp.list === 'done' && gp.open && !gp.repos.length; // 하나도 못 받았다 — 빈 목록 대신 왜인지 · 어떻게 하는지 한 번에
+    if (none) {
+      const why = el('div', 'pc-ghempty');
+      why.append(el('strong', '', `${gp.me ? `${gp.me} 계정으로` : '내 GitHub 로'} 받을 수 있는 레포가 아직 안 보여요`),
+        el('span', '', '조직 레포는 그 조직이 이 앱을 허용해야 보여요. 레포 이름을 알면 위 칸에 직접 넣어도 받을 수 있어요 (예: team/app)'));
+      if (gp.app) {
+        const a = el('a', 'gh-linkbtn', '조직에 허용 요청하기');
+        a.href = gp.app;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.title = 'GitHub 화면에서 조직 옆 Request 를 누르면\n조직 관리자에게 허용 요청이 가요';
+        why.append(a);
+      }
+      pickBox.append(why);
+    }
+    if (gp.list === 'done' && gp.open && !none) pickBox.append(repoPicker(gp, () => gpRender?.(), (r) => { // 고르면 접는다 — 다음은 설치 줄 복사
       gp.pick = r.full;
       gp.open = false;
       repo.value = r.full;
       sync();
       gpRender?.();
     }, { size: 4 }));
-    if (gp.list === 'done' && gp.open && !gp.owner && gp.app) { // 조직이 외부 앱을 막아 두면 그 조직 레포가 안 온다 — 요청하면 조직 관리자가 허용
+    if (gp.list === 'done' && gp.open && !none && !gp.owner && gp.app) { // 조직이 외부 앱을 막아 두면 그 조직 레포가 안 온다 — 요청하면 조직 관리자가 허용
       const ask = el('div', 'pc-ghnote', '조직 레포가 안 보이면 그 조직이 이 앱을 아직 허용 안 한 거예요 · ');
       const a = el('a', 'gh-linkbtn', '조직에 허용 요청하기');
       a.href = gp.app;
@@ -4779,9 +4817,12 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
       location.href = url; // 작은 창이 막혔으면 이 창에서 — 돌아오면 연결 창을 다시 열고, 목록은 건물이 15분 기억한다
     }).catch(() => { w?.close(); gp.list = 'failed'; gp.note = '건물에 닿지 못했어요'; gpRender?.(); });
   };
-  if (gp.list !== 'done') api('/github/mylist', {}).then(async (res) => { // 15분 안에 로그인했으면 바로 목록
-    if (res.ok) ghShow(await res.json());
+  if (gp.list !== 'done') api('/github/mylist', {}).then(async (res) => { // 15분 안에 로그인했으면 바로 목록 (받기 링크로 레포가 채워져 왔으면 접어 둔다)
+    if (!res.ok) return;
+    ghShow(await res.json());
+    if (want) { gp.open = false; gpRender?.(); }
   }).catch(() => {});
+  else if (want) gp.open = false;
   let direct = null; // 켜진 내 PC 사무실이 있으면 설치 줄 없이 그 PC 가 바로 받는다 (GitHub 에서 받아오기와 같은 길)
   if (hubRoom?.online) {
     direct = el('button', 'btn main pc-direct', '켜진 내 PC 로 바로 받기');
@@ -4797,7 +4838,7 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
   into.append(nameBlock, repoBlock);
   gpRender();
   let nameTouched = false;
-  const mainCopy = block(mine[0], mine[1], !first, into);
+  const mainCopy = linkMode ? block('이 줄을 복사해요', mine[1], true, stepOne) : block(mine[0], mine[1], !first, into);
   first ??= mainCopy;
   const more = el('details', 'pc-more');
   more.append(el('summary', '', '다른 방법'));
@@ -4822,7 +4863,7 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
   if (want) repo.value = want;
   sync();
   block('템플릿 폴더가 이미 있어요 - 그 폴더에서', r.command, false, more);
-  into.append(more);
+  (linkMode ? box : into).append(more);
   box.append(el('p', 'pc-note', '코드는 10분 동안 쓸 수 있어요. 연결되면 이 창이 저절로 닫혀요'));
   if (opts.focusRepo && !want) repo.focus(); // GitHub 아이콘에서 — 받을 레포를 바로 적게
   else first.focus();
