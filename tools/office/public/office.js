@@ -3724,9 +3724,36 @@ function scheduleStats() {
 // Claude Code 사용량 — 채팅창 버튼 줄 왼쪽에 작은 원형 게이지. 12시부터 시계방향으로 쓴 만큼 찬다(세션 · 주간 중 더 많이 쓴 쪽).
 // 마우스를 올리면 "5시간 세션 N% 남음 · 주간 M% 남음"과 리셋 시각
 const RING_C = 2 * Math.PI * 8; // r=8 둘레
+let limitsPop = null; // 올리면 원 위로 뜨는 카드 (브라우저 기본 툴팁 대신 — 보기 좋게 · 위로)
+function ensureLimitsPop() {
+  if (limitsPop) return limitsPop;
+  limitsPop = el('div', 'limits-pop');
+  limitsPop.hidden = true;
+  document.body.append(limitsPop);
+  return limitsPop;
+}
+function showLimitsPop() {
+  const box = $('limits');
+  const pop = ensureLimitsPop();
+  if (!box || !pop.innerHTML) return;
+  pop.hidden = false; // 먼저 보여야 크기를 잰다
+  const r = box.getBoundingClientRect();
+  const pr = pop.getBoundingClientRect();
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - pr.width / 2, window.innerWidth - pr.width - 8));
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(r.top - pr.height - 8)}px`; // 원 위로
+}
+function hideLimitsPop() { if (limitsPop) limitsPop.hidden = true; }
 function renderLimits() {
   const box = $('limits');
   if (!box) return;
+  if (!box.dataset.pop) { // 호버 · 키보드 포커스에 카드를 띄운다 (한 번만 묶는다)
+    box.dataset.pop = '1';
+    box.addEventListener('mouseenter', showLimitsPop);
+    box.addEventListener('mouseleave', hideLimitsPop);
+    box.addEventListener('focus', showLimitsPop);
+    box.addEventListener('blur', hideLimitsPop);
+  }
   const su = limits?.session?.u;
   const wu = limits?.week?.u;
   const has = su != null || wu != null;
@@ -3738,10 +3765,16 @@ function renderLimits() {
   box.classList.toggle('warn', has && ((frac >= 0.8 && frac < 0.95) || limits?.status === 'allowed_warning'));
   box.classList.toggle('danger', has && (frac >= 0.95 || limits?.status === 'rejected'));
   box.classList.toggle('empty', !has);
-  if (!has) { box.title = 'Claude Code 사용량 — 아직 못 받았어요.\n이 사무실을 다시 켜면(↻) 세션 · 주간 사용량이 차요.'; return; }
+  const pop = ensureLimitsPop();
+  if (!has) {
+    pop.innerHTML = `<div class="lp-title">Claude Code 사용량</div><div class="lp-muted">아직 못 받았어요. 이 사무실을 다시 켜면(↻) 세션 · 주간 사용량이 차요.</div>`;
+    return;
+  }
   const left = (x) => (x?.u != null ? `${Math.round((1 - x.u) * 100)}% 남음` : '—');
-  const when = (x) => { if (!x?.resetsAt) return ''; const d = new Date(x.resetsAt * 1000); return ` · ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 리셋`; };
-  box.title = `Claude Code 사용량\n5시간 세션 ${left(limits?.session)}${when(limits?.session)}\n주간 ${left(limits?.week)}${when(limits?.week)}`;
+  const when = (x) => { if (!x?.resetsAt) return ''; const d = new Date(x.resetsAt * 1000); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 리셋`; };
+  const row = (label, x) => `<div class="lp-row"><span>${label}</span><strong>${left(x)}</strong><small>${when(x)}</small></div>`;
+  pop.innerHTML = `<div class="lp-title">Claude Code 사용량</div>${row('5시간 세션', limits?.session)}${row('주간', limits?.week)}`;
+  if (!pop.hidden) showLimitsPop(); // 떠 있는 동안 값이 바뀌면 위치를 다시 잡는다
 }
 
 function renderStats() {
@@ -4727,18 +4760,26 @@ $('input').addEventListener('focus', () => keys.clear());
 
 // 보내기 단추 — Claude Code 처럼 ▷(보내기) ↔ ■(중지) 하나로. 일하는 중엔 ■ 를 누르면 멈추고, 엔터는 언제나 보낸다(큐에 쌓인다)
 const ICON_SEND = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-const ICON_STOP = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>';
+const ICON_STOP = '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="2" fill="currentColor"/></svg>';
+const ICON_WAIT = '<i class="btn-spin" aria-hidden="true"></i>';
+let stopping = false; // ■ 를 눌러 멈추는 중 — 서버 왕복(1~2초) 동안 바로 스피너를 보여 준다
 function renderSendBtn() {
   const b = $('send');
   if (!b) return;
-  b.innerHTML = busy ? ICON_STOP : ICON_SEND;
+  if (!busy) stopping = false;
+  b.innerHTML = stopping ? ICON_WAIT : busy ? ICON_STOP : ICON_SEND;
   b.classList.toggle('stopping', busy);
-  b.title = busy ? '중지' : '보내기';
-  b.setAttribute('aria-label', busy ? '중지' : '보내기');
+  b.disabled = stopping;
+  b.title = stopping ? '멈추는 중…' : busy ? '중지' : '보내기';
+  b.setAttribute('aria-label', b.title);
 }
-$('send').addEventListener('click', () => {
-  if (busy) api('/stop'); // 일하는 중엔 중지
-  else $('composer').requestSubmit(); // 아니면 보낸다
+$('send').addEventListener('click', async () => {
+  if (!busy) { $('composer').requestSubmit(); return; } // 아니면 보낸다
+  stopping = true; // 누르는 즉시 스피너 (busy=false 가 오면 ↑ 로 돌아간다)
+  renderSendBtn();
+  const res = await api('/stop').catch(() => null);
+  if (!res || !res.ok) { stopping = false; renderSendBtn(); return; } // 못 멈췄으면 다시 ■
+  setTimeout(() => { if (stopping && busy) { stopping = false; renderSendBtn(); } }, 6000); // 6초 뒤에도 안 멈추면 다시 ■ (재시도)
 });
 
 $('composer').addEventListener('submit', async (e) => {
