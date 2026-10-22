@@ -5064,7 +5064,8 @@ $('scene').addEventListener('mousemove', (e) => {
   const monitor = devMonitorAt(p.x, p.y);
   const docs = docsAt(p.x, p.y);
   $('scene').style.cursor = phoneAt(p.x, p.y) || monitor || docs ? 'pointer' : '';
-  $('scene').title = docs ? '기획 서류 보기' : !monitor ? '' : devServer.up ? `만든 화면 열기 · localhost:${devServer.web}` : '만든 화면 켜기 (개발 서버)';
+  const tip = docs ? '기획 서류 보기' : !monitor ? '' : devServer.up ? `만든 화면 열기 · localhost:${devServer.web}` : '만든 화면 켜기 (개발 서버)';
+  if (($('scene').dataset.tip ?? '') !== tip) $('scene').title = tip; // 바뀔 때만 — 비우면 말풍선도 내려간다 (tipFromTitle)
 });
 $('scene').addEventListener('mouseleave', () => setHover(null));
 // ── 층 탭: 외부 · 로비 · 사무실 ─────────────────────────
@@ -5894,21 +5895,36 @@ function showTip(target) {
   if (rest.length) tipEl.replaceChildren(el('div', 'tip-title', title), el('div', 'tip-sub', rest.join('\n')));
   else tipEl.textContent = text;
   tipEl.hidden = false;
-  const r = target.getBoundingClientRect();
+  placeTip(target);
+}
+// 캔버스(사무실 화면) 위의 말풍선은 마우스를 따라간다 — 캔버스 전체의 가운데가 아니라 가리킨 물건 옆에
+let mouseAt = { x: 0, y: 0 };
+function placeTip(target) {
+  const r = target.tagName === 'CANVAS'
+    ? { left: mouseAt.x, width: 0, top: mouseAt.y - 8, bottom: mouseAt.y + 18 }
+    : target.getBoundingClientRect();
   const tr = tipEl.getBoundingClientRect();
   const left = Math.max(8, Math.min(r.left + r.width / 2 - tr.width / 2, window.innerWidth - tr.width - 8));
   const below = r.bottom + 6 + tr.height <= window.innerHeight - 4;
   tipEl.style.left = `${Math.round(left)}px`;
   tipEl.style.top = `${Math.round(below ? r.bottom + 6 : r.top - tr.height - 6)}px`;
 }
+document.addEventListener('mousemove', (e) => {
+  mouseAt = { x: e.clientX, y: e.clientY };
+  if (tipFor?.tagName === 'CANVAS' && tipEl && !tipEl.hidden) placeTip(tipFor);
+}, { passive: true });
 const hideTip = () => { tipFor = null; if (tipEl) tipEl.hidden = true; };
 const tipFromTitle = (n) => { // 기본 툴팁 → 우리 말풍선. 아이콘만 있는 단추는 읽어 주는 이름(aria-label)으로도 남긴다
   const v = n.getAttribute('title');
   n.removeAttribute('title');
-  if (!v) return;
+  if (!v) { // 글을 비웠다 (캔버스에서 그 물건을 벗어났다) — 말풍선도 내린다
+    delete n.dataset.tip;
+    if (tipFor === n) hideTip();
+    return;
+  }
   n.dataset.tip = v;
-  if (!n.hasAttribute('aria-label') && !n.textContent.trim()) n.setAttribute('aria-label', v);
-  if (tipFor === n) showTip(n); // 떠 있는 중에 글이 바뀌었다
+  if (n.tagName !== 'CANVAS' && !n.hasAttribute('aria-label') && !n.textContent.trim()) n.setAttribute('aria-label', v);
+  if (tipFor === n || n.matches(':hover')) showTip(n); // 떠 있는 중에 글이 바뀌었다 · 마우스가 올라가 있는 동안 생겼다(캔버스)
 };
 new MutationObserver((list) => {
   for (const m of list) {
