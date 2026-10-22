@@ -4534,6 +4534,8 @@ async function connect() {
 }
 
 // 설치 진행 — 설치 줄(install.ps1 · install.sh) · connect 가 단계마다 건물에 알린 것. 내 캐릭터가 상자를 들고 길을 따라 걷는다
+// 설치가 막힌 단계의 안내 (docs/guides) — 공구함 · Claude · 도면은 따라 하기 안내가 있다 (뒤 단계는 건물 연결이라 안내가 아니라 코드 다시 받기)
+const INSTALL_GUIDE = { tools: '02-tools.html', claude: '00-claude-code.html', template: '01-get-template.html' };
 const INSTALL_STEPS = [
   ['tools', '공구함 챙기기', 'git · Node.js'],
   ['claude', 'Claude Code 모셔 오기', ''],
@@ -4604,6 +4606,8 @@ function renderInstall() {
   const acts = panel.querySelector('.ins-acts');
   acts.replaceChildren();
   if (failed) {
+    const guide = INSTALL_GUIDE[failed[0]];
+    if (guide) acts.append(ghGuideLink(guide, `${failed[1]} 안내`)); // 막힌 단계의 따라 하기 안내
     const again = el('button', 'btn main', '새 코드 받기');
     again.type = 'button';
     again.onclick = () => { install.closed = true; clearInterval(box.walkTimer); box.remove(); openPcModal(); };

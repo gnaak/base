@@ -569,6 +569,7 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .pc-modal .ins-step.doing .ins-icon::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--work); border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
 .pc-modal .ins-note { grid-column: 2; font-size: 12px; font-weight: 400; color: var(--sub); overflow-wrap: anywhere; }
 .pc-modal .ins-step.failed .ins-note { color: var(--bad); }
+.pc-modal .ins-acts { display: flex; flex-direction: column; gap: 8px; }
 .pc-modal .ins-acts:empty { display: none; }
 .pc-modal .ins-acts .btn { width: 100%; }
 #pc-btn.on { box-shadow: inset 0 -2px 0 var(--good, #3f9d5a); }
@@ -680,8 +681,9 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .github-modal .gh-step.failed .gh-sub { color: var(--bad); }
 .github-modal .gh-done { font-size: 13px; }
 .github-modal .gh-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
-.github-modal a.gh-guide { color: var(--main); font-size: 13px; text-decoration: none; }
-.github-modal a.gh-guide:hover { text-decoration: underline; }
+a.gh-guide { color: var(--main); font-size: 13px; text-decoration: none; } /* 막힌 단계 안내 링크 (올리기 모달 · 설치 창) */
+a.gh-guide:hover { text-decoration: underline; }
+.ins-acts a.gh-guide { text-align: center; } /* 설치 창: 막힌 단계 안내는 '새 코드 받기' 위에 가운데로 */
 .gate-modal .gate-x { display: grid; place-items: center; width: 28px; height: 28px; margin: -6px -8px 0 0; padding: 0; border: 0; background: transparent; color: var(--sub); cursor: pointer; }
 .gate-modal .gate-x:focus-visible { outline: none; } /* 닫기는 테두리 · 배경 없이 아이콘만 */
 .gate-modal p { margin: 0; font-size: 13px; color: var(--sub); }
