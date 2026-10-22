@@ -4834,7 +4834,7 @@ try { theme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } 
 function applyTheme() { // 아이콘은 CSS 가 바꾼다 (다크면 해 · 라이트면 달)
   document.documentElement.dataset.theme = theme;
   const tip = theme === 'light' ? '다크 모드로' : '라이트 모드로';
-  $('theme-btn').title = tip;
+  $('theme-btn').dataset.tip = tip;
   $('theme-btn').setAttribute('aria-label', tip);
 }
 applyTheme();
@@ -5281,6 +5281,29 @@ $('admin-members').addEventListener('click', () => openMembers());
 setAdminFolded(store.get('office.admin.folded') === '1');
 $('settings-btn').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(); });
 document.addEventListener('click', (e) => { if (!e.target.closest?.('#settings-menu')) closeSettings(); });
+
+// 커스텀 호버 말풍선 — 브라우저 기본 툴팁(title) 대신 (우측 위 아이콘 줄 등 data-tip 가 붙은 것). 위 줄 아이콘은 아래로 뜬다
+let tipEl = null;
+function showTip(target) {
+  const text = target.dataset.tip;
+  if (!text) return;
+  if (!tipEl) { tipEl = el('div', 'tip'); tipEl.hidden = true; document.body.append(tipEl); }
+  tipEl.textContent = text;
+  tipEl.hidden = false;
+  const r = target.getBoundingClientRect();
+  const tr = tipEl.getBoundingClientRect();
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - tr.width / 2, window.innerWidth - tr.width - 8));
+  tipEl.style.left = `${Math.round(left)}px`;
+  tipEl.style.top = `${Math.round(r.bottom + 6)}px`;
+}
+const hideTip = () => { if (tipEl) tipEl.hidden = true; };
+for (const t of document.querySelectorAll('[data-tip]')) {
+  t.addEventListener('mouseenter', () => showTip(t));
+  t.addEventListener('mouseleave', hideTip);
+  t.addEventListener('focus', () => showTip(t));
+  t.addEventListener('blur', hideTip);
+  t.addEventListener('click', hideTip); // 누르면 숨긴다 (메뉴 · 창이 뜰 때 걸리적거리지 않게)
+}
 setInterval(sendPresence, 150);
 clearSteps();
 
