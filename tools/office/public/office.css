@@ -666,7 +666,7 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .gate-modal .gate-head { display: flex; align-items: center; justify-content: space-between; }
 .gate-modal strong { font-size: 15px; }
 /* GitHub 에 올리기 창 */
-.gate-modal.github-modal { width: min(440px, 94%); gap: 12px; }
+.gate-modal.github-modal { width: min(540px, 94%); gap: 12px; }
 .github-modal .gh-body { display: flex; flex-direction: column; gap: 10px; }
 .github-modal .gh-where { font-size: 13px; color: var(--text); }
 .github-modal .gh-note { font-size: 12px; color: var(--text-2); }
@@ -677,7 +677,7 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .github-modal .gh-step.done .gh-mark { color: var(--work); }
 .github-modal .gh-step.failed .gh-mark { color: var(--bad); }
 .github-modal .gh-step .gh-label { color: var(--text); }
-.github-modal .gh-step .gh-sub { color: var(--text-2); margin-left: auto; text-align: right; max-width: 230px; overflow-wrap: anywhere; }
+.github-modal .gh-step .gh-sub { color: var(--text-2); margin-left: auto; text-align: right; max-width: 320px; overflow-wrap: anywhere; }
 .github-modal .gh-step.failed .gh-sub { color: var(--bad); }
 .github-modal .gh-done { font-size: 13px; }
 .github-modal .gh-pick { display: flex; flex-direction: column; gap: 8px; }
