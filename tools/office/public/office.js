@@ -2860,7 +2860,7 @@ function renderProjectBar() {
   bar.hidden = !hub || !myProjects.length;
   bar.replaceChildren(el('span', 'pb-label', '내 프로젝트'));
   for (const p of myProjects) {
-    const b = el('button', `chip${p.id === myProject && hubRoom?.online ? ' active' : ''}${p.online ? '' : ' off'}${p.waiting ? ' waiting' : ''}`, p.name);
+    const b = el('button', `chip${p.id === myProject && hubRoom?.online ? ' active' : ''}${p.online ? '' : ' off'}${p.waiting ? ' waiting' : ''}`, p.where ? `${p.name} · ${p.where}` : p.name); // where: 같은 레포를 PC 두 대에서 켰을 때 PC 이름
     b.type = 'button';
     if (p.busy) b.append(el('i', 'pb-dot'));
     b.title = p.waiting ? `결재 · 질문 ${p.waiting}건이 대표님을 기다려요` : p.online ? (p.busy ? '일하는 중' : '켜져 있어요') : '꺼져 있어요 - 그 프로젝트 폴더에서 node scripts/office.mjs 로 사무실을 켜면 붙어요';

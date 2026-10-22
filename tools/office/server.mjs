@@ -524,14 +524,15 @@ function projectsOf(owner) {
   const live = roomsOf(owner).filter((r) => r.pull);
   for (const r of live) for (const p of r.known) if (!list.has(p.id)) list.set(p.id, { id: p.id, name: p.name, online: false, busy: false, repo: p.repo ?? '' });
   for (const r of live) list.set(r.project.id, { id: r.project.id, name: r.project.name, online: Boolean(r.pull), busy: r.busy || r.working.size > 0, waiting: r.pull ? r.snap?.approvals?.length ?? 0 : 0, deletable: Boolean(r.deletable), dbs: r.project.dbs ?? [], repo: r.project.repo ?? '', pc: r.project.pc ?? '' }); // waiting: 대표를 기다리는 결재 · 질문 (칩이 깜빡인다)
-  // 같은 레포를 다른 PC(집 · 회사)에서 켠 칩은 하나로 — 켜진 쪽만 보이고, 둘 다 켜져 있으면 PC 이름을 붙여 둘 다, 다 꺼져 있으면 하나.
-  // 방(일 · 대화 기록)은 PC 마다 따로다 — 칩만 묶는다
+  // 같은 레포 · 같은 이름을 다른 PC(집 · 회사)에서 켠 칩은 하나로 — 켜진 쪽만 보이고, 둘 다 켜져 있으면 둘 다(where: PC 이름), 다 꺼져 있으면 하나.
+  // 이름까지 보는 건 템플릿을 git 으로 받아 /start 전이라 origin 이 템플릿인 서로 다른 폴더를 묶지 않으려고. 방(일 · 대화 기록)은 PC 마다 따로다 — 칩만 묶는다.
+  // PC 이름은 name 에 붙이지 않는다 — 지우기 확인은 원래 이름으로 한다 (화면이 칩 글자에만 붙인다)
   const groups = new Map();
-  for (const p of list.values()) { const k = p.repo || `id:${p.id}`; groups.set(k, [...(groups.get(k) ?? []), p]); }
+  for (const p of list.values()) { const k = p.repo ? `${p.repo}|${p.name}` : `id:${p.id}`; groups.set(k, [...(groups.get(k) ?? []), p]); }
   const out = [];
   for (const g of groups.values()) {
     const on = g.filter((p) => p.online);
-    if (on.length > 1) out.push(...on.map((p) => (p.pc ? { ...p, name: `${p.name} · ${p.pc}` } : p)));
+    if (on.length > 1) out.push(...on.map((p) => ({ ...p, where: p.pc })));
     else out.push(on[0] ?? g[0]);
   }
   return out.map(({ repo, pc, ...p }) => p).sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
