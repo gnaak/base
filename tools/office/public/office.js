@@ -5139,7 +5139,7 @@ function renderGithub() {
     where.append(el('span', '', '저장소 · '));
     const a = el('a', 'gh-guide', g.repoUrl.replace('https://github.com/', ''));
     a.href = g.repoUrl; a.target = '_blank'; a.rel = 'noopener';
-    const invite = el('button', 'gh-linkbtn gh-team', '팀원 초대'); // 기획자 등을 이 레포 협업자로
+    const invite = el('button', 'gh-linkbtn gh-team', '팀원 추가'); // 기획자 등을 이 레포 협업자로
     invite.type = 'button';
     invite.onclick = openTeam;
     where.append(a, el('span', 'gh-dot', ' · '), invite);
@@ -5425,15 +5425,15 @@ function goImported() {
 // 기획자 같은 팀원을 이 프로젝트 레포의 협업자로 — 레포 단위라 그 레포에만 권한이 생긴다. GitHub 가 초대 메일을 보내고, 수락하면
 // 그 사람이 건물 '내 PC 연결' 의 GitHub 레포 칸으로 받아간다. 진행은 'ghteam' 이벤트로
 const ROLE_NAME = { admin: '관리자', maintain: '관리', write: '쓰기', push: '쓰기', triage: '분류', read: '읽기', pull: '읽기' };
-let team = null; // { list, note, collabs, invites, name, perm, sending, result }
+let team = null; // { list, note, collabs, invites, members, name, perm, sending, result }
 
 function openTeam() {
   $('github-modal')?.remove();
   if ($('team-modal')) return;
-  team = { list: 'doing', note: '팀원 목록을 불러오는 중', collabs: [], invites: [], name: '', perm: 'push', sending: false, result: null };
+  team = { list: 'doing', note: '팀원 목록을 불러오는 중', collabs: [], invites: [], members: [], name: '', perm: 'push', sending: '', result: null };
   const box = el('div', 'gate-modal github-modal team-modal');
   box.id = 'team-modal';
-  const { head } = modalHead(box, '팀원 초대', true);
+  const { head } = modalHead(box, '팀원 추가', true);
   box.append(head, el('div', 'gh-body'));
   $('stage-wrap').append(box);
   renderTeam();
@@ -5468,14 +5468,30 @@ function renderTeam() {
       list.append(row);
     }
     body.append(list);
+    // 레포 주인 조직의 멤버 중 아직 권한이 없는 사람 — 누르면 바로 추가 (수락 없음)
+    const has = new Set([...team.collabs, ...team.invites].map((u) => u.login.toLowerCase()));
+    const free = team.members.filter((m) => !has.has(m.toLowerCase()));
+    if (free.length) {
+      body.append(el('div', 'team-sec', `${repo.split('/')[0]} 조직 멤버 · 누르면 바로 추가돼요 (수락 없음)`));
+      const mlist = el('div', 'team-members');
+      for (const m of free) {
+        const b = el('button', 'btn team-add', team.sending === m ? `${m} 추가하는 중…` : `＋ ${m}`);
+        b.type = 'button';
+        b.disabled = Boolean(team.sending);
+        b.onclick = () => sendInvite(m);
+        mlist.append(b);
+      }
+      body.append(mlist);
+    }
+    body.append(el('div', 'team-sec', team.members.length ? '조직 밖 사람 · 아이디로 초대 (본인이 수락해야 해요)' : '팀원 GitHub 아이디로 추가'));
   }
   const fields = el('div', 'imp-fields team-fields');
   const name = el('input', 'team-name');
-  name.placeholder = '팀원 GitHub 아이디';
+  name.placeholder = 'GitHub 아이디';
   name.value = team.name;
   name.spellcheck = false;
   name.autocomplete = 'off';
-  name.setAttribute('aria-label', '팀원 GitHub 아이디');
+  name.setAttribute('aria-label', '추가할 GitHub 아이디');
   name.oninput = () => { team.name = name.value.trim(); renderTeam(); };
   name.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendInvite(); } };
   const perm = el('select', 'team-perm');
@@ -5491,26 +5507,26 @@ function renderTeam() {
   const ok = /^@?[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(team.name);
   body.append(fields);
   if (team.result) body.append(el('div', `gh-note${team.result.ok ? ' gh-good' : ' gh-bad'}`, team.result.note));
-  else body.append(el('div', 'gh-note', `수락하면 그 팀원이 건물 '내 PC 연결' 의 GitHub 레포 칸에 ${repo} 를 넣어 받아가요`));
+  else body.append(el('div', 'gh-note', `추가된 팀원은 건물 '내 PC 연결' 의 GitHub 레포 칸에 ${repo} 를 넣어 받아가요`));
   const actions = el('div', 'gh-actions');
-  const go = el('button', 'btn main', team.sending ? '보내는 중…' : '초대');
+  const go = el('button', 'btn main', team.sending && team.sending === team.name ? '추가하는 중…' : '추가');
   go.type = 'button';
-  go.disabled = team.sending || !ok;
-  go.onclick = sendInvite;
+  go.disabled = Boolean(team.sending) || !ok;
+  go.onclick = () => sendInvite();
   actions.append(ghGuideLink('05-github.html', 'GitHub 안내'), go);
   body.append(actions);
   if (refocus != null) { const n = body.querySelector('input.team-name'); n.focus(); n.setSelectionRange(refocus, refocus); }
 }
 
-async function sendInvite() {
-  if (!team || team.sending || !team.name) return;
-  team.sending = true;
+async function sendInvite(login = team?.name) { // login: 조직 멤버 단추 — 없으면 아이디 칸
+  if (!team || team.sending || !login) return;
+  team.sending = login;
   team.result = null;
   renderTeam();
-  const res = await api('/github/team', { username: team.name, permission: team.perm });
+  const res = await api('/github/team', { username: login, permission: team.perm });
   if (!res.ok) {
-    team.sending = false;
-    team.result = { ok: false, note: res.status === 404 ? OLD_OFFICE : await res.text().catch(() => '초대하지 못했어요') };
+    team.sending = '';
+    team.result = { ok: false, note: res.status === 404 ? OLD_OFFICE : await res.text().catch(() => '추가하지 못했어요') };
     renderTeam();
   }
 }
@@ -5518,15 +5534,15 @@ async function sendInvite() {
 function applyTeamEvent(ev) {
   if (!team) return;
   if (ev.step === 'invite' && ev.state !== 'doing') {
-    team.sending = false;
+    if (ev.state === 'done' && team.sending === team.name) team.name = '';
+    team.sending = '';
     team.result = { ok: ev.state === 'done', note: ev.note };
-    if (ev.state === 'done') team.name = '';
   }
   if (ev.step === 'list') {
     team.list = ev.state;
     if (ev.note) team.note = ev.note;
-    if (ev.state === 'done') { team.collabs = ev.collabs ?? []; team.invites = ev.invites ?? []; }
-    if (ev.state === 'failed') team.sending = false;
+    if (ev.state === 'done') { team.collabs = ev.collabs ?? []; team.invites = ev.invites ?? []; team.members = ev.members ?? []; }
+    if (ev.state === 'failed') team.sending = '';
   }
   renderTeam();
 }

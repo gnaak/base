@@ -1783,9 +1783,9 @@ function startGithubImport(body = {}) {
   });
 }
 
-// 레포에 팀원 초대 — 기획자 같은 팀원을 이 프로젝트 레포의 협업자로 (레포 단위 · 조직 멤버로 넣지 않는다 — 그건 조직 관리 권한이 따로 필요).
-// 대표의 GitHub 로그인(GCM)으로, 레포 관리자만 된다. GitHub 가 초대 메일 · 알림을 보내고, 받은 사람이 수락하면 받아갈 수 있다.
-// username 이 없으면 목록만 (협업자 · 수락 기다리는 초대). 진행은 'ghteam' 이벤트로
+// 레포에 팀원 추가 — 기획자 같은 팀원을 이 프로젝트 레포의 협업자로 (레포 단위 · 조직 멤버로 넣지 않는다 — 그건 조직 관리 권한이 따로 필요).
+// 대표의 GitHub 로그인(GCM)으로, 레포 관리자만 된다. 레포 주인 조직의 멤버면 바로 권한이 생기고(GitHub 204, 수락 없음),
+// 조직 밖 사람이면 GitHub 가 초대 메일을 보내 본인이 수락해야 한다(201). username 이 없으면 목록만 (협업자 · 대기 초대 · 조직 멤버). 진행은 'ghteam' 이벤트로
 const GH_USER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 function startGithubTeam(body = {}) {
   const full = githubInfo().repoUrl?.match(/github\.com\/([^/]+\/[^/]+)$/)?.[1];
@@ -1797,22 +1797,32 @@ function startGithubTeam(body = {}) {
   return githubBusy() ?? githubTask('team', async () => {
     const token = await ghToken({ interactive: true });
     if (!token) return say({ step: username ? 'invite' : 'list', state: 'failed', note: 'GitHub 로그인을 못 했어요. 다시 눌러 주세요' });
+    const collabsOf = async () => {
+      const c = await ghApi(token, `/repos/${full}/collaborators?per_page=100`);
+      return c.ok && Array.isArray(c.data) ? c.data : null;
+    };
     if (username) {
-      say({ step: 'invite', state: 'doing', note: `${username} 에게 초대 보내는 중` });
-      const r = await ghApi(token, `/repos/${full}/collaborators/${username}`, { method: 'PUT', body: JSON.stringify({ permission }) });
-      const note = r.status === 201 ? `${username} 에게 초대를 보냈어요 · GitHub 메일 · 알림에서 수락하면 받아갈 수 있어요`
-        : r.status === 204 ? `${username} 은(는) 이미 협업자예요`
-        : r.status === 404 ? `${username} 이라는 GitHub 아이디를 찾지 못했어요`
-        : r.status === 403 ? '이 레포의 관리자만 초대할 수 있어요'
-        : `초대하지 못했어요 (${r.status} · ${r.data?.message ?? ''})`;
-      say({ step: 'invite', state: r.status === 201 || r.status === 204 ? 'done' : 'failed', note });
+      say({ step: 'invite', state: 'doing', note: `${username} 추가하는 중` });
+      const before = await collabsOf();
+      if (before?.some((u) => u.login.toLowerCase() === username.toLowerCase())) say({ step: 'invite', state: 'done', note: `${username} 은(는) 이미 이 레포에 권한이 있어요` });
+      else {
+        const r = await ghApi(token, `/repos/${full}/collaborators/${username}`, { method: 'PUT', body: JSON.stringify({ permission }) });
+        const note = r.status === 204 ? `${username} 을(를) 바로 추가했어요 · 조직 멤버라 수락 없이 지금 받아갈 수 있어요`
+          : r.status === 201 ? `${username} 에게 초대를 보냈어요 · 조직 밖이라 GitHub 메일 · 알림에서 본인이 수락해야 받아갈 수 있어요`
+          : r.status === 404 ? `${username} 이라는 GitHub 아이디를 찾지 못했어요`
+          : r.status === 403 ? '이 레포의 관리자만 추가할 수 있어요'
+          : `추가하지 못했어요 (${r.status} · ${r.data?.message ?? ''})`;
+        say({ step: 'invite', state: r.status === 201 || r.status === 204 ? 'done' : 'failed', note });
+      }
     }
-    const [c, i] = await Promise.all([ghApi(token, `/repos/${full}/collaborators?per_page=100`), ghApi(token, `/repos/${full}/invitations?per_page=100`)]);
-    if (!c.ok) return say({ step: 'list', state: 'failed', note: c.status === 403 || c.status === 404 ? '협업자 목록은 레포 관리자만 볼 수 있어요' : `목록을 못 받았어요 (${c.status})` });
+    const owner = full.split('/')[0];
+    const [collabs, i, m] = await Promise.all([collabsOf(), ghApi(token, `/repos/${full}/invitations?per_page=100`), ghApi(token, `/orgs/${owner}/members?per_page=100`)]);
+    if (!collabs) return say({ step: 'list', state: 'failed', note: '협업자 목록은 레포 관리자만 볼 수 있어요' });
     say({
       step: 'list', state: 'done',
-      collabs: (Array.isArray(c.data) ? c.data : []).map((u) => ({ login: u.login, role: u.role_name ?? '' })),
+      collabs: collabs.map((u) => ({ login: u.login, role: u.role_name ?? '' })),
       invites: (Array.isArray(i.data) ? i.data : []).map((v) => ({ login: v.invitee?.login ?? '', role: v.permissions ?? '' })),
+      members: m.ok && Array.isArray(m.data) ? m.data.map((u) => u.login) : [], // 레포 주인이 조직이면 그 멤버 — 바로 추가할 수 있다 (개인 레포면 빈 목록)
     });
   });
 }
