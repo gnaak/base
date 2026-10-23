@@ -294,18 +294,15 @@ const Calendar = ({
       "0",
     )}-${String(d.getDate()).padStart(2, "0")}`;
 
-  /** 날짜 또는 placeholder */
-  const formatOrStartPlaceholder = (d: Date | null) =>
-    d ? format(d) : "2026-01-01";
-
-  const formatOrEndPlaceholder = (d: Date | null) =>
-    d ? format(d) : "2026-12-31";
-
-  /** 인풋 박스에 표시될 텍스트 */
-  const displayText = () =>
-    single
-      ? (start ? format(start) : "날짜 선택")
-      :`${formatOrStartPlaceholder(start)} ~ ${formatOrEndPlaceholder(end)}`;
+  /**
+   * 인풋 박스에 표시될 텍스트 — 비었으면 "날짜 선택" · "기간 선택".
+   * 빈 칸에 예시 날짜를 흐리게 두지 않는다 (고른 적 없는 값이 들어간 것처럼 보인다)
+   */
+  const displayText = () => {
+    if (single) return start ? format(start) : "날짜 선택";
+    if (!start && !end) return "기간 선택";
+    return `${start ? format(start) : "시작일"} ~ ${end ? format(end) : "종료일"}`;
+  };
 
   // 날짜 하나면 칸을 그만큼 좁힌다
   const inputClass = single
@@ -369,9 +366,7 @@ const Calendar = ({
           <CalendarIcon className={`${sizeStyles.icon} text-text-disabled`} />
         )}
         <span
-          className={`flex-1 text-center whitespace-nowrap
-          ${!start && !end && "text-text-placeholder"}
-          `}
+          className={`flex-1 text-center whitespace-nowrap ${!start && !end ? "text-text-placeholder" : ""}`}
         >
           {displayText()}
         </span>
