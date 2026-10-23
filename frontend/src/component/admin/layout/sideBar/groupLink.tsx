@@ -3,9 +3,20 @@ import { ChevronDownIcon } from "lucide-react";
 import { type GroupProps } from "@/types/admin/sidebar";
 import SubLink from "./subLink";
 
-const GroupLink = ({ item }: GroupProps) => {
+const GroupLink = ({ item, collapsed = false }: GroupProps) => {
   const [open, setOpen] = useState(true);
   const Icon = item?.icon;
+
+  // 접힌 사이드바 — 그룹 제목 대신 그룹 사이에 선 하나, 아래 메뉴는 늘 펼쳐 둔다 (제목 버튼이 없어 다시 펼 수 없다)
+  if (collapsed) {
+    return (
+      <div className="flex flex-col gap-1.5 border-t border-line pt-1.5 first:border-t-0 first:pt-0">
+        {item.children.map((link) => (
+          <SubLink key={link.to} {...link} collapsed />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-1">

@@ -65,6 +65,24 @@ test("좁은 화면에서는 메뉴 버튼이 사이드바를 드로어로 연�
   await expect(page.getByRole("button", { name: "다크 모드" })).toBeVisible();
 });
 
+test("사이드바를 아이콘만 남게 접고, 새로고침해도 접힌 채로 남는다", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await loginAdmin(page);
+  const sidebar = page.locator("aside").first();
+  const width = () => sidebar.evaluate((el) => Math.round(el.getBoundingClientRect().width));
+
+  await page.getByRole("button", { name: "사이드바 접기" }).click();
+  await expect.poll(width).toBe(64);
+  await expect(sidebar.getByRole("link", { name: "대시보드" })).toHaveAttribute("title", "대시보드"); // 이름은 마우스를 올리면
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "사이드바 펴기" })).toBeVisible();
+  await expect.poll(width).toBe(64);
+
+  await page.getByRole("button", { name: "사이드바 펴기" }).click();
+  await expect.poll(width).toBe(240);
+});
+
 test("없는 관리자 경로는 사이드바가 있는 채로 404", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/admin/does-not-exist");

@@ -38,7 +38,8 @@ const EmptyState = ({
       {icon}
     </div>
     <p className="text-[14px] font-medium tracking-tight text-text-sub">{title}</p>
-    {description && <p className="mt-1 max-w-xs text-[13px] leading-relaxed text-text-disabled">{description}</p>}
+    {/* 관리자는 PC 화면 — 설명 한 문장이 두 줄로 꺾이지 않게 넉넉히 (max-w-xs 면 40자 남짓에서 꺾였다) */}
+    {description && <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-text-disabled">{description}</p>}
     {action && <div className="mt-4">{action}</div>}
   </div>
 );
