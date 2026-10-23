@@ -2443,6 +2443,27 @@ function submit(text, scene) {
   }
 }
 
+// 무인 개발(/autopilot)은 phase 를 커밋하면 대화를 끝내고 게이트가 relay.json 을 남긴다 (.claude/hooks/autopilot-gate.mjs stopHook).
+// 같은 대화로 이으면 phase 가 갈수록 대화가 부풀어 토큰이 몇 배가 된다 — 사무실이 새 대화로 `/autopilot 이어서` 를 부른다
+const AUTOPILOT_DIR = path.join(REPO, '.claude', 'autopilot');
+const autopilotState = () => {
+  try { return JSON.parse(readFileSync(path.join(AUTOPILOT_DIR, 'state.json'), 'utf8')); } catch { return null; }
+};
+function takeRelay() {
+  const file = path.join(AUTOPILOT_DIR, 'relay.json');
+  let relay;
+  try { relay = JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
+  rmSync(file, { force: true });
+  const state = autopilotState();
+  return state?.active && state.runId === relay.runId && Date.now() - relay.at < 10 * 60_000 ? relay : null;
+}
+// 이 일 동안 무인 개발이 끝났다(다 했거나 멈췄다) — 끝난 시각은 게이트가 분 단위로 적는다
+const autopilotEndedSince = (since) => {
+  const state = autopilotState();
+  const at = state && !state.active && state.finishedAt ? new Date(String(state.finishedAt).replace(' ', 'T')).getTime() : NaN;
+  return at >= since - 60_000;
+};
+
 async function run(lane, text, target, scene) {
   const ctx = { lane, main: target ?? 'chief', direct: Boolean(target), abort: new AbortController(), since: Date.now(), live: 0, liveCached: 0, tokens: 0, cached: 0, started: [], tasks: new Set() };
   // 일을 시작하기 전의 모습으로 메모를 쓴다. 실장을 부른 말에도 실장 모습을 붙인다
@@ -2557,6 +2578,21 @@ async function run(lane, text, target, scene) {
     const line = lanes.get(lane);
     line.ctx = null;
     emitBusy();
+    // 무인 개발: phase 를 커밋하고 끝난 대화는 새 대화로 다음 phase 를 잇는다 (기다리던 말보다 먼저 — 예전처럼 무인 개발이 끝난 뒤에 받는다).
+    // 무인 개발이 끝났으면 다음 말도 새 대화로 — 부푼 대화에 한마디를 이어도 그 대화를 통째로 다시 읽는다
+    if (!target && !ctx.stopped && !ctx.abort.signal.aborted) {
+      const relay = takeRelay();
+      if (relay) {
+        sessions.delete(lane);
+        saveState();
+        emit({ type: 'system', text: `단계 하나를 마쳐 커밋했어요 · 다음(${relay.next})은 새 대화로 이어 가요 - 대화가 길어지면 토큰이 몇 배로 들어서요` }, true);
+        line.queue.unshift({ text: '/autopilot 이어서', scene });
+      } else if (autopilotEndedSince(ctx.since)) {
+        sessions.delete(lane);
+        saveState();
+        emit({ type: 'system', text: '무인 개발이 끝났어요 · 다음 말씀은 새 대화로 받아요 (결과는 DECISIONS.md 에 있어요)' }, true);
+      }
+    }
     if (line.queue.length) {
       const next = line.queue.shift();
       run(lane, next.text, target, next.scene);

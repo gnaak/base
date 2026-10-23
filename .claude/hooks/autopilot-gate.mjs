@@ -27,6 +27,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = process.env.AUTOPILOT_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const STATE_DIR = join(ROOT, ".claude", "autopilot");
 const STATE_FILE = join(STATE_DIR, "state.json");
+// 사무실이 읽는 "다음은 새 대화로" 표시 — phase 커밋에서 대화를 끝낼 때 남긴다 (stopHook)
+const RELAY_FILE = join(STATE_DIR, "relay.json");
 
 const capFromEnv = (name, fallback) => {
   const n = Number.parseInt(process.env[name] ?? "", 10);
@@ -345,6 +347,18 @@ export const stopHook = () => {
     awakeOff();
     notifyDone();
     return; // 다 끝났다 — 멈추게 둔다
+  }
+
+  // 사무실 세션(BASE_OFFICE)은 phase 커밋마다 대화를 끝낸다 — 사무실이 relay.json 을 보고 새 대화로 `/autopilot 이어서` 를 부른다.
+  // 한 대화로 끝까지 가면 phase 가 갈수록 대화가 부풀어 토큰이 몇 배가 된다 (habitat 실측: 메인 평균 349k · 마지막 559k)
+  if (process.env.BASE_OFFICE === "1" && decision.kind !== "evidence") {
+    const head = git("rev-parse", "HEAD");
+    if (head && head !== (state.relayHead ?? state.startHead) && /^\[개발\] \d+단계/.test(git("log", "-1", "--format=%s"))) {
+      saveState({ ...state, relayHead: head, stage: decision.stage, stageTurns: 0, stalls: 0, fp: fingerprint() });
+      const next = decision.kind === "finish" ? "마무리" : `${decision.phase.n}단계 ${decision.phase.name}`;
+      writeFileSync(RELAY_FILE, JSON.stringify({ at: Date.now(), runId: state.runId, next }) + "\n", "utf8");
+      return; // 멈추게 둔다
+    }
   }
 
   const fp = fingerprint();

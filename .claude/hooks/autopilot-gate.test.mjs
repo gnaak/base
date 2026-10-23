@@ -101,7 +101,7 @@ const makeRepo = (t, { branch = "auto/test", env = {} } = {}) => {
         return null;
       }
     },
-    run: (command, input = {}) => {
+    run: (command, input = {}, extra = {}) => {
       const r = spawnSync(process.execPath, [GATE, ...command.split(" ")], {
         input: JSON.stringify(input),
         encoding: "utf8",
@@ -113,7 +113,9 @@ const makeRepo = (t, { branch = "auto/test", env = {} } = {}) => {
           AUTOPILOT_STALL_CAP: "3",
           AUTOPILOT_PHASE_TURN_CAP: "6",
           AUTOPILOT_FINISH_TURN_CAP: "4",
+          BASE_OFFICE: "", // 사무실에서 돌려도 VS Code 세션처럼 (사무실 동작은 그 테스트가 켠다)
           ...env,
+          ...extra,
         },
       });
       let json = null;
@@ -225,6 +227,29 @@ test("phase 커밋과 검증 줄이 있으면 다음 phase 로 간다", (t) => {
   const repo = started(t);
   repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "/verify phase 1 — 기계 ✅ · 보안 ❌0 · 완료 기준 3/3" }));
   repo.commit("feat: phase 1: 회원");
+  assert.match(repo.run("stop-hook").json.reason, /phase 2\/2 「주문」 을 시작한다/);
+});
+
+test("사무실 세션은 단계 커밋에서 대화를 끝내게 두고 relay.json 에 다음 단계를 남긴다 (새 대화로 잇게)", (t) => {
+  const repo = started(t);
+  const office = { BASE_OFFICE: "1" };
+  // 아직 커밋 전 — 같은 대화로 이어 가게 막는다
+  assert.match(repo.run("stop-hook", {}, office).json.reason, /phase 1\/2 「회원」/);
+  repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "/verify phase 1 quick — 기계 ✅" }));
+  repo.commit("[개발] 1단계 - 회원");
+  const r = repo.run("stop-hook", {}, office);
+  assert.equal(r.stdout, "", "막지 않는다");
+  const relay = JSON.parse(repo.read(".claude/autopilot/relay.json"));
+  assert.equal(relay.next, "2단계 주문");
+  assert.equal(relay.runId, repo.state().runId);
+  // 새 대화가 아직 커밋 전에 멈추면 다시 막는다 (같은 커밋으로 두 번 넘기지 않는다)
+  assert.match(repo.run("stop-hook", {}, office).json.reason, /phase 2\/2 「주문」/);
+});
+
+test("VS Code 세션은 단계 커밋 뒤에도 같은 대화로 다음 단계를 지시한다", (t) => {
+  const repo = started(t);
+  repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "/verify phase 1 quick — 기계 ✅" }));
+  repo.commit("[개발] 1단계 - 회원");
   assert.match(repo.run("stop-hook").json.reason, /phase 2\/2 「주문」 을 시작한다/);
 });
 

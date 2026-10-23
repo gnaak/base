@@ -11,6 +11,8 @@ $ARGUMENTS
 Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈추지 못하게 하고 다음 지시를 준다. **근거로** 본다 —
 ✅ 라고 적어도 그 phase 의 커밋(제목 `[개발] N단계 - 이름`)과 `PROGRESS.md` 의 `- 검증:` 줄이 없으면 넘어가지 않는다.
 상한: 진전 없이 3번 연속 멈춤 · phase 당 40턴 · 마무리 10턴 · 전체 400턴 — phase 상한에 걸리면 게이트가 그 phase 를 ❌ 로 적고 다음을 지시한다.
+**사무실에서는 phase 커밋마다 대화가 끝나고 새 대화로 이어진다** (게이트가 멈추게 두고 사무실이 `/autopilot 이어서` 를 부른다) —
+한 대화로 끝까지 가면 phase 가 갈수록 대화가 부풀어 토큰이 몇 배가 된다. 그래서 진행 상황은 늘 파일(`PROGRESS.md` · `DECISIONS.md` · 커밋)에 둔다
 
 ## 0. 인자
 
@@ -19,7 +21,7 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
 | `stop` | `node .claude/hooks/autopilot-gate.mjs off` → 결과를 보고하고 끝 |
 | `status` | `node .claude/hooks/autopilot-gate.mjs status` → 그대로 보여 주고 끝 |
 | (없음) | 1 부터. 이미 켜져 있으면 같은 run 을 이어서 |
-| `이어서 …` | 사용 한도 뒤 자동 재개가 부른다. 게이트가 켜져 있으면 2 를 건너뛰고 3 부터 — 커밋 안 된 변경은 멈춘 phase 의 것이니 이어서 끝낸다 |
+| `이어서 …` | 사무실이 phase 커밋마다 새 대화로 부르고, 사용 한도 뒤 자동 재개도 부른다. 게이트가 켜져 있으면 2 를 건너뛰고 3 부터 (남은 phase 가 없으면 6 마무리) — 커밋 안 된 변경은 멈춘 phase 의 것이니 이어서 끝낸다 |
 
 사용 한도로 멈추면 (Windows) StopFailure 훅이 풀리는 시각에 보이지 않는 창으로 `/autopilot 이어서` 를 띄운다 (하루 10번까지).
 사람이 손으로 `/autopilot` 하기 전에 `status` 를 본다 — 이어 가는 창이 "(살아 있음)" 이면 또 부르지 않는다 (둘이 같은 저장소를 고친다).
@@ -93,7 +95,7 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
    ```
    완료 기준은 PROJECT.md 의 문장을 ID 째로. 그 ID 로 `backend/tests/` 를 Grep 해서 통과한 테스트가 있으면 `[v]`,
    없으면 `[ ]` 뒤 괄호에 사유 — 화면으로만 확인되는 기준은 `(E2E 는 마무리)`, 그 밖은 `(테스트 없음)`. 마지막 phase 면 `다음: 마무리`
-10. 바로 다음 phase 로 (멈추면 게이트가 다음 지시를 준다)
+10. **여기서 턴을 끝낸다** — 사무실이면 새 대화로 다음 phase 가 이어지고, VS Code 면 게이트가 다음 phase 를 지시한다
 
 ## 4. 결정이 필요할 때 — 묻지 않는다
 
@@ -119,6 +121,7 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
    - 사람 대신 화면을 눌러 본다 — 버튼이 실제로 눌리는지(다른 요소가 가리지 않는지)까지
    - 다 쓰면 `[개발] E2E - 단계별 화면 흐름` 으로 커밋
 3. **`/verify full`** — 빌드 · E2E · 보안 · 의존성 · 완료 기준 대조(phase 전부)는 여기서 한 번. 인프라 테스트(terraform · 배포 스모크)는 빼고 — push 하면 CI 가 돈다.
+   보안 검토 대상은 이번 run 의 변경분(`before-autopilot-{run id}..HEAD` — verify 2).
    ❌ 는 고치고 다시 (최대 2라운드) — E2E 가 앱 버그를 잡았으면 앱을 고친다 (`[수정] {N}단계 - {요약}`), 보안은 `[수정] 보안 - {요약}`.
    그래도 남으면 `DECISIONS.md` 🔍 에 파일:줄과 함께
 4. `DECISIONS.md` 맨 위(제목 바로 아래)에 이번 run 의 절을 넣고 "마지막 갱신" 줄을 고친다:
