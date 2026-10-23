@@ -12,8 +12,8 @@
 // E2E 는 따로 3100 · 8100 부터 빈 번호를 쓴다 (frontend/e2e/env.ts 가 이 파일의 freePort 로) — 겹치지 않는다.
 // 띄우기 전에 이 PC 를 코드에 맞춘다 (prepare) — 다른 PC 에서 개발한 것을 받아 와도 패키지 · DB 표가 따라온다.
 
-import { execFileSync, execSync, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -159,17 +159,36 @@ export const depsStale = (dir) => {
   return !installed || Math.max(mtime("package.json"), mtime("package-lock.json")) > installed;
 };
 
-/** 끝날 때까지 기다린다. 출력은 로그 파일 뒤에 */
-const runLogged = (command, env, logFile, cwd) => {
-  const out = openSync(logFile, "a");
+/** 설정 검사 오류가 "없다" 고 짚은 이름들 — pydantic 은 이름 한 줄, 그 아래 들여 쓴 "Field required" 로 찍는다 */
+export const missingSettings = (out) => [...out.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)\r?\n[ \t]+Field required/gm)].map((m) => m[1].toLowerCase());
+
+/**
+ * 그 이름들만 .env.example 의 줄 그대로 .env 에 더하고, 더한 이름을 돌려준다 — 받아 온 코드가 필수 설정을 새로 쓰기 시작하면
+ * 백엔드가 "Field required" 로 멈췄다. 없다고 짚은 것만 — 기본값이 있는 설정까지 예시 값으로 채우면 동작이 바뀐다. 값은 찍지 않는다
+ */
+export const addEnvKeys = (dir, names) => {
+  const keyOf = (line) => line.match(/^([A-Za-z_][A-Za-z0-9_]*)=/)?.[1]?.toLowerCase();
+  let example;
+  let env;
   try {
-    execSync(command, { cwd, env, stdio: ["ignore", out, out], windowsHide: true });
-    return true;
+    example = readFileSync(join(dir, ".env.example"), "utf8");
+    env = readFileSync(join(dir, ".env"), "utf8");
   } catch {
-    return false;
-  } finally {
-    closeSync(out);
+    return [];
   }
+  const have = new Set(env.split(/\r?\n/).map(keyOf).filter(Boolean));
+  const add = example.split(/\r?\n/).filter((line) => names.includes(keyOf(line)) && !have.has(keyOf(line)));
+  if (!add.length) return [];
+  writeFileSync(join(dir, ".env"), `${env.replace(/\s*$/, "\n")}\n# 받아 온 코드에 새로 생긴 필수 설정 (.env.example 값 그대로)\n${add.join("\n")}\n`);
+  return add.map(keyOf);
+};
+
+/** 끝날 때까지 기다린다. 출력은 로그 파일 뒤에 붙이고 돌려준다 */
+const runLogged = (command, env, logFile, cwd) => {
+  const r = spawnSync(command, { cwd, env, shell: true, windowsHide: true, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+  appendFileSync(logFile, out);
+  return { ok: r.status === 0, out };
 };
 
 /** 프론트 패키지 (오래됐을 때만) — 못 하면 까닭 */
@@ -177,14 +196,22 @@ export const installDeps = (logFile, root = ROOT) => {
   if (!depsStale(join(root, "frontend"))) return "";
   console.log("프론트 패키지가 코드보다 오래돼 설치한다 (npm install) …");
   // --prefix 로 하면 install 은 맨 위 package.json 을 찾는다 (run 과 다르다) — frontend 안에서
-  return runLogged("npm install", process.env, logFile, join(root, "frontend")) ? "" : `프론트 패키지를 설치하지 못했다 — 마지막 로그:\n${tail(logFile)}`;
+  return runLogged("npm install", process.env, logFile, join(root, "frontend")).ok ? "" : `프론트 패키지를 설치하지 못했다 — 마지막 로그:\n${tail(logFile)}`;
 };
 
-/** DB 표를 최신 리비전으로 (로컬 DB) — 못 하면 까닭 */
-export const migrate = (logFile, root = ROOT) =>
-  runLogged("uv --directory backend run alembic upgrade head", { ...process.env, APP_ENV: "local" }, logFile, root)
-    ? ""
-    : `DB 표를 최신으로 맞추지 못했다 (alembic upgrade head) — 마지막 로그:\n${tail(logFile)}`;
+/** DB 표를 최신 리비전으로 (로컬 DB). 필수 설정이 없어 멈추면 그것만 .env.example 값으로 채우고 한 번 더 — 못 하면 까닭 */
+export const migrate = (logFile, root = ROOT) => {
+  const run = () => runLogged("uv --directory backend run alembic upgrade head", { ...process.env, APP_ENV: "local" }, logFile, root);
+  let r = run();
+  if (!r.ok) {
+    const added = addEnvKeys(join(root, "backend"), missingSettings(r.out));
+    if (added.length) {
+      console.log(`backend/.env 에 없던 필수 설정 ${added.length}개를 예시 값으로 더했다: ${added.join(", ")}`);
+      r = run();
+    }
+  }
+  return r.ok ? "" : `DB 표를 최신으로 맞추지 못했다 (alembic upgrade head) — 마지막 로그:\n${tail(logFile)}`;
+};
 
 // ── 명령 ───────────────────────────────────────────────────
 

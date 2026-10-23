@@ -1994,8 +1994,11 @@ function startGithubImport(body = {}) {
     const s = await startOfficeAt(target, (note) => say('start', 'doing', note));
     if (!s.ok) return say('start', 'failed', s.note);
     const id = createHash('sha1').update(target.toLowerCase()).digest('hex').slice(0, 12); // 그 사무실의 프로젝트 id (projectInfo 와 같은 식)
-    const prepared = existsSync(path.join(target, 'backend', '.env')); // .env 는 git 에 안 올라가 받은 폴더엔 없다 — /start 가 이 PC 만 준비한다 (받아온 표시를 보고 git 은 그대로)
-    say('start', 'done', prepared ? '새 사무실이 켜졌어요' : '새 사무실이 켜졌어요 · 그 사무실 대표 책상에 /start 를 보내 이 PC 를 준비해 주세요 (설정 · DB, git 은 그대로)', { done: true, id, name, dir: target, url: s.url });
+    // .env 는 git 에 안 올라가 받은 폴더엔 없다 — 기획된 프로젝트면 새 사무실이 켜지며 /start(이 PC 준비)를 바로 시작한다 (prepImported)
+    const note = existsSync(path.join(target, 'backend', '.env')) ? '새 사무실이 켜졌어요'
+      : planned(target) ? '새 사무실이 켜졌어요 · 이 PC 준비(/start)를 그 사무실이 바로 시작해요 (설정 · DB, git 은 그대로)'
+      : '새 사무실이 켜졌어요 · 그 사무실 대표 책상에 /start 를 보내 주세요';
+    say('start', 'done', note, { done: true, id, name, dir: target, url: s.url });
   });
 }
 
@@ -3067,6 +3070,19 @@ function announceRefresh() {
   emit({ type: 'system', text: `사무실 새 단장을 마쳤어요.${added} 받아 온 파일 ${r.files ?? 0}개` }, true);
 }
 
+// 받아 온 프로젝트(.claude/autopilot/imported)를 이 PC 에서 처음 켜면 이 PC 준비(/start)를 바로 시작한다 — .env 는 git 에 안 올라가 받은 폴더엔 없어
+// 화면을 켜면 설정 검사로 바로 멈췄다. /start 는 받아온 표시를 보고 git 은 그대로, 도구 · 이 PC 준비만 한다.
+// 기획 서류가 있는 프로젝트만 (템플릿을 그대로 받았으면 무엇을 만들지부터라 사람이 시작한다). 한 번만 — 도중에 멈추면 사람이 /start 를 다시 보낸다
+const planned = (dir) => existsSync(path.join(dir, 'PROJECT.md')) || existsSync(path.join(dir, 'PRD'));
+function prepImported() {
+  const auto = path.join(REPO, '.claude', 'autopilot');
+  const started = path.join(auto, 'prep-started');
+  if (HUB || NO_STAFF || !existsSync(path.join(auto, 'imported')) || existsSync(path.join(REPO, 'backend', '.env')) || existsSync(started) || !planned(REPO)) return;
+  try { writeFileSync(started, `${new Date().toISOString()}\n`); } catch { return; }
+  emit({ type: 'system', text: '받아 온 프로젝트라 이 PC 준비(/start)를 바로 시작할게요 - 설정 · DB 를 만들고 git 은 그대로 둬요' }, true);
+  submit('/start', {});
+}
+
 // 포트가 차 있으면(다른 폴더의 사무실이 떠 있으면) 다음 번호로 — 10번까지 (8888 → 8889 → …)
 function listen(port, left = 10) {
   usePort(port);
@@ -3080,6 +3096,7 @@ function listen(port, left = 10) {
     checkDev();
     setInterval(checkDev, 10_000);
     announceRefresh();
+    prepImported();
   };
   const onError = (err) => {
     server.off('listening', onListening); // 실패한 시도의 "뜨면 할 일" 은 버린다 (안 그러면 다음 포트에서 두 번 돈다)

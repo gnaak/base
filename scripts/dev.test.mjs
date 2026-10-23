@@ -1,12 +1,12 @@
 // scripts/dev.mjs — 빈 포트 고르기 · 패키지가 코드보다 오래됐는지. `node --test scripts/` (CI frontend 잡에서도 돈다)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { depsStale, freePort, portBusy } from "./dev.mjs";
+import { addEnvKeys, depsStale, freePort, missingSettings, portBusy } from "./dev.mjs";
 
 const occupy = () =>
   new Promise((done) => {
@@ -57,4 +57,36 @@ test("받아 온 코드의 package-lock.json 이 마지막 설치보다 새것�
   at("package-lock.json", 1000);
   at("package.json", 3000); // package.json 만 고쳤다
   assert.equal(depsStale(dir), true);
+});
+
+test("설정 검사 오류(pydantic)에서 없다고 짚은 이름을 뽑는다", () => {
+  const out = [
+    "pydantic_core._pydantic_core.ValidationError: 2 validation errors for RawEnv",
+    "prod_redis_port",
+    "  Field required [type=missing, input_value={}, input_type=dict]",
+    "    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+    "new_secret_key\r",
+    "  Field required [type=missing, input_value={}, input_type=dict]",
+    "local_mysql_port",
+    "  Input should be a valid integer [type=int_parsing]",
+  ].join("\n");
+  assert.deepEqual(missingSettings(out), ["prod_redis_port", "new_secret_key"], "형식이 틀린 것(local_mysql_port)은 아니다");
+  assert.deepEqual(missingSettings("Table 'db.tb' doesn't exist"), []);
+});
+
+test("없다고 짚은 설정만 .env.example 의 줄로 .env 에 더한다 (기본값이 있는 다른 설정 · 있는 값은 그대로)", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "dev-env-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, ".env.example"), "# prod_redis_port=주석\nlocal_mysql_db=db_example\nprod_redis_port=6379\ntryon_provider=mock\n");
+  writeFileSync(join(dir, ".env"), "local_mysql_db=db_mine\r\nJWT_SECRET=s3cret\r\n");
+
+  assert.deepEqual(addEnvKeys(dir, ["prod_redis_port", "jwt_secret", "not_in_example"]), ["prod_redis_port"]);
+  const env = readFileSync(join(dir, ".env"), "utf8");
+  assert.match(env, /local_mysql_db=db_mine/, "있는 값은 그대로");
+  assert.match(env, /\nprod_redis_port=6379\n$/);
+  assert.doesNotMatch(env, /tryon_provider/, "짚지 않은 설정은 더하지 않는다 (예시 값이 기본값과 다를 수 있다)");
+  assert.deepEqual(addEnvKeys(dir, ["prod_redis_port"]), [], "두 번째는 더할 게 없다");
+
+  rmSync(join(dir, ".env"));
+  assert.deepEqual(addEnvKeys(dir, ["prod_redis_port"]), [], ".env 가 없으면 만들지 않는다 (그건 /start)");
 });
