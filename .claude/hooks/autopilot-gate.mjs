@@ -184,7 +184,7 @@ const finishMissing = (state) => {
     const nextHeading = rest.search(/^##\s/m);
     const section = nextHeading === -1 ? rest : rest.slice(0, nextHeading);
     if (!/^-\s*최종 검증\s*:[ \t]*\S/m.test(section)) missing.push("그 절의 `- 최종 검증:` 줄 (/verify full 결과)");
-    if (!/^-\s*페이지\s*:[ \t]*\S/m.test(section)) missing.push("그 절의 `- 페이지:` 줄 (휴대폰 페이지 URL, 못 만들었으면 사유)");
+    if (!/^-\s*페이지\s*:[ \t]*\S/m.test(section)) missing.push("그 절의 `- 페이지:` 줄 (아침 보고 파일 경로, 못 만들었으면 사유)");
   }
   return missing;
 };

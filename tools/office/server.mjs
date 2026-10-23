@@ -949,6 +949,7 @@ function stageOf() {
 
 // 대표 책상 서류 뭉치 — 기획 산출물(/plan 이 만든 것)을 읽는다. 생성된 것만, 화이트리스트라 경로 조작이 안 된다
 const DOC_LIST = [
+  ['.morning-report/report.html', '아침 보고'], // 무인 실행 마무리의 브리핑 (morning-report 스킬 · 스크립트 없는 HTML — 화면이 iframe 에 그린다)
   ['PROJECT.md', '프로젝트'], ['PROGRESS.md', '진행'], ['DECISIONS.md', '결정'], ['PRD/00_brief.md', '브리프'],
   ['PRD/01_research/competitors.md', '리서치 · 경쟁'], ['PRD/01_research/ux.md', '리서치 · UX'], ['PRD/01_research/design.md', '리서치 · 디자인'],
   ['PRD/01_research/integrations.md', '리서치 · 연동'], ['PRD/01_research/regulations.md', '리서치 · 규제'],

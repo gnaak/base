@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: "PROJECT.md 의 phase 를 사람 없이 끝까지 돈다 — phase 마다 구현 → 테스트 → 빠른 검사 → 커밋, 막히면 ❌ 로 적고 다음 phase, 마무리에 E2E · /verify full · DECISIONS.md 요약 + 휴대폰 페이지. /plan 이 끝나면 자동으로 이어진다 (손으로도 부를 수 있다). 인자: 없음(시작·이어서) · status · stop."
+description: "PROJECT.md 의 phase 를 사람 없이 끝까지 돈다 — phase 마다 구현 → 테스트 → 빠른 검사 → 커밋, 막히면 ❌ 로 적고 다음 phase, 마무리에 E2E · /verify full · DECISIONS.md 요약 + 아침 보고 페이지(파일). /plan 이 끝나면 자동으로 이어진다 (손으로도 부를 수 있다). 인자: 없음(시작·이어서) · status · stop."
 allowed-tools: Bash PowerShell Skill Artifact WebSearch WebFetch Read Write Edit Glob Grep
 ---
 
@@ -130,15 +130,21 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
    - 되돌릴 자리: before-autopilot-{run id} · {시작} → {끝}
    - phase: ✅ 1, 2, 4 · ❌ 3 (이유는 ⛔)
    - 최종 검증: /verify full — 기계 ✅ · 보안 ❌0 ⚠️2 · 완료 기준 충족 18 / 테스트 없음 2 / 미충족 1 · E2E 14
-   - 페이지: https://claude.ai/…  (휴대폰)
-   - 아침에 할 것: 🔴 2개 결정 — 가장 급한 것 하나를 한 줄로
+   - 페이지: .morning-report/report.html (사무실 서류함 "아침 보고")
+   - 앱 보기: http://localhost:{포트} · 로그인 test / 1234 (꺼져 있으면 "화면 띄워줘")
+   - 아침에 할 것: 🔴 2개 결정 — 가장 급한 것 하나를 한 줄로. "결정할게" 하면 하나씩 버튼으로 물어요
    ```
-5. **아침 브리핑 페이지** — `morning-report` 스킬대로. Artifact 도구가 없으면 `- 페이지: 없음 — {이유}` (빈칸이면 게이트가 끝내지 않는다)
+5. **아침 브리핑 페이지** — `morning-report` 스킬대로 (파일로 만든다). 못 만들었으면 `- 페이지: 없음 — {이유}` (빈칸이면 게이트가 끝내지 않는다)
 6. `[문서] 무인 실행 결과 - run {run id}` 로 커밋
 7. 알림 도구(PushNotification)가 있으면 "무인 실행 끝 — ✅ a · ❌ b · 결정 c개" 한 줄
 8. 멈춘다 — 게이트가 요약(run id · 최종 검증 · 페이지 줄)과 깨끗한 작업 트리를 확인하고 autopilot 을 끈다
 
 ## 7. 사람이 돌아왔을 때
 
-첫 보고는 `DECISIONS.md` 요약 그대로 — phase 결과, 🔴 결정, ❌ 이유와 stash 이름, 페이지 링크.
+첫 보고는 `DECISIONS.md` 요약 그대로 — phase 결과, 🔴 결정, ❌ 이유와 stash 이름, 아침 보고 · 앱 보기.
 push · merge 는 사람이 결과를 확인한 뒤 따로 요청한다.
+
+**결정은 버튼으로 받는다** — 사람이 "결정할게" 하거나 🔴 를 물으면, 🔴 중 "구조"(바꾸면 다시 개발)부터 AskUserQuestion 으로 한 번에 4개까지:
+질문 = 쉬운 말 한두 문장(지금 어떻게 돼 있고 바꾸면 무엇이 달라지는지), 선택지 = [지금대로 (추천) / 다른 길 — 그 내용 / 나중에].
+답을 받으면 "다른 길" 은 설정값이면 바꾸고 구조면 `/fix` · `/feature` 로 고칠 일로 적고, 그 항목을 `DECISIONS.md` 의 `## ✅ 정함` 절로 옮긴다 (날짜 · 고른 것 한 줄).
+"나중에" 는 그대로 둔다

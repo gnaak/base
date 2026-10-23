@@ -639,6 +639,8 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 .docs-modal .docs-list button.on { background: var(--main); color: var(--main-text); }
 .docs-modal .docs-view { overflow-y: auto; padding: 0 10px 0 2px; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; scrollbar-width: none; }
 .docs-modal .docs-view::-webkit-scrollbar { display: none; }
+.docs-modal .docs-view:has(> .docs-frame) { padding: 0; overflow: hidden; } /* 아침 보고 — 틀이 스스로 스크롤한다 */
+.docs-modal .docs-frame { display: block; width: 100%; height: 100%; border: 0; border-radius: 8px; background: #f2f4f7; }
 .docs-modal .docs-empty { color: var(--sub); white-space: pre-line; text-align: center; margin: 48px 8px; line-height: 1.7; }
 .docs-view :is(h1, h2, h3, h4) { font-weight: 700; line-height: 1.4; margin: 14px 0 6px; }
 .docs-view h1 { font-size: 18px; } .docs-view h2 { font-size: 16px; } .docs-view h3 { font-size: 14px; }

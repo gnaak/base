@@ -1,22 +1,19 @@
 ---
 name: morning-report
-description: 무인 실행(/autopilot) 마무리의 아침 브리핑 페이지를 고정 양식으로 만들어 비공개 Artifact 로 올린다. DECISIONS.md · PROGRESS.md 를 읽어 JSON 만 채운다 — 디자인은 새로 하지 않는다. "/autopilot 마무리", "아침 페이지", "휴대폰 페이지 다시 올려" 에 사용.
+description: 무인 실행(/autopilot) 마무리의 아침 브리핑 페이지를 고정 양식의 HTML 파일로 만든다 (사무실 서류함 "아침 보고" · 휴대폰은 건물에서). DECISIONS.md · PROGRESS.md 를 읽어 JSON 만 채운다 — 디자인은 새로 하지 않는다. "/autopilot 마무리", "아침 페이지", "아침 보고 다시 만들어" 에 사용.
 ---
 
 # 아침 브리핑 — 고정 양식
 
-양식은 `template.html` 하나다. **데이터만 바꾼다** — 레이아웃 · 색 · 글꼴은 손대지 않는다 (프로젝트마다 같은 모양).
+모양은 `template.html`(제목 · 글꼴 · 스타일), 그리는 건 `render.mjs` 다. **데이터(JSON)만 쓴다** — 레이아웃 · 색 · 글꼴은 손대지 않는다 (프로젝트마다 같은 모양).
+Artifact 로 올리지 않는다 — 사무실 · 한도 뒤 재개 세션엔 그 도구가 없고, 파일은 늘 만들어진다.
 
 ## 순서
 
-1. `template.html` 을 `.morning-report/report.html` 로 복사한다 (git 밖 폴더). `.claude/` 아래에 두지 않는다 — 게이트가 그 아래 편집을 막고 확인 창도 뜬다
-2. `<title>` 의 `PROJECT_NAME` 을 표시명으로 바꾼다 (redeploy 해도 같은 이름)
-3. `<script type="application/json" id="report">` 안의 `{}` 를 아래 형식의 JSON 으로 바꾼다.
-   **문자열에 `<` 를 쓰지 않는다** (꼭 필요하면 전각 `＜`) — 닫는 script 태그가 섞이면 JSON 이 태그 밖으로 빠져나간다.
-   역슬래시 이스케이프는 쓰는 도중 `<` 로 풀릴 수 있어 믿지 않는다. 다 쓴 뒤 `report.html` 에서 `</script` 가 **2번**(양식 그대로)인지 Grep 으로 확인한다
-4. 올린다 — `DECISIONS.md` 에 이전 페이지 URL 이 있으면 Artifact `read` 로 먼저 읽고 그 `url` 로 publish (같은 주소 유지),
-   없으면 새로 publish (`icon: "checklist"`, `description` 한 문장). `capabilities` 는 쓰지 않는다
-5. 받은 URL 을 `DECISIONS.md` 요약의 `- 페이지:` 줄에 적는다
+1. 아래 형식의 JSON 을 `.morning-report/report.json` 에 쓴다 (git 밖 폴더 — `.claude/` 아래에 두지 않는다, 게이트가 그 아래 편집을 막는다).
+   `project` 에 표시명 (탭 제목이 된다)
+2. `node .claude/skills/morning-report/render.mjs` — `.morning-report/report.html` 이 생긴다 (스크립트 없는 HTML · 글자는 알아서 이스케이프)
+3. `DECISIONS.md` 요약의 `- 페이지:` 줄에 `.morning-report/report.html (사무실 서류함 "아침 보고")` 라고 적는다
 
 ## 쓰는 법 — 사람이 아침에 휴대폰으로 읽는다
 
@@ -29,6 +26,7 @@ description: 무인 실행(/autopilot) 마무리의 아침 브리핑 페이지�
 
 ```json
 {
+  "project": "동네 클래스",
   "eyebrow": "무인 실행 결과 · 10월 4일 18:17 → 20:20",
   "headline": "우리 앱은 **5단계까지** 만들어졌어요",
   "meta": "푸시 · 배포는 안 했어요",

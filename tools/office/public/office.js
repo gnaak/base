@@ -5305,6 +5305,14 @@ async function openDocs() {
     view.textContent = '불러오는 중…';
     const d = await getJson(`/doc?f=${encodeURIComponent(doc.f)}`);
     if (!d) { view.textContent = '문서를 못 읽었어요.'; return; }
+    if (doc.f.endsWith('.html')) { // 아침 보고 — 미리 그린 HTML 을 스크립트 없는 틀에 (sandbox 빈 값: 스크립트 · 폼 · 위로 이동 모두 막힘)
+      const frame = el('iframe', 'docs-frame');
+      frame.setAttribute('sandbox', '');
+      frame.title = doc.label;
+      frame.srcdoc = d.text;
+      view.replaceChildren(frame);
+      return;
+    }
     view.innerHTML = DOMPurify.sanitize(marked.parse(d.text), PURIFY);
     tablesToProse(view);
     addCopyButtons(view);

@@ -41,6 +41,7 @@
     background: var(--bg); color: var(--ink);
     font-family: var(--font-body); font-size: 15px; line-height: 1.6;
     padding-inline: clamp(16px, 4vw, 40px); padding-block: 24px 56px;
+    word-break: keep-all; overflow-wrap: anywhere; /* 한글은 띄어쓰기에서 꺾는다 ("지 / 금" 처럼 글자 중간에서 끊기지 않게) */
   }
   h1, h2, h3 { margin: 0; text-wrap: balance; }
   p, ol, ul { margin: 0; }
@@ -126,89 +127,4 @@
   @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 </style>
 
-<div class="wrap">
-  <aside class="side" id="side"></aside>
-  <main class="main" id="main"></main>
-</div>
-<footer id="foot"></footer>
-
-<!-- 데이터만 바꾼다 — 형식은 .claude/skills/morning-report/SKILL.md. 문자열에 < 를 쓰지 않는다 (전각 ＜ 로) — 닫는 script 태그로 빠져나가지 않게 -->
-<script type="application/json" id="report">
-{}
-</script>
-
-<script>
-  const d = JSON.parse(document.getElementById("report").textContent || "{}");
-  // 속성값(title · class)에도 들어가므로 따옴표까지
-  const esc = (s) =>
-    String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  // 짧은 강조만 — `코드` · **굵게**
-  const fmt = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  const PHASE = { ok: "완료", fail: "실패", skip: "건너뜀", todo: "대기" };
-
-  const side = [];
-  side.push(`<header class="top"><span class="eyebrow">${esc(d.eyebrow)}</span><h1>${fmt(d.headline)}</h1><p class="meta">${fmt(d.meta)}</p></header>`);
-  if (d.phases?.length) {
-    side.push(`<section class="panel" aria-label="진행"><h2>진행</h2>
-      <div class="phases">${d.phases.map((p) => `<div class="phase ${esc(p.status)}" title="${esc(p.name)}"><b>${esc(p.n)}</b>${PHASE[p.status] ?? ""}</div>`).join("")}</div>
-      <div class="phase-list">${d.phases.map((p) => `<div><span>${esc(p.n)}</span>${fmt(p.name)}${p.why ? ` — ${fmt(p.why)}` : ""}</div>`).join("")}</div>
-    </section>`);
-  }
-  if (d.checks?.length) {
-    side.push(`<section class="panel" aria-label="검증"><h2>검증</h2><div class="checks">${d.checks
-      .map((c) => `<div class="check"><span class="k">${esc(c.label)}</span><span class="v ${esc(c.tone)}">${fmt(c.value)}</span></div>`)
-      .join("")}</div></section>`);
-  }
-  if (d.today?.length) {
-    side.push(`<section class="panel today" aria-label="오늘 할 것"><h2>오늘 할 것</h2><ol>${d.today.map((t) => `<li>${fmt(t)}</li>`).join("")}</ol></section>`);
-  }
-  document.getElementById("side").innerHTML = side.join("");
-
-  const section = ({ title, sub, count, tone, open, body }) =>
-    `<details class="section ${tone ?? ""}"${open ? " open" : ""}><summary><h2>${esc(title)}${sub ? ` <span class="sub">${esc(sub)}</span>` : ""}</h2>${
-      count != null ? `<span class="count">${esc(count)}</span>` : ""
-    }<span class="chev" aria-hidden="true"></span></summary><div class="body">${body}</div></details>`;
-
-  const main = [];
-  const decide = d.decide ?? [];
-  if (decide.length) {
-    main.push(section({
-      title: "지금 정할 것", sub: "바꾸면 다시 개발해야 해요", count: decide.length, tone: "tone-bad", open: true,
-      body: `<div class="cards">${decide.map((x) => `<article class="card"><h3>${fmt(x.title)}</h3><dl class="kv">
-        <dt>지금</dt><dd class="now">${fmt(x.now)}</dd>
-        ${x.alt ? `<dt>다른 길</dt><dd>${fmt(x.alt)}</dd>` : ""}
-        ${x.why ? `<dt>영향</dt><dd>${fmt(x.why)}</dd>` : ""}</dl></article>`).join("")}</div>`,
-    }));
-  }
-  const tasks = d.tasks ?? [];
-  if (tasks.length) {
-    main.push(section({
-      title: "사람이 할 일", sub: "오래 걸리는 순", count: tasks.length, tone: "tone-accent", open: true,
-      body: `<ol class="tasks">${tasks.map((t) => `<li><span><strong>${fmt(t.title)}</strong>${t.detail ? fmt(t.detail) : ""}</span></li>`).join("")}</ol>`,
-    }));
-  }
-  const blocked = d.blocked ?? [];
-  if (blocked.length) {
-    main.push(section({ title: "막힌 곳", count: blocked.length, tone: "tone-bad", open: true, body: `<ul class="items">${blocked.map((b) => `<li>${fmt(b)}</li>`).join("")}</ul>` }));
-  }
-  const settings = d.settings ?? [];
-  if (settings.length) {
-    main.push(section({
-      title: "값만 바꾸면 되는 것", sub: "지금 기본값으로 돌아가요", count: settings.length,
-      body: `<div class="rows">${settings.map((s) => `<div class="row"><span class="t">${fmt(s.title)}</span><span class="d">${fmt(s.now)}${s.how ? ` · ${fmt(s.how)}` : ""}</span></div>`).join("")}</div>`,
-    }));
-  }
-  const review = d.review ?? [];
-  if (review.length) {
-    main.push(section({
-      title: "확인할 것", count: review.reduce((n, g) => n + g.items.length, 0), tone: "tone-warn",
-      body: `<div class="groups">${review.map((g) => `<div class="group"><h3>${esc(g.group)}</h3><ul>${g.items.map((i) => `<li>${fmt(i)}</li>`).join("")}</ul></div>`).join("")}</div>`,
-    }));
-  }
-  const fine = d.fine ?? [];
-  if (fine.length) {
-    main.push(section({ title: "그대로 둬도 되는 것", sub: "되돌리기 쉬워요", count: fine.length, body: `<ul class="items">${fine.map((f) => `<li>${fmt(f)}</li>`).join("")}</ul>` }));
-  }
-  document.getElementById("main").innerHTML = main.join("");
-  document.getElementById("foot").innerHTML = fmt(d.footer ?? "원본은 저장소의 `DECISIONS.md`");
-</script>
+<!-- 본문은 render.mjs 가 JSON(형식은 SKILL.md)으로 그려 이 머리 아래에 붙인다 — 이 파일은 제목 · 글꼴 · 스타일만 -->
