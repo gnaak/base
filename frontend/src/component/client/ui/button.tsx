@@ -34,7 +34,10 @@ const variants: Record<ButtonVariant, string> = {
   // 흰 면 + 입력칸과 같은 1px 테두리 — 흰 바탕 위에서도 버튼으로 보이게 (DESIGN-client.md 0장)
   sub1: "border border-input-border bg-bg-card text-text-main enabled:hover:border-line-strong enabled:hover:bg-bg-hover enabled:active:bg-bg-active",
   sub2: "bg-bg-hover text-text-main enabled:hover:bg-bg-active enabled:active:bg-line-strong",
-  danger: "bg-point-red text-text-inverse enabled:hover:bg-point-red/90 enabled:active:bg-point-red/80",
+  // 다크는 옅은 빨강 면 + 빨간 글자 — 빨간 면을 그대로 칠하면 어두운 화면에서 그것만 튄다 (DESIGN-client.md 0장)
+  danger:
+    "bg-point-red text-text-inverse enabled:hover:bg-point-red/90 enabled:active:bg-point-red/80 " +
+    "dark:bg-point-red/15 dark:text-point-red dark:enabled:hover:bg-point-red/25 dark:enabled:active:bg-point-red/30",
   ghost: "bg-transparent text-text-main enabled:hover:bg-bg-hover enabled:active:bg-bg-active",
 };
 
