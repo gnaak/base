@@ -19,7 +19,7 @@ Artifact 로 올리지 않는다 — 사무실 · 한도 뒤 재개 세션엔 �
 
 - **쉬운 말.** U1 · F11 같은 ID, 파일 경로, 개발 용어(mTLS · userKey · scope)는 빼거나 풀어 쓴다. 설정 이름은 `how` 에만
 - **짧게.** 한 항목 한두 문장. `today` 는 3개까지 — 가장 급한 것부터
-- **`decide` 는 바꾸면 다시 개발해야 하는 것만** (DECISIONS 🔴 의 "구조"). 값 하나로 바뀌는 건 `settings` 로
+- **`decide` 는 바꾸면 다시 개발해야 하는 것만** (DECISIONS 🔴 에서 수고가 "다시 개발" 인 것). 값 하나로 바뀌는 건 `settings` 로
 - `**굵게**` · `` `코드` `` 만 쓸 수 있다. 그 밖의 마크다운 · HTML 은 글자 그대로 나온다
 
 ## JSON 형식
@@ -47,8 +47,8 @@ Artifact 로 올리지 않는다 — 사무실 · 한도 뒤 재개 세션엔 �
 | --- | --- | --- |
 | `phases` | `PROGRESS.md` — `status` 는 `ok` · `fail` · `skip`(사람이 건너뜀) · `todo` | 칸이 안 그려진다 |
 | `checks` | 마무리 `/verify full` — `tone` 은 `good` · `warn` · `bad` | |
-| `decide` · `settings` | `DECISIONS.md` 🔴 (구조 → decide, 설정 · 운영 · 일정 → settings) | |
+| `decide` · `settings` | `DECISIONS.md` 🔴 (다시 개발 → decide, 값 하나 · 운영 · 일정 → settings) | |
 | `tasks` | 🧑 사람이 할 일, 오래 걸리는 순 | |
 | `blocked` | ⛔ 막힌 곳 | 절이 안 나온다 |
-| `review` | 🔍 검토 필요를 묶음으로 | |
+| `review` | 🔍 개발 메모 중 **사람이 확인할 것만**(실기기 · 화면 · 문구) 묶음으로 — 마이그레이션 · 의존성 같은 개발자 메모는 뺀다 | |
 | `fine` | 🟡 확인 권장 | |

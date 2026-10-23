@@ -55,7 +55,7 @@ uv run --no-project --with boto3 python infra/ssm_put.py --frontend VITE_APP_PUB
     <pre><code>sudo journalctl -u fastapi -f</code></pre>
   </li>
 </ol>
-<div class="box note"><strong>MobaXterm 같은 SSH 로도 들어가고 싶으면</strong><p>"배포해줘" 4 단계에서 "네" 를 고르면 키를 만들고 <b>지금 내 IP 에서만</b> 22번을 열어요. 접속 정보: Host = 서버 IP · Username <code>ubuntu</code> · 개인키 <code>infra/.ssh/프로젝트이름</code>. 집 · 사무실처럼 IP 가 바뀌면 Claude 에게 "SSH IP 바꿔 줘" 라고 해요.</p></div>
+<div class="box note"><strong>MobaXterm 같은 SSH 로도 들어가고 싶으면</strong><p>기본은 꺼져 있어요. Claude 에게 "SSH 열어줘" 라고 하면 키를 만들고 <b>지금 내 IP 에서만</b> 22번을 열어요. 접속 정보: Host = 서버 IP · Username <code>ubuntu</code> · 개인키 <code>infra/.ssh/프로젝트이름</code>. 집 · 사무실처럼 IP 가 바뀌면 Claude 에게 "SSH IP 바꿔 줘" 라고 해요.</p></div>
 
 <h2>평소</h2>
 <table>
