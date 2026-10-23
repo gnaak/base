@@ -1935,8 +1935,16 @@ function startGithubPull() {
     takeHandoffs(before, after); // 팀원이 남긴 넘겨주기 메모
     const changed = before && after && before !== after ? (gitTry(['diff', '--name-only', `${before}..${after}`]) || '').split('\n').filter(Boolean) : [];
     const officeChanged = changed.some((x) => x.startsWith('tools/office/') || x === 'scripts/office.mjs');
-    const note = changed.length ? `${changed.length}개 파일을 받아왔어요${officeChanged ? ' · 사무실 코드가 바뀌었어요 (↻ 다시 켜기)' : ''}` : '이미 최신이에요';
+    // 패키지 · DB 표가 바뀌었는데 화면이 켜져 있으면 다시 켠다 — 켜면서 dev.mjs 가 이 PC 를 맞춘다 (npm install · alembic upgrade). 꺼져 있으면 다음에 켤 때 맞춘다
+    const envChanged = changed.some((x) => /^frontend\/package(-lock)?\.json$|^backend\/(pyproject\.toml|uv\.lock|alembic\/versions\/)/.test(x));
+    const relaunch = envChanged && dev.up;
+    const note = changed.length ? `${changed.length}개 파일을 받아왔어요${officeChanged ? ' · 사무실 코드가 바뀌었어요 (↻ 다시 켜기)' : ''}${relaunch ? ' · 패키지 · DB 표가 바뀌어 화면을 다시 켜요' : ''}` : '이미 최신이에요';
     emit({ type: 'github', flow: 'pull', step: 'merge', state: 'done', note, done: true });
+    if (relaunch) {
+      try { execFileSync(process.execPath, ['scripts/dev.mjs', 'stop'], { cwd: REPO, stdio: 'ignore', timeout: 20_000, windowsHide: true }); } catch { /* 이미 꺼졌다 */ }
+      await checkDev();
+      startDev();
+    }
   });
 }
 

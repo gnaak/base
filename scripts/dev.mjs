@@ -10,9 +10,10 @@
 // 백엔드는 --reload, 프론트는 Vite HMR 이라 코드가 바뀌면 화면도 바로 바뀐다.
 // 서로의 주소를 맞춰서 띄운다: 프론트 → VITE_APP_PUBLIC_BASE_URL, 백엔드 → LOCAL_DOMAIN(CORS). .env 는 건드리지 않는다.
 // E2E 는 따로 3100 · 8100 부터 빈 번호를 쓴다 (frontend/e2e/env.ts 가 이 파일의 freePort 로) — 겹치지 않는다.
+// 띄우기 전에 이 PC 를 코드에 맞춘다 (prepare) — 다른 PC 에서 개발한 것을 받아 와도 패키지 · DB 표가 따라온다.
 
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, execSync, spawn } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -140,22 +141,76 @@ const loadState = () => {
 
 const urls = (s) => `화면 http://localhost:${s.web}  ·  관리자 http://localhost:${s.web}/admin  ·  API 문서 http://localhost:${s.api}/docs`;
 
+// ── 이 PC 를 코드에 맞추기 ───────────────────────────────────
+// 다른 PC 에서 개발한 커밋을 받아 오면(GitHub 받아오기 · git pull) 코드는 새것인데 이 PC 의 패키지 · DB 표는 그대로다 —
+// 화면은 "Cannot find package" 로 안 뜨고, API 는 "Table … doesn't exist" 를 낸다. 둘 다 이미 맞으면 금방 지나간다.
+// 백엔드 패키지는 uv run 이 알아서 맞춘다
+
+/** package.json · package-lock.json 이 마지막 설치(node_modules/.package-lock.json — npm 이 설치 때 쓴다)보다 새것이면 */
+export const depsStale = (dir) => {
+  const mtime = (f) => {
+    try {
+      return statSync(join(dir, f)).mtimeMs;
+    } catch {
+      return 0;
+    }
+  };
+  const installed = mtime(join("node_modules", ".package-lock.json"));
+  return !installed || Math.max(mtime("package.json"), mtime("package-lock.json")) > installed;
+};
+
+/** 끝날 때까지 기다린다. 출력은 로그 파일 뒤에 */
+const runLogged = (command, env, logFile, cwd) => {
+  const out = openSync(logFile, "a");
+  try {
+    execSync(command, { cwd, env, stdio: ["ignore", out, out], windowsHide: true });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    closeSync(out);
+  }
+};
+
+/** 프론트 패키지 (오래됐을 때만) — 못 하면 까닭 */
+export const installDeps = (logFile, root = ROOT) => {
+  if (!depsStale(join(root, "frontend"))) return "";
+  console.log("프론트 패키지가 코드보다 오래돼 설치한다 (npm install) …");
+  // --prefix 로 하면 install 은 맨 위 package.json 을 찾는다 (run 과 다르다) — frontend 안에서
+  return runLogged("npm install", process.env, logFile, join(root, "frontend")) ? "" : `프론트 패키지를 설치하지 못했다 — 마지막 로그:\n${tail(logFile)}`;
+};
+
+/** DB 표를 최신 리비전으로 (로컬 DB) — 못 하면 까닭 */
+export const migrate = (logFile, root = ROOT) =>
+  runLogged("uv --directory backend run alembic upgrade head", { ...process.env, APP_ENV: "local" }, logFile, root)
+    ? ""
+    : `DB 표를 최신으로 맞추지 못했다 (alembic upgrade head) — 마지막 로그:\n${tail(logFile)}`;
+
 // ── 명령 ───────────────────────────────────────────────────
 
 export const up = async ({ open = false } = {}) => {
+  mkdirSync(DIR, { recursive: true });
+  const backendLog = join(DIR, "dev-backend.log");
+  const frontendLog = join(DIR, "dev-frontend.log");
   const prev = loadState();
-  if (prev && alive(prev.backendPid) && alive(prev.frontendPid) && (await listening(prev.web)) && (await listening(prev.api))) {
+  const running = prev && alive(prev.backendPid) && alive(prev.frontendPid) && (await listening(prev.web)) && (await listening(prev.api));
+  if (running && !depsStale(join(ROOT, "frontend"))) { // 떠 있으면 DB 표만 맞춘다 (새 패키지는 프론트를 다시 켜야 보여 아래로)
+    const why = migrate(backendLog);
+    if (why) console.log(why);
     console.log(`이미 떠 있다 — ${urls(prev)}`);
     if (open) openBrowser(`http://localhost:${prev.web}`);
     return 0;
   }
-  if (prev) down({ quiet: true }); // 반쯤 죽은 것 정리
+  if (prev) down({ quiet: true }); // 반쯤 죽은 것 · 패키지가 바뀐 것 정리
+
+  const why = installDeps(frontendLog) || migrate(backendLog);
+  if (why) {
+    console.log(`${why}\n로그: ${backendLog} · ${frontendLog}`);
+    return 1;
+  }
 
   const api = await freePort(8000);
   const web = await freePort(3000, [api]);
-  mkdirSync(DIR, { recursive: true });
-  const backendLog = join(DIR, "dev-backend.log");
-  const frontendLog = join(DIR, "dev-frontend.log");
 
   const backendPid = launch(
     `uv --directory backend run uvicorn app.main:app --reload --host 127.0.0.1 --port ${api}`,
