@@ -16,7 +16,7 @@ interface DialogShellProps {
   describedBy?: string;
   /** sm 이상에서의 최대 폭 (예: "sm:max-w-md") */
   widthClass: string;
-  /** 휴대폰에서도 가운데 창으로 — 예/아니오 확인(ConfirmModal). 기본은 휴대폰에서 바텀시트 */
+  /** 휴대폰에서도 가운데 창으로. 안 주면 휴대폰에서 바텀시트 — Modal · ConfirmModal 은 가운데가 기본이고 바텀시트는 `Modal sheet`(로그인 동의)만 */
   center?: boolean;
   className?: string;
   children: ReactNode;

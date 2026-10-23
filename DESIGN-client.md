@@ -85,7 +85,7 @@ API 는 관리자 킷(`DESIGN-admin.md` 1장)과 같은 이름 — `variant="mai
 | `ui/card.tsx` · `badge.tsx` · `listRow.tsx` | **Card**(flat · raised) · **Badge**(neutral · success · warning · error · info) · **ListRow**(`to` → 링크, `onClick` → 버튼) | — |
 | `ui/emptyState.tsx` · `skeleton.tsx` · `spinner.tsx` | **EmptyState** · **Skeleton** · Spinner | Skeleton · Loading |
 | `ui/themeModeSelect.tsx` | **ThemeModeSelect** — 기기 설정대로 · 라이트 · 다크 (설정 화면에 기본) | 관리자는 상단 `ThemeToggle` |
-| `ui/modal.tsx` · `confirmModal.tsx` · `toast.tsx` | **Modal**(모바일 바텀시트 · sm 이상 가운데) · **ConfirmModal** · **Toast** — 고르는 기준은 `DESIGN.md` 0장 "모달" | Modal · ConfirmModal · Toast 와 같은 API (+ children · loading) |
+| `ui/modal.tsx` · `confirmModal.tsx` · `toast.tsx` | **Modal**(어디서나 가운데 · `sheet` 면 휴대폰에서 바텀시트 — 로그인 동의만) · **ConfirmModal** · **Toast** — 고르는 기준은 `DESIGN.md` 0장 "모달" | Modal · ConfirmModal · Toast 와 같은 API (+ children · loading) |
 | `layout/clientHeader.tsx` · `bottomTab.tsx` · `pageContainer.tsx` · `pageFrame.tsx` | **ClientHeader**(뒤로 · 제목 · 오른쪽) · **BottomTab**(NavLink, safe-area) · **PageContainer**(최대 폭 · 여백) · **PageFrame**(머리 고정 · 본문만 스크롤 — 탭 화면) | — |
 
 킷 내부용: `dialogShell.tsx`(모달 껍데기 — ESC · 스크롤 잠금 · 포커스) · `themePortal.tsx` · `field.tsx` · `fieldStyle.ts`.

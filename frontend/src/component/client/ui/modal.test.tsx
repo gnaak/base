@@ -17,6 +17,24 @@ describe("Modal (고객)", () => {
     expect(document.body).toContainElement(dialog);
   });
 
+  it("휴대폰에서도 가운데 창이 기본, 바텀시트는 sheet 를 적은 본문 있는 창만 (로그인 동의)", () => {
+    const overlay = (name: string) => screen.getByRole("dialog", { name }).closest(".fixed") as HTMLElement;
+    render(
+      <>
+        <Modal open onClose={() => {}} title="수령 방법">
+          <p>목록</p>
+        </Modal>
+        <Modal open onClose={() => {}} title="동의" sheet>
+          <p>체크 목록</p>
+        </Modal>
+        <Modal open onClose={() => {}} title="알림을 켤까요?" description="정한 시각에 알려 드려요" sheet />
+      </>,
+    );
+    expect(overlay("수령 방법").className).toContain("items-center p-6");
+    expect(overlay("동의").className).toContain("items-end");
+    expect(overlay("알림을 켤까요?").className).toContain("items-center p-6"); // 본문 없이 묻기만 하면 sheet 여도 가운데
+  });
+
   it("ESC 로 닫힌다", () => {
     const handleClose = vi.fn();
     render(<Modal open onClose={handleClose} title="수령 방법" />);

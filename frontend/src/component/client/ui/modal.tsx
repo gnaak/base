@@ -22,7 +22,12 @@ interface ModalProps {
   onPrimary?: () => void;
   onSecondary?: () => void;
   closeOnOverlay?: boolean;
-  /** 휴대폰에서도 바텀시트가 아니라 가운데 창으로 (짧은 고르기 목록 등) */
+  /**
+   * 휴대폰에서 아래에서 올라오는 바텀시트로 — 로그인 동의처럼 긴 체크 목록만 (DESIGN.md 0장 "모달"). 안 적으면 어디서나 가운데.
+   * 본문(children)이 없으면(묻거나 알리기만) 적어도 가운데 — 그런 창은 ConfirmModal 이 맞다
+   */
+  sheet?: boolean;
+  /** 예전 이름 — 이제 가운데가 기본이라 안 적어도 된다 (`sheet` 와 같이 적으면 가운데가 이긴다) */
   center?: boolean;
   className?: string;
   bodyClassName?: string;
@@ -42,7 +47,8 @@ const sizeMap: Record<Size, string> = {
 };
 
 /**
- * 고객 화면 모달 — **모바일은 바텀시트, sm 이상은 가운데 창.** API 는 관리자 Modal 과 같다 (+ children · primaryLoading).
+ * 고객 화면 모달 — **휴대폰에서도 가운데 창.** 로그인 동의처럼 긴 체크 목록만 `sheet` 로 바텀시트.
+ * API 는 관리자 Modal 과 같다 (+ children · primaryLoading · sheet).
  *
  * - `document.body` 로 portal (테마는 따라온다) · ESC 로 닫힘 · 뒤 스크롤 잠금 · 포커스 가둠 — DialogShell
  * - 제목은 왼쪽 정렬 + 닫기(X). 본문(children)이 들어가는 창이라 가운데 정렬보다 읽기 쉽다.
@@ -67,6 +73,7 @@ const Modal = ({
   onPrimary,
   onSecondary,
   closeOnOverlay = true,
+  sheet = false,
   center = false,
   className = "",
   bodyClassName = "",
@@ -88,7 +95,7 @@ const Modal = ({
     <DialogShell
       onClose={onClose}
       closeOnOverlay={closeOnOverlay}
-      center={center}
+      center={!(sheet && children && !center)}
       labelledBy={titleId}
       describedBy={description ? descId : undefined}
       widthClass={sizeMap[size]}

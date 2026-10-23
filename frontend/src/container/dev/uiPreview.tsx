@@ -452,7 +452,7 @@ const UiPreview = () => {
           </div>
         </Section>
 
-        <Section title="피드백" desc="Modal(모바일은 바텀시트) · ConfirmModal · Toast - 창 너비를 640px 아래로 줄이면 시트로 바뀐다">
+        <Section title="피드백" desc="Modal · ConfirmModal(휴대폰에서도 가운데) · Toast - 바텀시트는 Modal sheet(로그인 동의처럼 긴 체크 목록)만">
           <Row label="Modal">
             <Button variant="sub1" onClick={() => setModalOpen(true)}>
               입력 모달

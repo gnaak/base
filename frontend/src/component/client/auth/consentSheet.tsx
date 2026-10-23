@@ -26,6 +26,7 @@ const ConsentSheet = ({ open, onClose, onAgree, items = CONSENT_ITEMS, title = C
 
   return (
     <Modal
+      sheet
       open={open}
       onClose={onClose}
       title={title}

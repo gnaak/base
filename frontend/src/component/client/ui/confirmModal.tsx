@@ -40,7 +40,7 @@ const sizeMap: Record<NonNullable<ConfirmModalProps["size"]>, string> = {
 
 /**
  * 고객 화면 확인 창 — 관리자 ConfirmModal 과 같은 API · 같은 디자인(가운데 아이콘 → 제목 → 설명, 버튼은 반반,
- * 취소가 왼쪽). 다른 점: 모바일에서는 바텀시트로 올라오고, 버튼은 고객 Button(44px · 테마 모양), `confirmLoading`.
+ * 취소가 왼쪽). 다른 점: 버튼은 고객 Button(44px · 테마 모양), `confirmLoading`. 휴대폰에서도 가운데 창이다.
  *
  * @example
  * <ConfirmModal open={open} variant="danger" title="주문을 취소할까요?" description="결제 금액은 3영업일 안에 돌아가요."
