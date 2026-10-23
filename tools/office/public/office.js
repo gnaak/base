@@ -1494,9 +1494,11 @@ async function openDevScreen() {
   if (devServer.up) { window.open(`http://localhost:${devServer.web}`, '_blank', 'noopener'); return; }
   if (Date.now() - devAsked < 120_000) { addMessage({ type: 'system', text: '화면을 켜는 중이에요 - 켜지면 모니터에 불이 들어와요' }); return; }
   devAsked = Date.now();
-  addMessage({ type: 'system', text: '만든 화면(개발 서버)을 켜는 중이에요 - 1분쯤 걸려요. 켜지면 모니터에 불이 들어와요' });
-  const res = await api('/dev/start', {});
-  if (res.status >= 400) { devAsked = 0; addMessage({ type: 'system', text: await res.text() }); }
+  const res = await api('/dev/start', {}).catch(() => null);
+  if (!res || res.status >= 400) { devAsked = 0; addMessage({ type: 'system', text: res ? await res.text() : '사무실 서버에 닿지 않았어요' }); return; }
+  // 새 사무실은 "켜는 중" 을 대화 기록에 남긴다(said) — 다른 프로젝트에 갔다 와도 남게. 옛 사무실(새 단장 전)이면 여기서 띄운다
+  const said = (await res.json().catch(() => null))?.said;
+  if (!said) addMessage({ type: 'system', text: '만든 화면(개발 서버)을 켜는 중이에요 - 1분쯤 걸려요. 켜지면 모니터에 불이 들어와요' });
 }
 function drawDevMonitor(ctx, now) {
   const r = devMonitorRect();

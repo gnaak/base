@@ -3007,6 +3007,8 @@ function startDev() {
   if (!existsSync(path.join(REPO, 'scripts', 'dev.mjs'))) return { status: 404, body: '이 프로젝트에는 화면을 켜는 스크립트(scripts/dev.mjs)가 없어요' };
   if (devStarting) return { status: 202, body: '켜는 중이에요' };
   devStarting = true;
+  // 대화 기록에 남긴다 — 화면이 혼자 띄우면 다른 프로젝트에 갔다 와서 대화를 새로 그릴 때 사라졌다 (said: 화면은 따로 안 띄운다)
+  emit({ type: 'system', text: '만든 화면(개발 서버)을 켜는 중이에요 - 1분쯤 걸려요. 켜지면 모니터에 불이 들어와요' }, true);
   let out = '';
   const child = spawn(process.execPath, ['scripts/dev.mjs'], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   for (const s of [child.stdout, child.stderr]) s.on('data', (b) => { out = (out + b).slice(-4000); });
@@ -3018,7 +3020,7 @@ function startDev() {
   };
   child.on('error', () => done(-1));
   child.on('close', (code) => done(code));
-  return { status: 202, body: '켜는 중이에요' };
+  return asJson({ starting: true, said: true }, 202);
 }
 
 // ── 사무실 새 단장 ───────────────────────────────────
