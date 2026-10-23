@@ -1752,6 +1752,8 @@ function githubInfo() {
       dirty: Boolean(gitTry(['status', '--porcelain'])),
       hasCommit: gitTry(['rev-parse', '--verify', 'HEAD']) != null,
       placeholder: !name || name === 'me' || !email || email === 'me@localhost', // /start 가 임시로 잡아 둔 이름
+      // 배포가 연결된 프로젝트 — main 에 올리면 CI 가 실제 사이트에 바로 배포한다 (화면이 올리기 전에 한 번 묻는다)
+      deployLinked: existsSync(path.join(REPO, '.github', 'deploy-target.env')) || existsSync(path.join(REPO, 'infra', 'terraform.tfvars')),
       slug: (path.basename(REPO).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'my-project').slice(0, 90),
     };
   }
@@ -1884,6 +1886,7 @@ function startGithubPush(opts = {}) {
       const info = githubInfo();
       if (!info.git) return step('login', 'failed', 'Git 이 없어요. 사무실을 다시 설치해 주세요');
       if (!info.hasCommit) return step('login', 'failed', '아직 커밋이 하나도 없어요. 대표 책상에 /start 로 시작해 주세요');
+      if (runs.size) return step('login', 'failed', '일하는 중엔 올리지 않아요 - 반쯤 된 코드가 같이 올라가요. 끝난 뒤에 다시 눌러 주세요');
       step('login', 'doing', '로그인 창이 뜨면 GitHub 로 로그인해 주세요 (처음 한 번)');
       const token = await ghToken({ interactive: true });
       if (!token) return step('login', 'failed', 'GitHub 로그인을 못 했어요. 다시 눌러 주세요');
@@ -2360,7 +2363,10 @@ function onMessage(ctx, msg) {
           step(id, 'text', block.text);
           if (/[가-힣]/.test(block.text)) { memos.set(parent, { id, text: unharness(block.text) }); trim(memos, 100); } // 마지막 말이면 보고로 따로 뜬다 — 다음 말이 와야 올린다
         }
-        else if (!/[가-힣]/.test(block.text) && block.text.length < 300) step(id, 'text', block.text); // 한글 없는 짧은 중간 말(영어 혼잣말)은 진행 상황에만
+        else if (!/[가-힣]/.test(block.text) && block.text.length < 300) { // 한글 없는 짧은 중간 말(영어 혼잣말)은 진행 상황에만
+          step(id, 'text', block.text);
+          ctx.lastText = block.text; // 로그인 풀림 · 한도 안내도 이 모양으로 온다 — 턴이 실패로 끝나면 이유로 쓴다 (failReason)
+        }
         else {
           emit({ type: 'chat', who: ctx.main, text: unharness(block.text) }, true);
           if (ctx.direct) speak(id, block.text, false);
@@ -2385,9 +2391,32 @@ function onMessage(ctx, msg) {
     const finalCached = cacheRead(msg.usage);
     if (finalCached > ctx.liveCached) { addCached(ctx.main, finalCached - ctx.liveCached); ctx.cached += finalCached - ctx.liveCached; }
     ctx.liveCached = finalCached;
-    step(ctx.main, 'done', `${msg.subtype === 'success' ? '끝' : '멈춤'} · ${Math.round((msg.duration_ms ?? 0) / 1000)}초`);
-    emit({ type: 'done', ok: msg.subtype === 'success', ms: msg.duration_ms });
+    const failed = msg.subtype !== 'success' || Boolean(msg.is_error);
+    step(ctx.main, 'done', `${failed ? '멈춤' : '끝'} · ${Math.round((msg.duration_ms ?? 0) / 1000)}초`);
+    const reason = failed && !ctx.stopped && !ctx.abort.signal.aborted ? failReason(msg, ctx) : '';
+    if (reason) emit({ type: 'system', text: reason }, true);
+    emit({ type: 'done', ok: !failed, reason, ms: msg.duration_ms });
   }
+}
+
+// 실패로 끝난 턴을 사람 말로 — 로그인 풀림 · 사용 한도 · 서버 불안정은 영어 짧은 말로만 와서 진행 상황에 묻힌다
+function failReason(msg, ctx) {
+  const raw = [msg.result, ...(Array.isArray(msg.errors) ? msg.errors : []), ctx.lastText].filter((s) => typeof s === 'string' && s.trim()).join(' · ');
+  if (/not logged in|\/login|invalid api key|authenticat|oauth token|unauthori[sz]ed|\b401\b/i.test(raw)) {
+    return '이 PC 의 Claude 로그인이 풀려서 멈췄어요 · PowerShell 에 claude 를 치고 /login 으로 다시 로그인한 뒤, 여기서 "이어서 해줘" 해 주세요';
+  }
+  if (/usage limit|hit your limit|limit reached|rate.?limit|resets?\b/i.test(raw)) {
+    const epoch = raw.match(/\|(\d{10})\b/); // "…limit reached|1729660800"
+    const at = epoch ? new Date(Number(epoch[1]) * 1000) : null;
+    const resets = raw.match(/resets?\s+(?:at\s+)?([0-9][0-9:]*\s*(?:am|pm)?)/i)?.[1]?.trim(); // "…resets 3pm"
+    const when = at ? ` · ${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} 에 풀려요` : resets ? ` · ${resets} 에 풀려요` : '';
+    return `Claude 사용 한도에 걸려 멈췄어요${when} · 풀리면 "이어서 해줘" 해 주세요`;
+  }
+  if (/overloaded|\b5\d\d\b|api error|internal server|connection|timed? ?out|network|ECONN/i.test(raw)) {
+    return 'Claude 서버가 잠깐 불안정해서 멈췄어요 · 조금 뒤에 "이어서 해줘" 해 주세요';
+  }
+  if (msg.subtype === 'error_max_turns') return '한 번에 할 수 있는 만큼 해서 멈췄어요 · "이어서 해줘" 하면 계속해요';
+  return `일이 중간에 멈췄어요${raw ? ` (${raw.slice(0, 120)})` : ''} · "이어서 해줘" 하면 다시 해요`;
 }
 
 // 일하는 중에 온 말 — 줄에 세우지 않고 돌고 있는 세션에 바로 넣는다 (Claude Code 처럼 하던 일의 다음 단계에서 읽는다).

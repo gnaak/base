@@ -35,6 +35,7 @@ let connected = false;
 let busy = false;
 let busySince = 0;
 let queued = 0;
+let lastFail = ''; // 마지막 턴이 실패로 끝난 이유 — 일이 끝났다는 알림 대신 "멈췄어요" 로
 let usage = { today: {}, total: {} };
 let usageRange = 'today';
 let limits = null; // Claude Code 사용량 — { session: {u, resetsAt}, week: {u, resetsAt}, status } (채팅창 아래 작게)
@@ -4347,9 +4348,9 @@ function addQuestion(event) {
   if (qs.length > 1) card.append(tabs);
   card.append(...boxes);
   const row = el('div', 'row');
-  const skip = el('button', 'btn', '닫기');
+  const skip = el('button', 'btn', '답 없이 넘기기');
   skip.type = 'button';
-  skip.title = '답하지 않고 닫기 — 직원은 답을 못 받았다고 알고 넘어간다';
+  skip.title = '답하지 않고 넘기기 — 직원은 답을 못 받았다고 알고 넘어간다';
   skip.onclick = () => answerQuestion(event.id, null, card);
   send.onclick = submit;
   row.append(skip, send);
@@ -4590,8 +4591,15 @@ function handle(event) {
       gatePass = Boolean(event.passed);
       updateHint();
       break;
+    case 'done': // 턴 하나가 끝났다 — 실패면 이유(로그인 풀림 · 한도 …)를 알림에 쓴다
+      lastFail = event.ok === false ? event.reason || '일이 중간에 멈췄어요' : '';
+      break;
     case 'busy':
-      if (busy && !event.busy) notify('맡긴 일이 끝났어요', '대표 책상에서 보고를 확인해 주세요', 'busy-done');
+      if (busy && !event.busy) {
+        if (lastFail) notify('일이 멈췄어요', lastFail, 'busy-done');
+        else notify('맡긴 일이 끝났어요', '대표 책상에서 보고를 확인해 주세요', 'busy-done');
+        lastFail = '';
+      }
       setBusy(event.busy, event.queued, event.since);
       break;
     case 'usage':
@@ -4822,7 +4830,7 @@ async function openPcModal(opts = {}) { // focusRepo: GitHub 아이콘에서 왔
   const nameRow = el('div', 'pc-row');
   nameRow.append(name, nameMsg);
   const nameBlock = el('div', 'pc-block');
-  nameBlock.append(el('p', 'pc-title', '폴더 이름 - 바탕화면에 이 이름으로 받아요 (영문 · 숫자 · - _). 칩에는 기획이 끝나면 프로젝트 이름으로 보여요'), nameRow);
+  nameBlock.append(el('p', 'pc-title', '폴더 이름 - 바탕화면에 이 이름으로 받아요 (영문 · 숫자 · - _). 프로젝트 칩에도 이 이름이 그대로 보여요'), nameRow);
   // 팀원이 올린 GitHub 레포를 받을 때 — 주인/이름을 넣으면 설치 줄이 템플릿 대신 그 레포를 받고 개미(.claude)만 템플릿에서 입힌다
   const repo = el('input', 'pc-name pc-repo');
   repo.placeholder = '비워 두면 새 프로젝트 · 예: team/app';
@@ -4983,7 +4991,8 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => keys.clear());
 $('input').addEventListener('focus', () => keys.clear());
 
-// 보내기 단추 — Claude Code 처럼 ▷(보내기) ↔ ■(중지) 하나로. 일하는 중엔 ■ 를 누르면 멈추고, 엔터는 언제나 보낸다(큐에 쌓인다)
+// 보내기 단추 — Claude Code 처럼 ▷(보내기) ↔ ■(중지) 하나로. 일하는 중이어도 칸에 글이 있으면 ▷(이어 말하기) — 폰에서 이어 쓰다 일을 멈추지 않게.
+// 칸이 비었을 때만 ■, 기다리는 일이 있으면 같이 지워진다고 한 번 묻는다. 엔터는 언제나 보낸다(큐에 쌓인다)
 const ICON_SEND = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 const ICON_STOP = '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="2" fill="currentColor"/></svg>';
 const ICON_WAIT = '<i class="btn-spin" aria-hidden="true"></i>';
@@ -4992,14 +5001,17 @@ function renderSendBtn() {
   const b = $('send');
   if (!b) return;
   if (!busy) stopping = false;
-  b.innerHTML = stopping ? ICON_WAIT : busy ? ICON_STOP : ICON_SEND;
-  b.classList.toggle('stopping', busy);
+  const stopMode = busy && !$('input')?.value.trim();
+  b.innerHTML = stopping ? ICON_WAIT : stopMode ? ICON_STOP : ICON_SEND;
+  b.classList.toggle('stopping', stopMode);
   b.disabled = stopping;
-  b.title = stopping ? '멈추는 중…' : busy ? '중지' : '보내기';
+  b.title = stopping ? '멈추는 중…' : stopMode ? '하던 일 멈추기' : busy ? '이어 말하기' : '보내기';
   b.setAttribute('aria-label', b.title);
 }
+$('input').addEventListener('input', renderSendBtn);
 $('send').addEventListener('click', async () => {
-  if (!busy) { $('composer').requestSubmit(); return; } // 아니면 보낸다
+  if (!busy || $('input').value.trim()) { $('composer').requestSubmit(); return; } // 아니면 보낸다
+  if (queued && !(await confirmModal({ title: '하던 일을 멈출까요?', text: `기다리는 일 ${queued}건도 같이 지워져요.`, ok: '멈추기', danger: true }))) return;
   stopping = true; // 누르는 즉시 스피너 (busy=false 가 오면 ↑ 로 돌아간다)
   renderSendBtn();
   const res = await api('/stop').catch(() => null);
@@ -5026,8 +5038,13 @@ $('composer').addEventListener('submit', async (e) => {
     return;
   }
   const ghPull = /받아|풀\s*받|pull/i.test(text);
-  if (github?.git && /깃허브|깃헙|github/i.test(text) && (ghPull || /올려|올리|푸시|push/i.test(text))) { // "깃허브에 올려줘" · "깃허브에서 받아와줘" — 실장을 거치지 않고 바로 (에이전트 push 는 훅이 막는다)
+  const ghAsk = /법|어떻게|방법|뭐|왜|\?|설명|알려/.test(text); // "깃허브에 올리는 법 알려줘" 는 질문 — 실장에게
+  if (github?.git && !ghAsk && /깃허브|깃헙|github/i.test(text) && (ghPull || /올려|올리|푸시|push/i.test(text))) { // "깃허브에 올려줘" · "깃허브에서 받아와줘" — 실장을 거치지 않고, 한 번 묻고 바로 (에이전트 push 는 훅이 막는다)
     addMessage({ type: 'chat', who: 'ceo', text });
+    const go = await confirmModal(ghPull
+      ? { title: 'GitHub 에서 받아올까요?', text: '다른 PC · 팀원이 올린 변경을 이 PC 로 가져와요.', ok: '받아오기' }
+      : { title: 'GitHub 에 올릴까요?', text: '지금까지의 변경을 커밋해서 GitHub 에 올려요.', ok: '올리기' });
+    if (!go) return;
     openGithub();
     if (ghPull) startGithubPull(); else startGithub();
     return;
@@ -5126,6 +5143,7 @@ $('theme-btn').addEventListener('click', (e) => {
   try { localStorage.setItem(THEME_KEY, theme); } catch { /* 이번 창에서만 */ }
 });
 $('reset').addEventListener('click', async () => {
+  if (!(await confirmModal({ title: '새 대화를 시작할까요?', text: '실장과 나눈 대화와 채팅 기록이 지워지고 처음부터 시작해요.\n만든 파일 · 커밋은 그대로예요.', ok: '새 대화', danger: true }))) return;
   const res = await api('/reset');
   if (!res.ok) addMessage({ type: 'system', text: await res.text() });
 });
@@ -5501,6 +5519,8 @@ async function startGithubPull() {
 
 async function startGithub(opts = {}) {
   if (ghRunning) return;
+  // 배포가 연결된 프로젝트는 main 에 올리면 CI 가 실제 사이트에 바로 배포한다 — 모르고 누르지 않게 한 번 묻는다
+  if (github?.deployLinked && !(await confirmModal({ title: '올리면 실제 사이트에 반영돼요', text: '이 프로젝트는 배포가 연결돼 있어서, GitHub 에 올리면 자동으로 실제 사이트에 배포돼요.\n화면에서 확인한 변경만 올려 주세요.', ok: '올리기' }))) return;
   ghRunning = true;
   ghFlow = 'push';
   ghSteps = {};
