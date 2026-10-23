@@ -41,7 +41,7 @@
 - 수명은 `.env` 의 `access_token_minutes`(30) · `refresh_token_hours`(168). access 수명이 **무효화가 적용되기까지의 최대 지연**이다 (무효화는 refresh 때 확인)
 - `user_info` = 백엔드 `SessionOut` = 프론트 `types/user.ts` 의 `UserInfo`, **1:1** — 필드를 더하면 양쪽을 같이 고친다
 - `user_` 와 `admin_` 은 독립된 세션이다 — 동시에 둘 다 살 수 있다
-- **refresh 는 쓸 때마다 로테이션된다.** 죽은 토큰이 다시 오면 유출로 보고 그 계정의 모든 세션을 끊는다 (`SESSION_REUSE_DETECTED` — `backend/CLAUDE.md` "세션 무효화")
+- **refresh 는 쓸 때마다 로테이션된다.** 죽은 토큰이 다시 오면 유출로 보고 그 계정의 모든 세션을 끊는다 (`SESSION_REUSE_DETECTED` — `backend/docs/auth.md` "세션 무효화")
 - **`errorCode` 는 상수로 비교한다** — 백엔드 `core/utils/error_code.py` ↔ 프론트 `types/errorCode.ts` 1:1. 문자열 리터럴은 오타가 조용히 통과한다
 
 **무한 새로고침 주의** — 반복해서 터진 버그다. `user_info` 쿠키가 남아 있으면 프론트는 로그인 상태로 믿는데 토큰이 무효라 API 는 401 을 준다.
@@ -111,11 +111,7 @@ bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드�
 - **스킬 · 커맨드 안에서 부르는 하위 에이전트는 `run_in_background: false`** (병렬은 한 메시지에 여러 개) — 백그라운드 완료 알림이 턴을 바꿔 흐름이 끊긴다
 - 세기 · 찾기는 셸 대신 Grep 도구로. 새 프로젝트에서는 `.claude/` 가 git 밖이라 루트 검색에서 빠진다 — 그 안을 찾을 때는 경로를 준다
 - `.claude/` 의 에이전트 · 스킬 · 훅을 고칠 때는 `.claude/README.md` 를 먼저 읽는다
-- **받은 폴더 잠금** — 주인 PC 가 아니면 날마다 첫 세션에 비밀번호를 물어야 열린다 (3번 틀리면 `.claude` 삭제). 사람이 "오늘 비밀번호" 하면
-  `node .claude/hooks/lock.mjs today` (그날 것은 `today 2026-10-19`, 며칠 치는 `list 7`) 의 결과를 그대로 보여 준다 (`.claude/README.md` "훅")
-- **사람이 "○○ 한테 보내" 라고 할 때만** 팀즈로 보낸다 — `node scripts/teams.mjs list` 로 받는 사람(이름 · 별명, 예: `seoknam · 기획자`)을 보고
-  `node scripts/teams.mjs to <이름> "<제목>" "<내용>"`. 스스로 · 훅에서 보내지 않는다. 글 · 링크만 간다 (파일은 첨부 안 됨 — 링크로).
-  보낸 뒤 보낸 글을 그대로 보여 준다. 받는 사람 주소는 이 PC 의 `~/.base/local.env` 에 `<이름>_webhook_url` · `<이름>_webhook_label` 로 — `backend/.env` 에 두면 백엔드가 모르는 키라 기동을 거부한다
+- 사람이 **"오늘 비밀번호"** · **"○○ 한테 보내"** 라고 하면 `.claude/README.md` "사람이 부르는 말" 대로 (스스로 · 훅에서 보내지 않는다)
 
 ## 무인 개발 — 결정은 멈추지 않고 기록한다
 
@@ -147,11 +143,4 @@ bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드�
 
 ## 트러블슈팅
 
-| 상황                                  | 대응                                                                              |
-| ------------------------------------- | --------------------------------------------------------------------------------- |
-| 로그인은 200인데 세션이 안 잡힘       | 쿠키가 저장됐는지 (도메인 · SameSite · 호스트 불일치). 운영이면 `deploy` 스킬     |
-| 무한 새로고침 / 401 반복              | 위 "무한 새로고침 주의". `user_info` 쿠키가 남아 있는지부터                        |
-| 갑자기 429                            | 로그인 빈도 제한 — IP 10회/분 · 계정 5회 실패/10분 (`core/utils/rate_limit.py`)   |
-| 로그인했는데 곧 401 `SESSION_REVOKED` | 비번 변경 · 계정 정지로 전체 세션이 끊겼거나, refresh 토큰이 이미 로테이션됨      |
-| 401 `SESSION_REUSE_DETECTED`          | 죽은 refresh 토큰이 다시 왔다 = 유출 신호. 전체 세션이 종료된 상태                |
-| `/docs` 가 비어 보임                  | 라우터가 `p.request.json()` 을 쓰거나 `response_model` 이 없다                     |
+로그인은 200 인데 세션이 안 잡힘 · 무한 새로고침 · 갑자기 429 · `SESSION_REVOKED` · `SESSION_REUSE_DETECTED` · `/docs` 가 빔 → [`docs/troubleshooting.md`](docs/troubleshooting.md)

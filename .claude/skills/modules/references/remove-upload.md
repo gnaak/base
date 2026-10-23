@@ -41,14 +41,14 @@
 
 ## 문서 · 스킬 · 에이전트
 
-`README.md`(있으면 — API 표 · 들어 있는 것) · `CLAUDE.md`(`client_max_body_size` 줄) · `backend/CLAUDE.md`(트리 · "파일 업로드" 절 · 로깅 절의 `/media/*`) · `deploy/README.md` ·
+`README.md`(있으면 — API 표 · 들어 있는 것) · `CLAUDE.md`(`client_max_body_size` 줄) · `backend/CLAUDE.md`(트리 · "건드릴 때만 읽는 것" 표의 업로드 줄) · `backend/docs/upload.md`(통째로 지운다) · `backend/docs/logging.md`(`/media/*`) · `deploy/README.md` ·
 `skills/deploy/SKILL.md`(`{logs,media}`) · `references/troubleshoot.md` · `references/rollback.md` ·
 `skills/security/SKILL.md`(frontmatter description 의 "업로드" · 5단계 — 뒤 단계 번호를 당긴다) + `references/upload.md` 삭제 · `references/nginx-headers.md` · `skills/seo/SKILL.md` ·
 에이전트 `plan-researcher` · `prd-writer` · `skills/setup`
 
 ## 남겨 두는 것
 
-레이트리밋의 일반 설명 세 줄 — "비싼 엔드포인트" 의 예로 업로드를 든다: `rate_limit.py`(디스크·대역폭) · `backend/CLAUDE.md` 레이트리밋 표(돈·자원) · `be-api-builder.md`(돈·자원)
+레이트리밋의 일반 설명 세 줄 — "비싼 엔드포인트" 의 예로 업로드를 든다: `rate_limit.py`(디스크·대역폭) · `backend/docs/rate_limit.md` 레이트리밋 표(돈·자원) · `be-api-builder.md`(돈·자원)
 
 ## 확인
 

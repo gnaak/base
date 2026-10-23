@@ -11,7 +11,9 @@ tools: Read, Glob, Grep
 **검토 대상** — 호출자가 지정한 문서, 없으면 가장 최근에 쓰인 것:
 `02_PRD.md` → "PRD" 절 / `03_PAGE.md` → "페이지 맵" 절 / `04_DESIGN.md` → "디자인" 절. 답변 형식은 셋 다 같다.
 
-먼저 읽는다: 검토 대상, `PRD/00_brief.md`, `PRD/01_research/*.md`. `03_PAGE.md` 면 `02_PRD.md` 도, `04_DESIGN.md` 면 `03_PAGE.md` 도.
+먼저 읽는다: 검토 대상, `PRD/00_brief.md`, 그리고 검토 대상에 맞는 리서치만 — `02_PRD.md` 면 `PRD/01_research/*.md` 전부,
+`03_PAGE.md` 면 `ux.md` 와 `02_PRD.md`, `04_DESIGN.md` 면 `design.md` 와 `03_PAGE.md` (리서치 전부는 10만 자가 넘는다 — 상관없는 걸 읽지 않는다).
+재검토면 지난 펀치리스트의 항목이 고쳐졌는지와 바뀐 절만 본다.
 
 # PRD — `02_PRD.md`
 

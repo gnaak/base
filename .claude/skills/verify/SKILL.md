@@ -27,7 +27,7 @@ $ARGUMENTS
 
 - backend (바뀌었으면): `cd backend && uv run ruff check . && uv run pytest` — Bash 하나
 - frontend 빠른 것: `cd frontend && npm run check:types && npm run lint && npm test && npm run build` — Bash 하나
-- **E2E**: `cd frontend && npm run e2e` — 제일 긴 것(5분)이라 **따로 한 Bash 로 같이 띄워** 위 검사 · 에이전트와 겹친다. `frontend/` · `backend/` 가 바뀌었거나 `full` 이면. 전용 포트(3100/8100) · `db_base_e2e` 라 보던 개발 서버와 안 부딪힌다. DB 가 없으면 `frontend/CLAUDE.md` "E2E" 의 처음 한 번을 안내하고 이 줄만 건너뛴다 (E2E 자체는 로그인 빈도 제한 때문에 `workers: 1` — 내부는 한 줄로 돈다)
+- **E2E**: `cd frontend && npm run e2e` — 제일 긴 것(5분)이라 **따로 한 Bash 로 같이 띄워** 위 검사 · 에이전트와 겹친다. `frontend/` · `backend/` 가 바뀌었거나 `full` 이면. 전용 포트(3100/8100) · `db_base_e2e` 라 보던 개발 서버와 안 부딪힌다. DB 가 없으면 `frontend/e2e/README.md` 의 처음 한 번을 안내하고 이 줄만 건너뛴다 (E2E 자체는 로그인 빈도 제한 때문에 `workers: 1` — 내부는 한 줄로 돈다)
 - `terraform test` — `infra/` 가 바뀌었고 배포를 앞뒀으면. 무인 실행에선 빼고 CI(push 마다 돈다)에 맡긴다
 - **`quick`** — 빌드 · E2E 는 빼고 린트 · 타입 · 단위 테스트만(backend · frontend 병렬). 화면 흐름 · 앞 phase 를 깬 건 마무리의 `full` 이 잡는다
 
@@ -35,7 +35,9 @@ $ARGUMENTS
 
 ## 2. 보안 검토 — `sec-reviewer` (`quick` 이면 건너뛴다)
 
-대상(변경 파일 목록 또는 `full`)을 넘겨 호출한다.
+대상(변경 파일 목록 또는 `full`)을 넘겨 호출한다. `full` 은 **둘로 나눠 한 메시지에서 병렬** — `backend/app` 하나 · `frontend/src` + `deploy` 하나
+(한 에이전트가 전부 읽으면 문맥이 20만을 넘는다). 무인 실행 마무리의 `full` 이면 대상은 이번 run 의 변경분
+(`git diff --name-only before-autopilot-{run id}..HEAD`)과 그 호출부 — 템플릿에서 온 코드는 템플릿에서 검토한다
 
 ## 3. 의존성 취약점 — 메인이 직접 (네트워크 필요 · `quick` 이면 건너뛴다)
 

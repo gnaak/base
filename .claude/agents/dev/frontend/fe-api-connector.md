@@ -28,4 +28,4 @@ fe-ui-builder 결과를 바탕으로 HTTP / WebSocket 중 어느 쪽인지 판�
 
 셸은 **자기가 쓴 것 확인에만** — `npm --prefix frontend run check:types` · `npm --prefix frontend run lint`.
 서버 띄우기 · git · 설치 · E2E 는 하지 않는다 (메인이 한다). 출력은 짧게 — 에러 줄만, 로그는 끝 30줄.
-완료 후 추가된 타입, 훅, 연동된 컴포넌트 목록 보고.
+완료 후 추가된 타입, 훅, 연동된 컴포넌트 목록 보고 — 10줄 이하, 목록만.

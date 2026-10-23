@@ -7,7 +7,7 @@ tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
 be-researcher 결과(또는 메인이 넘긴 탐색 결과 · API 모양)를 보고 HTTP / WebSocket 중 어느 쪽인지 먼저 판단한 뒤 해당 경로로 진행.
-코드 규칙은 `backend/CLAUDE.md` — 특히 "라우터 패턴" · "목록 응답" · "요청 빈도 제한" · "ServiceProvider".
+코드 규칙은 `backend/CLAUDE.md` — 특히 "라우터 패턴" · "목록 응답" · "ServiceProvider". 빈도 제한 기준표는 `backend/docs/rate_limit.md`.
 
 **루트에 `PROJECT.md` 가 있으면** 이 작업이 속한 phase 의 **"설정값"** 줄을 먼저 본다. 거기 걸린 값(U\* — 수수료율 · 마감 시각 · 실패 허용 횟수 등)은
 **하드코딩하지 않는다** — `core/config/settings.py` 의 `RawEnv` 에 기본값을 가진 필드로 두고 서비스는 `settings` 에서 읽는다.
@@ -25,7 +25,7 @@ be-researcher 결과(또는 메인이 넘긴 탐색 결과 · API 모양)를 보
    - Provider 는 `PRD/02_PRD.md` 4장 "대상" 칸이 정한다 — 누구나 → `Provider` / 사용자 → `UserProvider` / 관리자 → `AdminProvider`.
      칸이 없거나 애매하면 더 좁은 쪽(로그인 필요)으로. `Provider` 는 로그인 없이 봐도 되는 것만
    - `response_model=BaseResponse[XxxOut]` 을 반드시 선언한다. 목록이면 `BaseResponse[Page[XxxOut]]` (`backend/CLAUDE.md` "목록 응답")
-   - 빈도 제한은 "요청 빈도 제한" 기준표대로 `dependencies=[...]` (로그인·OAuth·비번재설정 · 스팸 · 돈·자원)
+   - 빈도 제한은 `backend/docs/rate_limit.md` 기준표대로 `dependencies=[...]` (로그인·OAuth·비번재설정 · 스팸 · 돈·자원)
 5. `module/__init__.py` — 모델 import + `setup_routers()` 에 라우터 등록
 6. `core/provider/http/service.py` — ServiceProvider 에 `__init__` 캐시 슬롯 + lazy-load 프로퍼티 둘 다
 
@@ -46,3 +46,5 @@ be-researcher 결과(또는 메인이 넘긴 탐색 결과 · API 모양)를 보
 
 셸은 **자기가 쓴 것 확인에만** — `uv --directory backend run ruff check <고친 파일>` · 그 도메인 테스트 `uv --directory backend run pytest tests/test_<도메인>.py -q`.
 서버 띄우기 · git · 설치 · 전체 테스트는 하지 않는다 (메인이 한다). 출력은 짧게 — `-q`, 실패만, 로그는 끝 30줄.
+
+완료 후 바꾼 파일 · 엔드포인트(메서드 경로 → 응답) · 메인이 정한 API 모양과 다른 점만 보고 — 10줄 이하, 목록만.

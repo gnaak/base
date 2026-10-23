@@ -70,7 +70,7 @@ PP unset VITE_APP_PUBLIC_GOOGLE_CLIENT_ID --file frontend/.env ; PP unset VITE_A
 
 ## 문서 · 스킬 · 에이전트
 
-`README.md`(있으면 — 맨 위 소개 · 들어 있는 것 표 — 둘 다 빼면 "없음" 열에 사용자 로그인 화면) · `CLAUDE.md` · `backend/CLAUDE.md` · `frontend/CLAUDE.md` ·
+`README.md`(있으면 — 맨 위 소개 · 들어 있는 것 표 — 둘 다 빼면 "없음" 열에 사용자 로그인 화면) · `CLAUDE.md` · `backend/CLAUDE.md` · `backend/docs/auth.md` · `backend/docs/rate_limit.md` · `frontend/CLAUDE.md` ·
 `docs/guides/index.html`(소셜 로그인 절) + `06-kakao-login.html` · `07-google-login.html` + `img/README.md` 의 06-* · 07-* 행 ·
 `skills/security/SKILL.md`(frontmatter description 의 "OAuth state · 이메일 검증" · 3단계 — 뒤 단계 번호를 당긴다) + `references/oauth.md` 삭제(둘 다일 때) ·
 `skills/deploy/SKILL.md` · `skills/setup` · `skills/plan`(플랫폼 리서치) ·

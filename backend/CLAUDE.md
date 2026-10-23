@@ -165,145 +165,18 @@ repository 프로퍼티는 `_repo` 접미사.
 - 테스트는 업체만 바꿔 끼운다 — `http_client._client` 에 `hc._build_client(httpx.MockTransport(handler))` (`tests/test_http_client.py`).
   서비스 함수를 통째로 mock 하지 않는다 — 재시도 · 에러 변환 · 로그를 안 타서 아무것도 검증하지 않는다
 
-## 요청 빈도 제한 — `core/utils/rate_limit.py`
+## 건드릴 때만 읽는 것 — `backend/docs/`
 
-세 층, 전부 Redis 카운터 (워커를 늘려도 한도가 곱해지지 않는다).
+이 파일은 백엔드 개미가 일할 때마다 통째로 실린다 — 그 부분을 건드릴 때만 필요한 것은 따로 뒀다.
 
-```python
-from app.core.utils.rate_limit import LOGIN_LIMIT, rate_limit
-
-X_LIMIT = rate_limit("이름", limit=N, window=60)   # 새 묶음
-
-@router.post("/login", dependencies=[LOGIN_LIMIT], response_model=...)
-```
-
-| 층 | 키 | 기본값 | 막는 것 |
-| -- | -- | ------ | ------- |
-| IP × 엔드포인트 (`rate_limit()`) | IP + 묶음 이름 | 로그인 10/분 · 가입 5/분 · refresh 60/분 | 한 IP의 폭주 |
-| 계정 × 실패 (`check_login_attempts()`) | **user/admin** + 이메일 | 5회/10분 | **IP를 바꿔가며 한 계정을 두드리는 공격** — nginx · Cloudflare 가 구조적으로 못 해서 앱에서만 막는다 |
-| 사용자 × 묶음 (`check_user_limit()`) | 로그인한 user_id + 묶음 이름 | 부르는 쪽이 정한다 | 돈이 나가는 호출(LLM · 문자)을 한 계정이 몰아 쓰기 — 서비스에서 `await` 로 부른다 |
-
-- 계정 실패는 `auth_service.login()` 이 비밀번호 검사 **전에** 확인한다 (잠긴 계정에 argon2 비용을 쓰지 않는다)
-- user 와 admin 은 **따로 센다** — 같이 세면 누구나 관리자 이메일로 사용자 로그인을 5번 틀려 관리자를 잠근다. 잠금 로그의 이메일은 가린다(`m***@example.com`)
-- 없는 계정 · 비밀번호 없는 OAuth 계정에도 argon2 를 한 번 돌린다(`dummy_verify`) — 응답 시간 차로 이메일 존재가 드러나지 않게
-
-**어디에 걸 것인가** — 정상 사용 빈도가 엔드포인트마다 달라 전부 걸지 않는다.
-
-| 성격 | 걸까 |
-| ---- | ---- |
-| 로그인·OAuth·비번 재설정 | ✅ 필수 — 시도만으로 정답 여부를 알 수 있다 |
-| 회원가입·문의·신고 | ✅ 스팸 |
-| 외부 API/LLM 호출, 파일 업로드 | ✅ 돈·자원 |
-| 인증이 걸린 일반 읽기/쓰기 | ❌ 로그인이 이미 관문. 폭주는 앞단(nginx) 몫 |
-| 헬스체크 | ❌ LB가 계속 때린다 |
-
-- **미들웨어가 아니라 의존성이다** — 미들웨어면 경로 문자열을 적어야 해서 라우터 prefix 를 바꾸면 제한이 **조용히** 풀린다
-- 429 는 `fail()` 로 나간다 — `TOO_MANY_REQUESTS` + `Retry-After`, 전역 핸들러를 타서 CORS 헤더도 실린다
-- preflight(`OPTIONS`)는 세지 않는다 (세면 cross-origin 클라이언트의 실질 한도가 절반)
-- **Redis 가 죽으면 통과(fail-open)** — 모든 로그인이 막히는 쪽이 더 나쁘다
-- ⚠️ `X-Forwarded-For` · `CF-Connecting-IP` 는 **직접 연결된 상대가 공인 IP 가 아닐 때만** 믿는다 — 앱 포트가 밖에 열려 있으면
-  헤더 위조로 한도를 우회한다. nginx 가 같은 호스트(peer=127.0.0.1)면 자연히 통과
-
-## 인증 / 쿠키 — `module/auth/auth_token.py`
-
-쿠키 4종 · 수명 · `SessionOut` ↔ `UserInfo` 1:1 은 루트 "인증 계약".
-
-- `create_jwt_token(user, response, type)` — 4종을 한 번에 심고 **`SessionOut` 을 반환**한다. `{p}user_info` 쿠키와 **같은 객체**라
-  라우터는 이걸 응답 `data` 에 그대로 싣는다 (`test_응답_data와_user_info_쿠키가_같은_내용이다` 가 고정)
-- `delete_token(response, type)` — 4종을 한 번에 지운다. **쿠키 하나만 지우면 프론트가 상태를 잘못 판단한다**
-- `revoke_current_session(request, type)` — 로그아웃. 쿠키 삭제만으로는 토큰이 만료까지 산다
-- `verify_refresh_by_type(request, type)` — refresh 검증, `(user_id, auth_type)` 반환
-- 인증 실패는 전부 `fail()` — `ACCESS_TOKEN_MISSING` · `ACCESS_TOKEN_EXPIRED` · `INVALID_TOKEN_TYPE` · `REFRESH_TOKEN_MISSING` 같은 상수
-- JWT payload 의 `user` 가 요청한 `auth_type` 과 다르면 401 — user 토큰으로 admin API 불가
-- `last_login_at` 은 **user 만** 갱신 (`tb_admins` 에 컬럼이 없다). 일반 로그인은 `auth_service.login()`, OAuth 는 `user_repo.get_or_create_oauth_user()`
-- `jwt_secret` 이 32자 미만(빈 값 포함)이면 기동 거부 — 빈 키면 누구나 관리자 토큰을 만든다
-- 비밀번호는 가입 8~128자, 로그인 최대 128자 (거대한 입력으로 argon2 CPU 를 태우지 못하게)
-
-**OAuth 계정 연결** — 계정을 **이메일로** 찾으므로 둘을 막는다 (`tests/test_oauth_router.py`):
-
-- 업체가 검증하지 않은 이메일은 거부 (403 `OAUTH_EMAIL_UNVERIFIED`) — Google `verified_email`, Kakao `is_email_verified` && `is_email_valid`.
-  아니면 공격자가 업체 계정 이메일을 피해자 주소로 바꿔 피해자 계정에 들어온다
-- **비밀번호로 가입한 계정에는 OAuth 를 자동으로 붙이지 않는다** (409 `OAUTH_ACCOUNT_CONFLICT`) — 이메일 가입은 이메일을 검증하지 않아,
-  공격자가 피해자 이메일로 먼저 가입해 두면 피해자의 OAuth 로그인이 그 계정에 붙는다. 이메일 가입에 인증 절차를 붙이면 풀 수 있다
-- 로그인 CSRF 는 프론트의 OAuth `state` 가 막는다 (`frontend/src/hooks/auth/oauthState.ts`)
-
-**환경별 쿠키 속성** — 전부 `settings` 에서 온다. `auth_token.py` 에 하드코딩하지 않는다.
-`secure` 는 local `False` · prod `True`, `samesite` 는 `.env` 의 `cookie_samesite`(기본 `lax`), `domain` 은 `.env` 의 `{env}_domain` 에서 유도.
-
-- **`SameSite=Lax` 가 곧 CSRF 방어다** — 브라우저가 cross-site 요청에 쿠키를 붙이지 않는다. 모르는 값을 적으면 `Lax` 로 떨어지고 기동 로그에 경고
-- `none` 은 그 방어를 **끈다** — 프론트 · 백엔드가 다른 사이트일 때만. ⚠️ 켜면 CSRF 토큰이나 Origin 검증을 따로 붙인다 —
-  Starlette `request.json()` 은 Content-Type 을 보지 않아 `text/plain` 이면 preflight 없이 통과한다 (CORS 로는 못 막는다)
-- ⚠️ 서비스 도메인과 맞지 않는 `domain` 이 나가면 브라우저가 쿠키를 **전부 거부**한다 — 로그인은 200 인데 로그인 화면이 무한 반복된다
-
-## 세션 무효화 — `module/auth/auth_revoke.py`
-
-JWT 는 발급하면 만료까지 스스로 유효해서, 로그아웃 · 비번 변경 · 정지는 Redis 상태로 반영한다.
-
-| 수단 | 범위 | 언제 |
-| --- | --- | --- |
-| 거부 목록 (`deny_token`, jti) | 그 세션 하나 | 로그아웃 — 다른 기기는 살아있어야 한다 |
-| 버전 카운터 (`revoke_all_sessions`) | 그 계정의 **모든** 세션 | 비밀번호 변경, 계정 정지, "모든 기기에서 로그아웃" |
-
-```python
-from app.module.auth.auth_revoke import revoke_all_sessions
-await revoke_all_sessions(user.id, "user")   # 비밀번호 변경 후 등
-```
-
-- 확인은 **refresh 때만** — 매 요청 확인을 넣지 않는다 (요청마다 Redis 왕복). 지연은 access 수명으로 묶는다
-- **Redis 가 죽으면 거부(fail-closed)** — 레이트리밋(fail-open)과 반대, 여기는 보안이 우선. 단 **토큰 발급 때의 버전 조회는 fail-open**
-  (보안 검사가 아니라 도장 찍기라 로그인을 막을 이유가 없다)
-- `active=False` 검사는 **`create_jwt_token()` 한 곳** — 세션을 발급하는 유일한 지점이라 새 로그인 경로도 자동으로 걸린다
-
-### 로테이션 + 재사용 탐지
-
-refresh 를 쓰면 옛 토큰이 죽고(`rotate_refresh()`), 죽은 토큰이 또 오면 그 계정의 모든 세션을 끊는다 (`SESSION_REUSE_DETECTED`).
-
-- ⚠️ **유예(`ROTATION_GRACE_SECONDS`, 10초)가 핵심이다.** 탭마다 refresh 를 시도하는데(프론트 `pendingRefresh` 맵은 탭 *안에서만* 중복을 막는다)
-  유예가 없으면 정상 동작이 재사용으로 오판돼 통째로 로그아웃된다. 대가는 유예 동안 훔친 토큰도 한 번 더 통한다는 것
-- `rotate_token()` 은 **유예 마커를 거부 목록보다 먼저 쓴다** — 반대면 두 마커 사이에 들어온 동시 요청이 재사용으로 오판된다
-- 거부 사유를 구분한다 — 재사용 탐지는 로테이션(`rotated`)된 토큰에만. 로그아웃(`logout`)된 토큰이 다시 오는 건 흔해서 전체 세션까지 끊지 않는다
-
-## 도메인 설정 — `{local|prod}_domain` 하나로 관리
-
-CORS 허용 오리진과 쿠키 도메인은 **같은 값에서 유도된다.** `.env` 에는 도메인만 적는다.
-
-```bash
-local_domain=localhost:3000,127.0.0.1:3000
-prod_domain=gnaak.com
-```
-
-- **스킴을 쓰지 않는다** — local→`http`, prod→`https` 가 붙는다
-- **포트는 CORS 에만 반영된다** — 쿠키는 포트를 구분하지 않는다 (로컬 `:3000` / `:8000` 이 CORS 는 필요하지만 쿠키는 공유되는 이유)
-- **앞에 점**(`.gnaak.com`)이면 그 도메인과 **모든 서브도메인**에 공유. 점이 없으면 host-only — 범위가 제일 좁아 안전하고 대부분 이게 맞다
-- `localhost` · IP 에는 domain 속성을 붙이지 않는다 (브라우저가 거부하거나 무시한다)
-- 프론트와 백엔드가 **등록 도메인을 공유해야 한다** — 프론트 JS 가 `user_info` 쿠키를 읽는 구조라 완전히 다른 도메인(Vercel + 별도 API 도메인 등)에서는 못 읽는다
-
-| 배포 형태 | `prod_domain` | 결과 |
-| --- | --- | --- |
-| 같은 호스트 (`gnaak.com` + `gnaak.com/api`) | `gnaak.com` | cors `https://gnaak.com`, 쿠키 host-only |
-| 서브도메인 분리 (`gnaak.com` + `api.gnaak.com`) | `.gnaak.com,api.gnaak.com` | cors 2개, 쿠키 `gnaak.com` (서브도메인 공유) |
-
-**환경 판정** — `settings.env` 는 `APP_ENV` 환경변수로 정한다 (`prod`/`production` → prod, `local`/`development` → local).
-없으면 호스트명(`ip-` · `ec2-`)으로 추측하고, 그것도 아니면 local.
-**`.env` 에 적어도 먹지 않는다** (`os.getenv` 로 읽는데 pydantic-settings 는 `.env` 를 `os.environ` 에 넣지 않는다) — 실제 환경변수로 준다
-(`fastapi.service` 의 `Environment=`). 기동 시 `settings.describe()` 가 인식된 env 와 근거를, `settings.config_warnings()` 가 위험한 조합
-(추측으로 잡힌 prod · 빈 CORS 등)을 로그에 남긴다.
-
-## 파일 업로드 — `core/utils/upload.py`
-
-```python
-url = await save_upload(file, "image", allowed=IMAGE_EXTENSIONS)   # → "/media/image/<uuid>.png"
-```
-
-반드시 지킨다:
-
-1. **확장자 화이트리스트** — 블랙리스트는 빠뜨린 게 곧 구멍이다
-   - **내용이 확장자와 맞는지도 본다** (`_SIGNATURES` — 파일 앞부분). 이름만 `.png` 로 바꾼 HTML 을 막는다.
-     허용 확장자를 늘리면 `_SIGNATURES` 에도 넣는다 (없으면 그 형식은 전부 거부). 빈 파일도 거부
-   - `/media` 는 **공개**다 — 신분증 · 영업신고증처럼 남이 보면 안 되는 파일은 다른 경로 + 인증된 다운로드로
-2. **용량은 스트리밍으로 센다** — `await file.read()` 로 통째로 읽지 않는다. 한도를 넘은 **그 시점에** 끊고 반쯤 쓰인 파일을 지운다
-3. **파일명을 UUID 로 새로 만든다** — 클라이언트 이름을 쓰면 `../../` 경로 조작과 충돌이 생긴다. `subdir` 도 **호출부가 상수로** 넘긴다
-4. ⚠️ `max_bytes` 기본값을 `= MAX_UPLOAD_BYTES` 로 쓰지 않는다 — 기본 인자는 import 때 한 번 평가돼 상수를 바꿔도 반영되지 않는다. `None` 으로 받고 호출 시점에 읽는다
+| 건드리는 것 | 읽을 문서 |
+| --- | --- |
+| 로그인 · 쿠키 · 토큰 · 세션 끊기 (`module/auth/`) | `backend/docs/auth.md` |
+| 요청 빈도 제한 (`core/utils/rate_limit.py`) — 로그인 · 외부 호출 · 비싼 엔드포인트 | `backend/docs/rate_limit.md` |
+| 도메인 · CORS · 쿠키 도메인 (`{local|prod}_domain`) | `backend/docs/domain.md` |
+| 파일 업로드 (`core/utils/upload.py`) | `backend/docs/upload.md` |
+| 관리자 계정 (`scripts/create_admin.py`) | `backend/docs/admin_account.md` |
+| 로깅 (`core/logging/config.py`) | `backend/docs/logging.md` |
 
 ## 마이그레이션 — 리비전은 로컬에서만 만든다
 
@@ -327,44 +200,6 @@ url = await save_upload(file, "image", allowed=IMAGE_EXTENSIONS)   # → "/media
 - **마이그레이션이 든 커밋은 `git revert` 하지 않는다 — forward-fix.** revert 하면 리비전 파일이 사라져 DB 의 `alembic_version` 이
   저장소에 없는 리비전을 가리키고, 다음 배포의 `alembic upgrade` 가 멈춘다
 - 한 리비전에 expand 와 contract 를 같이 넣지 않는다 — 롤백할 곳이 없어진다
-
-## 관리자 계정 — `scripts/create_admin.py`
-
-관리자 가입 API 는 일부러 없다. 첫 관리자(운영 포함)는 이 스크립트로. 비밀번호는 명령행 인자로 받지 않는다 (셸 히스토리 · `ps` 에 남는다).
-
-```bash
-uv run python -m scripts.create_admin admin@example.com                   # 비밀번호는 프롬프트
-uv run python -m scripts.create_admin admin@example.com --password-env X  # 환경변수에서 (CI·E2E)
-uv run python -m scripts.create_admin admin@example.com --reset           # 이미 있으면 비밀번호를 바꾼다
-sudo -u ubuntu env APP_ENV=prod uv run python -m scripts.create_admin …   # 운영 서버 (/srv/app/current/backend 에서)
-```
-
-## 로깅 — `core/logging/config.py`
-
-형식 `[시각] [레벨] [req:요청ID] [모듈] 메시지` (요청 ID 는 미들웨어가 발급해 contextvar 로 전파). `backend/logs/` 에 채널별로 쌓인다 —
-장애는 `tail -f backend/logs/error.log` 하나면 된다.
-`app.log`(전부) · `access.log`(2xx · 3xx, latency 포함 — uvicorn 기본 액세스 로그는 꺼져 있다) · `error.log`(4xx · 5xx 요청 + `ERROR` 이상) ·
-`<이름>.log`(`EXTRA_LOG_CHANNELS` — `app.log` 에도 같이 남는다).
-
-- 자정 로테이션 · 14일 보관. `QueueHandler` → 리스너 스레드가 파일을 쓴다 (이벤트 루프를 막지 않는다)
-- 채널은 **로거가 아니라 핸들러의 필터**가 가른다 — 로거에 핸들러를 직접 붙이지 않는다 (쓰기가 루프 스레드로 돌아온다)
-- 액세스 분기는 미들웨어가 실은 `extra={"status_code": …}` 를 본다 (메시지를 파싱하지 않는다)
-- `/api/health` · `/media/*` 는 액세스 로그에서 뺀다. 쿼리의 `code` · `token` 같은 값은 `***`
-- `--workers N` 이면 로테이션이 충돌한다 — 그땐 파일 대신 stdout 수집으로
-
-**영역별 파일 추가** — `EXTRA_LOG_CHANNELS` 에 한 줄. 키가 파일 이름이 된다.
-
-```python
-EXTRA_LOG_CHANNELS: dict[str, str] = {
-    "payment": "app.module.infra.payment",   # → logs/payment.log
-}
-```
-
-- 값은 **로거 이름의 앞부분**이다 — `get_logger(__name__)` 이면 로거 이름 = 모듈 경로라 패키지를 적으면 그 아래가 전부 들어온다.
-  경로와 무관하게 묶으려면 `get_logger("pg.toss")` + `"pg.toss"`
-- 점 경계로만 맞춘다 — `app.module.infra.payment` 는 `payment_v2` 를 잡지 않는다
-- **오타는 에러 없이 빈 파일이 된다** — 0바이트면 앞부분을 의심할 것
-- 채널마다 파일 핸들이 하나씩 열린다 — 수십 개가 필요하면 stdout + 외부 수집기(Loki 등)
 
 ## 테스트 — 라우터 하나 끝나면 바로
 
