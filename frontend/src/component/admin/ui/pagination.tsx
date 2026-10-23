@@ -4,7 +4,7 @@ type PaginationSize = "sm" | "md";
 
 /**
  * 페이지 맨 아래 가운데에 붙는다 — **항상** 기준 상자의 bottom 15px (absolute). **표가 있는 화면엔 늘 둔다** — 한 페이지여도, 데이터가 없어도 "1" 로.
- * 기준 상자는 관리자 레이아웃의 본문(`container/admin/layout.tsx` — relative · min-h-full · 아래 여백)이다.
+ * 기준 상자는 관리자 레이아웃의 본문(`container/admin/layout.tsx` — relative · min-h-full · 페이지네이션이 있으면 아래 여백)이다.
  * 그래서 카드처럼 relative 인 상자 안에 넣지 말고 **페이지의 맨 바깥**에 둔다.
  * 표 길이에 따라 위치가 들썩이지 않게 — DESIGN-admin.md 0장 "표".
  */
@@ -117,8 +117,9 @@ const Pagination = ({
     </nav>
   );
 
+  // data-pagination — 관리자 레이아웃이 이게 있는 화면만 아래 64px 를 비운다 (없으면 표 끝이 페이지네이션에 가린다)
   return (
-    <div className={`absolute bottom-[15px] left-1/2 -translate-x-1/2 ${className}`}>
+    <div data-pagination className={`absolute bottom-[15px] left-1/2 -translate-x-1/2 ${className}`}>
       {nav}
     </div>
   );
