@@ -595,6 +595,28 @@ function followSnap(snap, ev) {
 }
 // PC 가 새로 보낸 첫 화면이 저장본과 대화 · 결재가 같으면 보는 사람에게 다시 보내지 않는다 (칩을 바꿀 때마다 대화 전체 · 사무실을 두 번 그렸다)
 const sameView = (a, b) => JSON.stringify([a.history, a.approvals]) === JSON.stringify([b.history, b.approvals]);
+// 결재 · 질문 목록을 PC 의 지금 것으로 맞춘다 — 달라진 것만 보는 사람에게 (끝난 것은 approval_done, 새 것은 그 카드).
+// 소식 하나가 늦게 · 순서가 바뀌어 오거나 빠지면 건물 저장본에 끝난 질문이 남아 칩이 계속 깜빡이고 답한 카드가 안 닫혔다
+function syncApprovals(room, list) {
+  if (!room.snap || !Array.isArray(list)) return;
+  const before = room.snap.approvals ?? [];
+  const now = new Set(list.map((a) => a?.id));
+  const had = new Set(before.map((a) => a.id));
+  const gone = before.filter((a) => !now.has(a.id));
+  const added = list.filter((a) => a?.id && !had.has(a.id));
+  if (!gone.length && !added.length) return;
+  room.snap.approvals = list;
+  for (const v of room.viewers) {
+    for (const a of gone) writeSse(v, { type: 'approval_done', id: a.id, allow: false });
+    for (const a of added) writeSse(v, a);
+  }
+  projectsChanged(room.owner);
+}
+// 건물이 기다린다고 아는 방은 20초마다 PC 의 지금 화면을 받아 결재 · 질문만 맞춘다 (rid 가 heal: 로 시작 — 화면 전체는 다시 그리지 않는다)
+const HEAL = 'heal:';
+if (HUB) setInterval(() => {
+  for (const room of rooms.values()) if (room.pull && room.snap?.approvals?.length) writeSse(room.pull, { type: 'snapshot', rid: `${HEAL}${randomUUID()}` });
+}, 20_000).unref();
 const lobbyHello = (owner, room = null) => ({ ...snapshot(), room: roomState(room), ...(owner ? { myProjects: projectsOf(owner) } : {}) });
 
 function askRunner(room, cmd, ms = 30_000) {
@@ -820,6 +842,7 @@ async function handleRelay(req, res, url) {
     const { events = [] } = await readJson(req, 8_000_000);
     for (const ev of Array.isArray(events) ? events : []) {
       if (ev?.type === 'reply') room.waits.get(ev.rid)?.(ev);
+      else if (ev?.type === 'hello' && String(ev.rid ?? '').startsWith(HEAL)) syncApprovals(room, ev.approvals);
       else if (ev?.type === 'hello') {
         const same = room.snap && sameView(room.snap, ev);
         room.snap = ev;
@@ -1051,17 +1074,36 @@ function relayQueue(ev) {
   outbox.push(ev);
   if (outbox.length === 1) setTimeout(relayFlush, 100);
 }
-async function relayFlush() {
+function relayFlush() {
   const events = outbox;
   outbox = [];
-  if (events.length && link && !relayOff) await relayPush(events);
+  if (events.length && link && !relayOff) relayPush(events);
 }
-const relayPush = (events) => fetch(`${link.hub}/relay/push?${linkQuery()}`, {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events }),
-}).catch(() => {});
+// 건물로 올리는 것은 한 줄로 — 앞의 것이 닿은 뒤에 다음 것을 보낸다. 따로 보내면 큰 첫 화면(hello)이 뒤의 작은 소식(approval_done)보다 늦게 닿아
+// 건물에 끝난 질문이 되살아났다 (칩이 계속 깜빡이고, 답한 카드가 안 닫혔다). 못 보내면 1 · 2 · 4초 뒤 세 번까지 다시 보낸다
+let relayChain = Promise.resolve();
+const relaySend = async (body) => {
+  for (let i = 0; ; i += 1) {
+    try {
+      // 한 줄이라 하나가 멈추면 뒤가 다 막힌다 — 60초에 끊는다
+      const res = await fetch(`${link.hub}/relay/push?${linkQuery()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(60_000) });
+      if (res.ok || res.status < 500 || i >= 3) return;
+    } catch { if (i >= 3 || !link) return; }
+    await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
+  }
+};
+const relayPush = (events) => {
+  const body = JSON.stringify({ events });
+  relayChain = relayChain.then(() => (link ? relaySend(body) : undefined));
+  return relayChain;
+};
 
 async function relayCommand(cmd) {
-  if (cmd.type === 'snapshot') { rollDay(); return relayPush([{ ...snapshot(), projects: knownProjects(), rid: cmd.rid }]); }
+  if (cmd.type === 'snapshot') { // 아직 안 보낸 소식을 먼저 줄에 세운다 — 첫 화면보다 앞선 소식이 뒤에 닿아 두 번 쌓이지 않게
+    rollDay();
+    relayFlush();
+    return relayPush([{ ...snapshot(), projects: knownProjects(), rid: cmd.rid }]);
+  }
   let out = { status: 404, body: 'not found' };
   if (cmd.type === 'post') {
     out = { status: 200, type: 'text/plain; charset=utf-8', body: '' };
