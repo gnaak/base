@@ -221,9 +221,10 @@ const FormModal = ({
             `}
           >
             {/* headerType=none이면 title/description 숨김 */}
+            {/* 제목은 14px — 페이지 제목(16px)보다 한 단계 작게. 가운데 정렬이면 X 자리만큼 양쪽을 같이 비워 정말 가운데에 */}
             {headerType !== "none" && (
-              <div className="flex-1 pr-6">
-                {title && <div className="text-base font-medium">{title}</div>}
+              <div className={`flex-1 ${headerType === "center" ? "px-6" : "pr-6"}`}>
+                {title && <div className="text-[14px] font-semibold text-text-main">{title}</div>}
                 {description && (
                   <div className="text-xs text-text-sub">{description}</div>
                 )}
@@ -236,7 +237,7 @@ const FormModal = ({
                 type="button"
                 onClick={onClose}
                 className="
-                  absolute top-2 right-2
+                  absolute top-2.5 right-2
                   p-1 rounded hover:bg-bg-hover
                 "
               >

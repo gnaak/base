@@ -113,7 +113,8 @@ const ConfirmModal = ({
           >
             {icon ?? style.icon}
           </div>
-          <h2 id={titleId} className="mt-5 text-[16px] font-semibold tracking-tight text-text-main">
+          {/* 모달 제목은 14px — 페이지 제목(16px)보다 한 단계 작게 */}
+          <h2 id={titleId} className="mt-5 text-[14px] font-semibold tracking-tight text-text-main">
             {title}
           </h2>
           {description && (

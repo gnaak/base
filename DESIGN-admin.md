@@ -34,16 +34,20 @@
 
 **관리자 화면 배치**
 - 페이지 제목은 16px · 600 (`container/admin/main.tsx` 가 본보기) — 큰 숫자(28px)와 로고만 이보다 크다
+- **모달 제목은 14px · 600** — 페이지 제목보다 한 단계 작게. 가운데 정렬 제목은 X 자리만큼 양쪽을 같이 비워 정말 가운데에 (`FormModal` · `ConfirmModal` 이 한다)
 - **설정 · 폼 화면도 폭을 좁히지 않는다** — 모든 관리자 화면이 `max-w-6xl` (`max-w-3xl` 등으로 줄이면 메뉴를 오갈 때 본문 폭이 들쭉날쭉하다)
 - **한 페이지엔 표 하나.** 묶음이 여럿이면(종류별 · 구역별) 위아래로 늘어놓거나 `grid-cols-2` 로 나란히 두지 말고 상단 알약 탭(`Tabs`)으로 하나씩.
   여러 칸은 요약 숫자(`StatCard`)만 — 한 줄에 모은다 (보통 4칸)
+- **표 없이 페이지가 통째로 비면 빈 상태는 본문 전체의 가운데** — 제목 줄을 뺀 남은 칸의 가운데가 아니라 (`EmptyState fill`).
+  표가 있으면 빈 상태는 표 상자의 가운데 (`Table` 이 그린다)
 - **분류로 거르는 알약 탭은 맨 앞이 "전체"**
 - **페이지의 주 동작은 제목 줄 오른쪽** — 등록 · 기간 이동(이전 달 · 다음 달) · 내보내기는 `PageHeader` 의 `actions` 로 제목 · 설명과 같은 줄 오른쪽 끝에.
   탭 · 필터 줄이나 표 위에 두지 않는다. 탭마다 동작이 다르면 그 자리의 버튼이 지금 탭을 따라 바뀐다
 - 표가 아니라 **대조해서 보는 두 덩어리(원문 ↔ 정리 결과 등)는 페이지를 넓혀 좌우로**
 - **날짜는 `Calendar`(`ui/form/calendar`)** — 브라우저 기본 `<input type="date">` 는 쓰지 않는다 (OS · 브라우저마다 모양이 다르고 토큰 · 다크모드가 안 먹는다).
   기간은 기본, 날짜 하나는 `single`. `npm run lint` 가 막는다.
-  **모달 안에서 펼친 달력은 모달을 뚫고 나온다** — 모달 끝에 잘리지 않게 (`Calendar` 가 body 로 띄운다). 달력 글자는 본문과 같은 13px
+  **모달 안에서 펼친 달력 · 고르기 목록은 모달을 뚫고 나온다** — 모달 끝에 잘리지 않게 (`Calendar` · `SelectBox` · `ComboBox` 가 `Popover` 로 body 에 띄운다).
+  새 펼침 상자도 `Popover` 로. 달력 글자는 본문과 같은 13px
 
 **흐름 · 기다림**
 - **단계 화면(입력 → 확인 → 다음)은 `StepLayout`** — 머리는 위, 버튼 줄은 늘 화면 맨 아래 같은 자리, 가운데만 스크롤.
@@ -73,7 +77,7 @@
 
 | 경로 | 컴포넌트 |
 |---|---|
-| `ui/form/` | Button · InputBox · SelectBox · ComboBox · TextareaBox · Checkbox · RadioButton · Toggle · Calendar |
+| `ui/form/` | Button · InputBox · SelectBox · ComboBox · TextareaBox · Checkbox · RadioButton · Toggle · Calendar · **Popover**(펼침 상자 — body 에 띄워 모달을 뚫고 나온다) |
 | `ui/feedback/` | Modal · FormModal(`xl` = 문서 미리보기) · **ConfirmModal** · Alert · Toast |
 | `ui/table/` | Table · TableHeader · TableBody — `Row` 제네릭 · **RowActions**(연필 · 쓰레기통, 삭제 확인 창) |
 | `ui/` | **PageHeader**(제목 · 설명 + 오른쪽 주 동작) · **StepLayout**(단계 화면 — 맨 아래 같은 자리 버튼 줄) · **Tabs**(알약 탭) · **StatCard**(한 줄 높이 맞춤) · **Skeleton**(0.2초 뒤에 보임) · Pagination · **Loading**(전체 덮기 · `title` · `estimateSeconds`) · EmptyState |

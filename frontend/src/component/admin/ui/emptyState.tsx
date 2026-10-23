@@ -9,7 +9,12 @@ interface EmptyStateProps {
   description?: ReactNode;
   /** 다음 할 일 버튼 (예: `<Button size="sm">첫 상품 등록</Button>`) */
   action?: ReactNode;
-  /** 남는 높이를 채우고 세로 가운데에 둔다 (부모가 `flex flex-col` 이고 높이를 가져야 한다 — 페이지 맨 바깥이면 `flex-1 flex flex-col`) */
+  /**
+   * 표 없이 페이지가 통째로 비었을 때 — 남는 높이를 차지하고, 내용은 **본문 전체의 가운데**에 둔다
+   * (제목 줄을 뺀 남은 칸의 가운데가 아니라). 기준은 가장 가까운 relative 상자 = 관리자 레이아웃 본문.
+   * 부모가 `flex flex-col` 이고 높이를 가져야 한다 — 페이지 맨 바깥이면 `flex-1 flex flex-col`.
+   * 표 안의 빈 상태는 `Table` 이 그리고, 그건 표 상자의 가운데다
+   */
   fill?: boolean;
   className?: string;
 }
@@ -26,22 +31,27 @@ const EmptyState = ({
   action,
   fill = false,
   className = "",
-}: EmptyStateProps) => (
-  <div
-    className={[
-      "flex flex-col items-center justify-center text-center px-6 py-12",
-      fill ? "flex-1" : "",
-      className,
-    ].join(" ")}
-  >
-    <div className="mb-3 w-11 h-11 rounded-full bg-bg-sub shadow-border flex items-center justify-center text-text-sub [&_svg]:w-5 [&_svg]:h-5">
-      {icon}
+}: EmptyStateProps) => {
+  const content = (
+    <div className={["flex flex-col items-center justify-center text-center px-6 py-12", fill ? "pointer-events-auto" : className].join(" ")}>
+      <div className="mb-3 w-11 h-11 rounded-full bg-bg-sub shadow-border flex items-center justify-center text-text-sub [&_svg]:w-5 [&_svg]:h-5">
+        {icon}
+      </div>
+      <p className="text-[14px] font-medium tracking-tight text-text-sub">{title}</p>
+      {/* 관리자는 PC 화면 — 설명 한 문장이 두 줄로 꺾이지 않게 넉넉히 (max-w-xs 면 40자 남짓에서 꺾였다) */}
+      {description && <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-text-disabled">{description}</p>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
-    <p className="text-[14px] font-medium tracking-tight text-text-sub">{title}</p>
-    {/* 관리자는 PC 화면 — 설명 한 문장이 두 줄로 꺾이지 않게 넉넉히 (max-w-xs 면 40자 남짓에서 꺾였다) */}
-    {description && <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-text-disabled">{description}</p>}
-    {action && <div className="mt-4">{action}</div>}
-  </div>
-);
+  );
+
+  if (!fill) return content;
+
+  // 자리는 흐름 안에서 차지하고(flex-1), 내용은 본문 전체에 깐 층의 가운데에. 층은 클릭을 통과시킨다 (제목 줄 버튼이 눌리게)
+  return (
+    <div className={["flex-1", className].join(" ")}>
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">{content}</div>
+    </div>
+  );
+};
 
 export default EmptyState;

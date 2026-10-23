@@ -96,7 +96,7 @@ const AdminLayout = () => {
           {/* 페이지네이션의 기준 상자 — 표가 짧으면 화면 맨 아래, 길면 표 끝 아래 15px 에 붙는다.
               아래 64px(페이지네이션 32px + 15px + 숨 쉴 틈)는 페이지네이션이 있는 화면만 비운다 (has-[[data-pagination]]) —
               설정 · 폼 화면 아래가 괜히 비지 않게.
-              flex-col 이라 페이지 맨 바깥의 flex-1 이 남는 높이를 받는다 — 그 안의 EmptyState fill 이 세로 가운데로 간다 */}
+              flex-col 이라 페이지 맨 바깥의 flex-1 이 남는 높이를 받는다. 페이지가 통째로 빈 EmptyState fill 은 이 상자 전체의 가운데에 온다 */}
           <div className="relative flex min-h-full flex-col has-[[data-pagination]]:pb-[64px]">
             <Outlet />
           </div>
