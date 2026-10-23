@@ -52,7 +52,7 @@ Vercel 콘솔 계열의 절제된 시스템 — **깊이를 선이 아니라 1px
 - 모양: 앱 아이콘 = 단색 타일(주 색) + 이름 · 서비스에서 나온 단순한 심볼 하나, 워드마크 = 앱 이름을 `font-brand` 로 + 심볼과 이어지는 작은 포인트.
   아이콘 모음(lucide) 그대로 · 이모지 · 그라데이션 · 빛 번짐은 쓰지 않는다 (AI 가 만든 티가 난다). 워드마크의 포인트도 같은 심볼에서 따온다
 - 시작 화면의 대표 그림은 **앱 아이콘 타일** — 따로 그림을 두지 않는다. 나중에 이미지 생성(GPT 등)으로 바꿔도 넣을 곳은 아래와 같다
-- 넣을 곳: `assets/client/brand/app-icon.svg` · `component/client/brand/logo.tsx`(아이콘 · 이름 · 둘 다) · 저장소 루트 `brand/app-icon-600.png`(스토어 · 콘솔 제출용, Playwright 로 SVG 를 그려 저장)
+- 넣을 곳: `assets/client/brand/app-icon.svg` · `component/client/brand/logo.tsx`(`variant="icon" | "name" | "both"` · `size` = 워드마크 글자 px, 타일은 그 1.6배) · 저장소 루트 `brand/app-icon-600.png`(스토어 · 콘솔 제출용, Playwright 로 SVG 를 그려 저장)
   · PWA 아이콘 `frontend/public/pwa-192x192.png` · `pwa-512x512.png`(꽉 찬 정사각형 — 모서리는 기기가 둥글린다)
   · **`frontend/public/image.png` 를 같은 PNG 로 덮어쓴다** — 탭 아이콘(favicon) · `og:image` · 관리자 로그인 로고가 전부 이 파일 하나를 본다. 안 덮으면 템플릿 그림이 그대로 나간다
 
