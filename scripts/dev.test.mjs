@@ -6,7 +6,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { addEnvKeys, depsStale, freePort, missingSettings, portBusy } from "./dev.mjs";
+import { addEnvKeys, dbSlug, depsStale, freePort, missingSettings, portBusy } from "./dev.mjs";
 
 const occupy = () =>
   new Promise((done) => {
@@ -57,6 +57,15 @@ test("받아 온 코드의 package-lock.json 이 마지막 설치보다 새것�
   at("package-lock.json", 1000);
   at("package.json", 3000); // package.json 만 고쳤다
   assert.equal(depsStale(dir), true);
+});
+
+test("받아 온 프로젝트의 DB 이름 뿌리는 e2e/env.ts 의 db_{slug}_e2e 에서", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "dev-slug-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.equal(dbSlug(dir), "", "파일이 없으면 빈 값 (/start 에 넘긴다)");
+  mkdirSync(join(dir, "frontend", "e2e"), { recursive: true });
+  writeFileSync(join(dir, "frontend", "e2e", "env.ts"), 'export const E2E_DB = process.env.E2E_DB ?? "db_my_shop_e2e";\n');
+  assert.equal(dbSlug(dir), "my_shop");
 });
 
 test("설정 검사 오류(pydantic)에서 없다고 짚은 이름을 뽑는다", () => {

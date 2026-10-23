@@ -13,7 +13,7 @@
 // 띄우기 전에 이 PC 를 코드에 맞춘다 (prepare) — 다른 PC 에서 개발한 것을 받아 와도 패키지 · DB 표가 따라온다.
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -188,8 +188,54 @@ const runLogged = (command, env, logFile, cwd) => {
   const r = spawnSync(command, { cwd, env, shell: true, windowsHide: true, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
   appendFileSync(logFile, out);
-  return { ok: r.status === 0, out };
+  return { ok: r.status === 0, out, stdout: r.stdout ?? "" };
 };
+
+/** frontend/e2e/env.ts 의 E2E DB 이름(db_{slug}_e2e)에서 slug — 이 프로젝트 DB 이름의 뿌리 (/start 가 정해 둔다) */
+export const dbSlug = (root) => {
+  try {
+    return readFileSync(join(root, "frontend", "e2e", "env.ts"), "utf8").match(/\bdb_([a-z0-9_]+?)_e2e\b/)?.[1] ?? "";
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * .env 가 없을 때 이 PC 준비 — GitHub 에서 받아 온 프로젝트엔 없다 (git 에 안 올라간다). /start 의 이 PC 준비 중 사람이 필요 없는 것만:
+ * .env.example 복사 · 비밀값 새로 · 이 PC 의 MySQL 접속값(~/.base/local.env) · 이 프로젝트 DB 이름 · Redis(없으면 메모리) · DB 만들기 · 로컬 관리자.
+ * MySQL 에 못 붙거나(비밀번호를 물어야 한다) 같은 이름의 DB 에 이미 테이블이 있으면(다른 프로젝트일 수 있다) 멈추고 /start 에 넘긴다. 값은 찍지 않는다
+ */
+export const prepareEnv = (logFile, root = ROOT) => {
+  const pp = (args) =>
+    runLogged(`uv --directory backend run python -m scripts.prepare_local ${args}`, { ...process.env, APP_ENV: "local" }, logFile, root);
+  const stop = (why) => `이 PC 준비를 다 못 했어요 (${why}) - 대표 책상에 /start 를 보내면 이어서 해요`;
+  for (const side of ["backend", "frontend"]) {
+    const example = join(root, side, ".env.example");
+    if (!existsSync(join(root, side, ".env")) && existsSync(example)) copyFileSync(example, join(root, side, ".env"));
+  }
+  if (!existsSync(join(root, "backend", ".env"))) return stop("backend/.env.example 이 없어요");
+  const slug = dbSlug(root);
+  if (!slug || slug === "base") return stop("이 프로젝트 DB 이름을 못 정했어요"); // 템플릿 그대로면 이름부터 — /start 몫
+  console.log("이 PC 준비가 아직이라 설정 · DB 를 만든다 (backend/.env) …");
+  pp("secrets");
+  pp("pc"); // ~/.base/local.env 가 없으면 예시 값 그대로 — 아래 check 가 알려 준다
+  pp(`set local_mysql_db db_${slug}`);
+  pp(`set test_mysql_db db_${slug}_test`);
+  if (pp("check").ok) {
+    const n = pp("redis-db").stdout.trim().split(/\s+/).pop();
+    if (/^\d+$/.test(n ?? "")) pp(`set redis_db ${n}`);
+  } else {
+    pp("set local_redis_host memory"); // Redis 가 안 붙으면 로컬 전용 메모리 Redis (설치 없이)
+    if (!pp("check").ok) return stop("MySQL 에 붙지 못했어요 - 비밀번호를 적어야 해요");
+  }
+  const db = pp(`databases db_${slug} db_${slug}_test db_${slug}_e2e`);
+  if (!db.ok) return stop(db.out.includes("이미 있음") ? `같은 이름의 DB(db_${slug})에 이미 테이블이 있어요 - 다른 프로젝트 것일 수 있어요` : "DB 를 만들지 못했어요");
+  return "";
+};
+
+/** 로컬 관리자 admin / 1234 · 테스트 고객 (키 없이 들어가는 개발용 로그인) — 표가 생긴 뒤에. 못 해도 화면은 뜬다 */
+export const makeAdmin = (logFile, root = ROOT) =>
+  runLogged("uv --directory backend run python -m scripts.prepare_local admin", { ...process.env, APP_ENV: "local" }, logFile, root).ok;
 
 /** 프론트 패키지 (오래됐을 때만) — 못 하면 까닭 */
 export const installDeps = (logFile, root = ROOT) => {
@@ -230,16 +276,14 @@ export const up = async ({ open = false } = {}) => {
   }
   if (prev) down({ quiet: true }); // 반쯤 죽은 것 · 패키지가 바뀐 것 정리
 
-  // .env 는 git 에 안 올라가 GitHub 에서 받아 온 프로젝트엔 없다 — 그대로 띄우면 설정 검사가 "Field required" 로 멈춰 까닭을 알기 어렵다
-  if (!existsSync(join(ROOT, "backend", ".env"))) {
-    console.log("이 PC 준비가 아직이에요 (backend/.env 없음) - 대표 책상에 /start 를 보내면 git 은 그대로 두고 설정 · DB 를 준비해요");
-    return 1;
-  }
-  const why = installDeps(frontendLog) || migrate(backendLog);
+  // .env 는 git 에 안 올라가 GitHub 에서 받아 온 프로젝트엔 없다 — 그대로 띄우면 설정 검사가 "Field required" 로 멈췄다
+  const fresh = !existsSync(join(ROOT, "backend", ".env"));
+  const why = (fresh ? prepareEnv(backendLog) : "") || installDeps(frontendLog) || migrate(backendLog);
   if (why) {
     console.log(`${why}\n로그: ${backendLog} · ${frontendLog}`);
     return 1;
   }
+  if (fresh) makeAdmin(backendLog);
 
   const api = await freePort(8000);
   const web = await freePort(3000, [api]);
