@@ -203,6 +203,11 @@ export const up = async ({ open = false } = {}) => {
   }
   if (prev) down({ quiet: true }); // 반쯤 죽은 것 · 패키지가 바뀐 것 정리
 
+  // .env 는 git 에 안 올라가 GitHub 에서 받아 온 프로젝트엔 없다 — 그대로 띄우면 설정 검사가 "Field required" 로 멈춰 까닭을 알기 어렵다
+  if (!existsSync(join(ROOT, "backend", ".env"))) {
+    console.log("이 PC 준비가 아직이에요 (backend/.env 없음) - 대표 책상에 /start 를 보내면 git 은 그대로 두고 설정 · DB 를 준비해요");
+    return 1;
+  }
   const why = installDeps(frontendLog) || migrate(backendLog);
   if (why) {
     console.log(`${why}\n로그: ${backendLog} · ${frontendLog}`);

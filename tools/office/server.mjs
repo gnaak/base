@@ -1994,7 +1994,8 @@ function startGithubImport(body = {}) {
     const s = await startOfficeAt(target, (note) => say('start', 'doing', note));
     if (!s.ok) return say('start', 'failed', s.note);
     const id = createHash('sha1').update(target.toLowerCase()).digest('hex').slice(0, 12); // 그 사무실의 프로젝트 id (projectInfo 와 같은 식)
-    say('start', 'done', '새 사무실이 켜졌어요', { done: true, id, name, dir: target, url: s.url });
+    const prepared = existsSync(path.join(target, 'backend', '.env')); // .env 는 git 에 안 올라가 받은 폴더엔 없다 — /start 가 이 PC 만 준비한다 (받아온 표시를 보고 git 은 그대로)
+    say('start', 'done', prepared ? '새 사무실이 켜졌어요' : '새 사무실이 켜졌어요 · 그 사무실 대표 책상에 /start 를 보내 이 PC 를 준비해 주세요 (설정 · DB, git 은 그대로)', { done: true, id, name, dir: target, url: s.url });
   });
 }
 
