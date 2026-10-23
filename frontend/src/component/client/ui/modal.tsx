@@ -111,7 +111,7 @@ const Modal = ({
         <div className="flex-1 min-w-0 pt-1.5">
           <h2
             id={titleId}
-            className={["text-[16px] font-semibold leading-snug tracking-tight text-text-main", onClose ? "pr-8" : ""].join(" ")}
+            className={["text-[14px] font-semibold leading-snug tracking-tight text-text-main", onClose ? "pr-8" : ""].join(" ")}
           >
             {title}
           </h2>
@@ -137,12 +137,14 @@ const Modal = ({
             buttonCount === 1 && !primaryFull ? "justify-center" : "",
           ].join(" ")}
         >
+          {/* 창 안 버튼은 sm (글자 13px) — 가운데 창에서 md 는 커 보인다. 누르는 칸은 44px 그대로 */}
           {buttonCount === 2 && (
-            <Button variant="sub1" full className="flex-1" onClick={handleSecondary}>
+            <Button variant="sub1" size="sm" full className="flex-1" onClick={handleSecondary}>
               {secondaryText}
             </Button>
           )}
           <Button
+            size="sm"
             variant={primaryVariant}
             full={buttonCount === 2 || primaryFull}
             className={buttonCount === 2 || primaryFull ? "flex-1" : ""}

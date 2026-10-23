@@ -7,12 +7,12 @@
 
 루트 `DESIGN.md` 0장과 같은 규칙이다 — 아래 장 · `04_DESIGN.md` 보다 이기고, 기획 · 무인 개발은 바꾸지 않는다 (다르게 해야 하면 `DECISIONS.md` 에).
 
-**글씨 단계 — 이 여섯 개만 쓴다**
+**글씨 단계 — 이 여섯 개만 쓴다** (웹 기준 — 앱은 `DESIGN-app.md` 0장 "글씨 크기": 머리 14px 가 가장 크고 그 아래 13px 부터)
 
 | 단계 | 크기 · 굵기 | 쓰는 곳 |
 | --- | --- | --- |
-| 페이지 제목 | 16px · 600 | 화면 맨 위 제목 하나 — **글자 중 가장 크다** (하위 화면 머리 줄 `ClientHeader` 제목은 14px) |
-| 섹션 제목 | 15px · 600 | 카드 · 묶음 제목 (모달 제목은 16px 그대로) |
+| 페이지 제목 | 16px · 600 | 화면 맨 위 제목 하나 — **글자 중 가장 크다** (하위 화면 머리 줄 `ClientHeader` 제목 · 모달 제목은 14px — 창 안 본문 · 설명 · 버튼은 13px, 굵기로 나눈다) |
+| 섹션 제목 | 15px · 600 | 카드 · 묶음 제목 |
 | 본문 | 14px · 400 | 대부분의 글 (입력칸과 같다) |
 | 보조 | 13px · 400 · `text-text-sub` | 설명 · 날짜 · 버튼 글씨 |
 | 작은 글씨 | 12px · 400 · 줄 간격 좁게(`leading-snug`) · `text-text-sub` | 각주 · 약관 링크 · 뱃지 · 항목 아래 설명 |
@@ -105,6 +105,7 @@ API 는 관리자 킷(`DESIGN-admin.md` 1장)과 같은 이름 — `variant="mai
 | 상태 | `--point-green` `--point-red` `--point-amber` `--point-blue` `--success-bg` `--error-bg` `--warning-bg` `--info-bg` | 둘 다 — 바꾸면 흰 배경 · 흰 글자 대비 4.5:1 을 다시 확인 |
 | 면 | `--overlay` `--surface-raised` `--skeleton-base` `--skeleton-shine` | 둘 다 |
 | **모양** | `--radius-control` `--radius-card` `--radius-sheet` `--control-h-sm` `--control-h-md` `--control-h-lg` | 라이트 규칙에 한 번 — 다크 규칙이 안 덮으니 그대로 간다 |
+| **글씨** | `--text-client-item`(14px) · `--text-client-strong`(15px) | 라이트 규칙에 한 번 — 앱은 둘 다 13px (`DESIGN-app.md` 0장) |
 | **글꼴** | `--font-client` · `--font-brand` | 라이트 규칙에 한 번 (웹폰트 로딩은 phase 1 이 `index.html` · `index.css` 에) |
 
 - 덮어쓰지 않는 것: `--ship` `--preview` `--develop`(관리자 워크플로 색 — 킷이 안 쓴다), 고정 radius 클래스(`rounded-comfy` 등 — 관리자용),

@@ -30,11 +30,12 @@ const sizes: Record<Size, string> = {
  */
 const PageFrame = ({ header, children, size = "md", bottomTab = false, bottomPadding }: PageFrameProps) => (
   <div className="fixed inset-0 flex flex-col bg-bg pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] font-client">
-    <header className={["mx-auto w-full shrink-0 px-4 pb-3 pt-4 sm:px-6", sizes[size]].join(" ")}>{header}</header>
+    <header className={["mx-auto w-full shrink-0 px-4 pb-2 pt-4 sm:px-6", sizes[size]].join(" ")}>{header}</header>
     <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {/* 본문 위 4px — 첫 카드의 테두리(바깥 1px 링 · 그림자)가 스크롤 영역 밖으로 나가 잘리지 않게. 머리 아래 8px 와 합쳐 12px */}
       <div
         className={[
-          "mx-auto flex min-h-full w-full flex-col px-4 sm:px-6",
+          "mx-auto flex min-h-full w-full flex-col px-4 pt-1 sm:px-6",
           bottomPadding ?? (bottomTab ? "pb-24" : "pb-4"),
           sizes[size],
         ].join(" ")}

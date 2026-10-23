@@ -76,7 +76,7 @@ const RadioGroup = ({
               className="m-0 w-5 h-5 shrink-0 appearance-none rounded-full border border-line-strong bg-input-bg transition-all checked:border-[6px] checked:border-primary focus-visible:outline-none focus-visible:shadow-focus"
             />
             <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-              <span className="text-[14px] font-medium text-text-main">{opt.label}</span>
+              <span className="text-client-item font-medium text-text-main">{opt.label}</span>
               {opt.description && <span className="text-[13px] text-text-sub">{opt.description}</span>}
             </span>
             {opt.trailing && <span className="shrink-0 text-[13px] text-text-main">{opt.trailing}</span>}

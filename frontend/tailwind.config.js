@@ -12,6 +12,11 @@ export default {
         // 앱 이름(워드마크) — 테마가 --font-brand 를 덮어쓰면 바뀐다
         brand: "var(--font-brand)",
       },
+      // 고객 화면 킷의 글씨 자리 — 앱은 --text-client-* 를 13px 로 덮어쓴다 (index.css · DESIGN-app.md 0장 "글씨 크기")
+      fontSize: {
+        "client-item": "var(--text-client-item)",
+        "client-strong": "var(--text-client-strong)",
+      },
       // 고객 화면 킷의 컨트롤 높이 — 테마가 --control-h-* 를 덮어쓰면 바뀐다. 정사각 아이콘 버튼 때문에 width 도 둔다
       height: {
         "control-sm": "var(--control-h-sm)",

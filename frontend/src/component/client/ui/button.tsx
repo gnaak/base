@@ -41,8 +41,8 @@ const variants: Record<ButtonVariant, string> = {
 // 높이는 --control-h-* 토큰 (sm 32 · md 38 · lg 44px). 글자가 길어 두 줄이 되면 늘어난다
 const sizes: Record<ButtonSize, string> = {
   sm: "min-h-control-sm px-3 py-1 text-[13px] gap-1.5",
-  md: "min-h-control-md px-3.5 py-1.5 text-[14px] gap-1.5",
-  lg: "min-h-control-lg px-4 py-1.5 text-[15px] gap-2",
+  md: "min-h-control-md px-3.5 py-1.5 text-client-item gap-1.5",
+  lg: "min-h-control-lg px-4 py-1.5 text-client-strong gap-2",
 };
 
 const iconSizes: Record<ButtonSize, string> = {

@@ -29,7 +29,7 @@ const EmptyState = ({ icon, title, description, action, fill = false, className 
         {icon}
       </div>
     )}
-    <p className="text-[15px] font-semibold tracking-tight text-text-main">{title}</p>
+    <p className="text-client-strong font-semibold tracking-tight text-text-main">{title}</p>
     {description && <p className="mt-1.5 max-w-xs text-[13px] leading-relaxed text-text-sub">{description}</p>}
     {action && <div className="mt-5">{action}</div>}
   </div>

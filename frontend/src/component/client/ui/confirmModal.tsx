@@ -86,7 +86,7 @@ const ConfirmModal = ({
         >
           {icon ?? style.icon}
         </div>
-        <h2 id={titleId} className="mt-4 text-[16px] font-semibold tracking-tight text-text-main">
+        <h2 id={titleId} className="mt-4 text-[14px] font-semibold tracking-tight text-text-main">
           {title}
         </h2>
         {description && (
@@ -99,11 +99,12 @@ const ConfirmModal = ({
       {/* 버튼은 반반 — 취소를 숨기면 확인이 한 줄을 다 쓴다 */}
       <div className="flex gap-2 px-6 pb-6">
         {!hideCancel && (
-          <Button variant="sub1" full className="flex-1" onClick={onCancel}>
+          <Button variant="sub1" size="sm" full className="flex-1" onClick={onCancel}>
             {cancelLabel}
           </Button>
         )}
         <Button
+          size="sm"
           variant={style.confirm}
           full
           className="flex-1"
