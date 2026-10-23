@@ -46,7 +46,8 @@ const ListRow = ({
         <span className="text-client-item font-medium tracking-tight text-text-main truncate">{title}</span>
         {sub && <span className="text-[13px] text-text-sub truncate">{sub}</span>}
       </span>
-      {trailing && <span className="flex shrink-0 items-center gap-2 text-[13px] text-text-sub">{trailing}</span>}
+      {/* -my-1.5: 오른쪽 칸(32px 고르기 상자 · 아이콘 버튼)이 줄 위아래 여백 안에 앉아 — 글자만 있는 줄과 높이(44px)가 같게 */}
+      {trailing && <span className="-my-1.5 flex shrink-0 items-center gap-2 text-[13px] text-text-sub">{trailing}</span>}
       {interactive && chevron && <ChevronRight className="w-[18px] h-[18px] shrink-0 text-text-disabled" aria-hidden="true" />}
     </>
   );
