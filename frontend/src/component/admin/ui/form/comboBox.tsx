@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import { ChevronDown } from "lucide-react";
+import Popover from "@/component/admin/ui/form/popover";
 
 interface ComboBoxProps {
   value: string;
@@ -14,14 +15,6 @@ const ComboBox = ({ value, onChange, options, placeholder = "입력하거나 선
   const boxRef = useRef<HTMLDivElement>(null);
 
   const filtered = options.filter((o) => o.toLowerCase().includes(value.toLowerCase()));
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
 
   return (
     <div ref={boxRef} className="relative w-full">
@@ -49,25 +42,30 @@ const ComboBox = ({ value, onChange, options, placeholder = "입력하거나 선
         </button>
       </div>
 
-      {open && filtered.length > 0 && (
-        <div
-          className="absolute top-full mt-1 left-0 w-full bg-bg-card border border-line rounded-md shadow-lg z-50 py-1.5 overflow-y-auto"
-          style={{ maxHeight: "148px" }}
-        >
-          {filtered.map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => { onChange(opt); setOpen(false); }}
-              className={`w-full text-center h-8 text-sm px-3 ${
-                value === opt ? "bg-primary/80 text-text-inverse" : "hover:bg-bg-hover"
-              }`}
-            >
-              {opt}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* 목록 — Popover 라 모달 끝에 잘리지 않고 밖으로 나온다 */}
+      <Popover
+        open={open && filtered.length > 0}
+        anchorRef={boxRef}
+        onClose={() => setOpen(false)}
+        gap={4}
+        matchWidth="exact"
+        label="선택지"
+        className="bg-bg-card border border-line rounded-md shadow-lg py-1.5 overflow-y-auto"
+        style={{ maxHeight: "148px" }}
+      >
+        {filtered.map((opt) => (
+          <button
+            key={opt}
+            type="button"
+            onClick={() => { onChange(opt); setOpen(false); }}
+            className={`w-full text-center h-8 text-sm px-3 ${
+              value === opt ? "bg-primary/80 text-text-inverse" : "hover:bg-bg-hover"
+            }`}
+          >
+            {opt}
+          </button>
+        ))}
+      </Popover>
     </div>
   );
 };

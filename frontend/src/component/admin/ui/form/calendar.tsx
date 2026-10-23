@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
   Calendar as CalendarIcon,
 } from "lucide-react";
 import Button from "@/component/admin/ui/form/button";
+import Popover from "@/component/admin/ui/form/popover";
 
 /**
  * 날짜 범위 값 타입
@@ -102,14 +102,11 @@ const months = [
 ];
 const days = ["일", "월", "화", "수", "목", "금", "토"];
 
-/** 칸과 펼친 달력 사이 · 화면 가장자리와의 여백(px) */
-const GAP = 8;
-
 /**
  * Range Datepicker 컴포넌트
  *
  * - 한 컴포넌트 안에서 시작일(start)과 종료일(end)을 선택
- * - 펼친 달력은 body 로 portal 해 화면 기준(fixed)으로 띄운다 — 모달 · 스크롤 상자 안에서도 잘리지 않고 그 밖으로 나간다.
+ * - 펼친 달력은 `Popover` 로 띄운다 — 모달 · 스크롤 상자 안에서도 잘리지 않고 그 밖으로 나간다.
  *   아래에 자리가 없으면 위로 연다. 바깥을 누르거나 ESC 면 닫힌다 (ESC 는 달력만 닫고 모달은 그대로)
  * - 팝업 위치 조절 (top / bottom / left / right)
  * - 크기 조절 (sm / md / lg)
@@ -156,67 +153,11 @@ const Calendar = ({
   single = false,
 }: CalendarProps) => {
   const [open, setOpen] = useState(false);
-  const [popupPos, setPopupPos] = useState<{ top: number; left: number } | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const popupRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
-
-  // 펼친 달력 자리 — 칸의 화면 위치에서 계산하고, 스크롤 · 창 크기가 바뀌면 따라간다. 칠하기 전에 정해 0,0 에서 번쩍이지 않게
-  useLayoutEffect(() => {
-    if (!open) {
-      setPopupPos(null);
-      return;
-    }
-    const place = () => {
-      const anchor = wrapperRef.current?.getBoundingClientRect();
-      const popup = popupRef.current;
-      if (!anchor || !popup) return;
-      const w = popup.offsetWidth;
-      const h = popup.offsetHeight;
-      let top = anchor.bottom + GAP;
-      let left = anchor.left;
-      if (position === "top") top = anchor.top - GAP - h;
-      if (position === "left") [top, left] = [anchor.top, anchor.left - GAP - w];
-      if (position === "right") [top, left] = [anchor.top, anchor.right + GAP];
-      // 아래로 열다 화면 밑을 넘으면 위로 (위에도 자리가 있을 때)
-      if (position === "bottom" && top + h > window.innerHeight - GAP && anchor.top - GAP - h >= GAP) {
-        top = anchor.top - GAP - h;
-      }
-      left = Math.max(GAP, Math.min(left, window.innerWidth - w - GAP));
-      setPopupPos({ top, left });
-    };
-    place();
-    window.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
-    return () => {
-      window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
-    };
-  }, [open, position]);
-
-  // 바깥을 누르면 닫는다 (고르던 것은 버린다). ESC 는 달력만 닫는다 — 모달은 window 에서 ESC 를 들으니 그 전에(capture) 멈춘다
-  useEffect(() => {
-    if (!open) return;
-    const handleMouseDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (wrapperRef.current?.contains(target) || popupRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      setOpen(false);
-    };
-    document.addEventListener("mousedown", handleMouseDown);
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => {
-      document.removeEventListener("mousedown", handleMouseDown);
-      window.removeEventListener("keydown", handleKeyDown, true);
-    };
-  }, [open]);
 
   const start = value?.start ?? null;
   const end = value?.end ?? null;
@@ -426,18 +367,15 @@ const Calendar = ({
         </span>
       </button>
 
-      {/* Calendar — body 로 portal (모달 위로 올라오게 z-[60], 모달은 z-50) */}
-      {open && createPortal(
-        <div
-          ref={popupRef}
-          role="group"
-          aria-label="달력"
-          style={{ top: popupPos?.top ?? 0, left: popupPos?.left ?? 0, visibility: popupPos ? "visible" : "hidden" }}
-          className={`
-            fixed z-[60] bg-bg-card border border-line rounded-lg shadow-lg text-text-main
-            ${sizeStyles.calendar}
-          `}
-        >
+      {/* Calendar — 바깥을 누르면 고르던 것은 버리고 닫는다 */}
+      <Popover
+        open={open}
+        anchorRef={wrapperRef}
+        onClose={() => setOpen(false)}
+        position={position}
+        label="달력"
+        className={`bg-bg-card border border-line rounded-lg shadow-lg text-text-main ${sizeStyles.calendar}`}
+      >
           {/* Header */}
           <div className="flex justify-between items-center mb-3">
             <button
@@ -515,9 +453,7 @@ const Calendar = ({
               <span className={sizeStyles.textSize}>확인</span>
             </Button>
           </div>
-        </div>,
-        document.body,
-      )}
+      </Popover>
     </div>
   );
 };

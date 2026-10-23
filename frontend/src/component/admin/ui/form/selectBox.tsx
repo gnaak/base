@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import { ChevronDown } from "lucide-react";
+import Popover from "@/component/admin/ui/form/popover";
 
 /**
  * SelectBox의 옵션 타입
@@ -74,17 +75,6 @@ const SelectBox = ({
   const finalMaxHeight = listMaxHeight || sizeStyles.defaultMaxHeight;
 
   const selectedOption = options.find((o) => o.value === value);
-  const popupPosition = position === "top" ? "bottom-full mb-1 left-0" : "top-full mt-1 left-0";
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
 
   const handleSelect = (val: string | number) => {
     onChange?.(val);
@@ -113,17 +103,18 @@ const SelectBox = ({
         />
       </button>
 
-      {/* 옵션 리스트 */}
-      {open && (
-        <div
-          className={`
-            absolute border border-line bg-bg-card shadow-lg rounded-md z-50
-            min-w-full overflow-y-auto scrollbar-hide
-            ${sizeStyles.list}
-            ${popupPosition}
-          `}
-          style={{ maxHeight: finalMaxHeight }}
-        >
+      {/* 옵션 리스트 — Popover 라 모달 끝에 잘리지 않고 밖으로 나온다 */}
+      <Popover
+        open={open}
+        anchorRef={boxRef}
+        onClose={() => setOpen(false)}
+        position={position}
+        gap={4}
+        matchWidth="min"
+        label="선택지"
+        className={`border border-line bg-bg-card shadow-lg rounded-md overflow-y-auto scrollbar-hide ${sizeStyles.list}`}
+        style={{ maxHeight: finalMaxHeight }}
+      >
           {options.length > 0 ? (
             options.map((opt) => (
               <button
@@ -144,8 +135,7 @@ const SelectBox = ({
               데이터가 없어요
             </div>
           )}
-        </div>
-      )}
+      </Popover>
     </div>
   );
 };
