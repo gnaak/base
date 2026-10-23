@@ -56,7 +56,7 @@ variable "github_repo" {
 
   validation {
     condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repo))
-    error_message = "github_repo 는 owner/name 형식입니다 (예: gnaak/myapp)."
+    error_message = "github_repo 는 owner/name 형식입니다 (예: myteam/myapp)."
   }
 }
 

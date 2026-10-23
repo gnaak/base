@@ -233,15 +233,15 @@ test("to — 이름 붙은 받는 사람 주소로만 글 카드, 주소가 없�
 
   const root = tempDir(t);
   mkdirSync(join(root, "backend"));
-  writeFileSync(join(root, "backend", ".env"), `teams_webhook_url=${base}/teams\nseoknam_webhook_url=${base}/secret-path\nseoknam_webhook_label=기획자\nempty_webhook_url=\n`);
+  writeFileSync(join(root, "backend", ".env"), `teams_webhook_url=${base}/teams\nplanner_webhook_url=${base}/secret-path\nplanner_webhook_label=기획자\nempty_webhook_url=\n`);
   const env = { ...process.env, AUTOPILOT_ROOT: root, BASE_PC_ENV: join(root, "none.env") };
   delete env.TEAMS_WEBHOOK_URL;
 
   const listed = await run(process.execPath, [SCRIPT, "list"], { env });
-  assert.equal(listed.stdout.trim(), "seoknam · 기획자");
+  assert.equal(listed.stdout.trim(), "planner · 기획자");
   assert.doesNotMatch(listed.stdout, /secret-path/);
 
-  const r = await run(process.execPath, [SCRIPT, "to", "seoknam", "기획서 공유", "화면 허브 정리했어요\n\n링크: https://example.com/plan"], { env });
+  const r = await run(process.execPath, [SCRIPT, "to", "planner", "기획서 공유", "화면 허브 정리했어요\n\n링크: https://example.com/plan"], { env });
   assert.equal(r.stdout.trim(), "보냄");
   assert.equal(received.length, 1);
   assert.equal(received[0].path, "/secret-path", "기본 팀즈 주소가 아니라 그 사람 주소로");

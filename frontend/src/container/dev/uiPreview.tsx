@@ -510,12 +510,12 @@ const UiPreview = () => {
             {/* 빈 화면 — 레이아웃이 화면 한 장(min-h-svh-safe)을 주고, PageContainer fill 이 남는 높이를, EmptyState fill 이 그 가운데를 */}
             <div className="w-[375px] max-w-full h-[600px] overflow-hidden rounded-card bg-bg shadow-card dark:shadow-card-dark transform-gpu">
               <div className="flex h-full flex-col [clip-path:inset(0_round_var(--radius-card))]">
-                <ClientHeader title="공연장" onBack={() => navigate("/dev/ui")} />
+                <ClientHeader title="가게 정보" onBack={() => navigate("/dev/ui")} />
                 <PageContainer fill bottomTab>
                   <EmptyState
                     fill
                     icon={<Search />}
-                    title="공연장 정보가 없습니다"
+                    title="아직 등록된 정보가 없어요"
                     description="주소가 바뀌었거나 아직 등록되지 않았어요."
                     action={
                       <Button size="sm" variant="sub1" onClick={() => navigate("/dev/ui")}>

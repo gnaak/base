@@ -84,10 +84,10 @@ class RawEnv(BaseSettings):
     # 사이트 도메인 (쉼표 구분). CORS 허용 오리진과 쿠키 도메인을 여기서 함께 유도한다.
     #
     #   local_domain=localhost:3000,127.0.0.1:3000
-    #   prod_domain=gnaak.com
+    #   prod_domain=example.com
     #
     # - 스킴은 쓰지 않는다. env에 따라 자동으로 붙는다 (local→http, prod→https)
-    # - 앞에 점을 찍으면(.gnaak.com) 쿠키를 서브도메인까지 공유한다.
+    # - 앞에 점을 찍으면(.example.com) 쿠키를 서브도메인까지 공유한다.
     #   점이 없으면 host-only 쿠키 — 범위가 제일 좁아 안전하고, 대부분 이게 맞다
     local_domain: str = "localhost:3000,127.0.0.1:3000"
     prod_domain: str = ""
@@ -286,7 +286,7 @@ class Settings:
         """
         쿠키의 domain 속성. **기본은 None(host-only)** 이다.
 
-        `.gnaak.com`처럼 앞에 점을 찍은 항목이 있을 때만 그 도메인을 돌려주고,
+        `.example.com`처럼 앞에 점을 찍은 항목이 있을 때만 그 도메인을 돌려주고,
         그러면 쿠키가 해당 도메인과 **모든 서브도메인**에 실린다.
         프론트·백엔드가 서로 다른 서브도메인일 때만 이렇게 쓴다.
 

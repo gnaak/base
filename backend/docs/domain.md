@@ -8,19 +8,19 @@ CORS 허용 오리진과 쿠키 도메인은 **같은 값에서 유도된다.** 
 
 ```bash
 local_domain=localhost:3000,127.0.0.1:3000
-prod_domain=gnaak.com
+prod_domain=example.com
 ```
 
 - **스킴을 쓰지 않는다** — local→`http`, prod→`https` 가 붙는다
 - **포트는 CORS 에만 반영된다** — 쿠키는 포트를 구분하지 않는다 (로컬 `:3000` / `:8000` 이 CORS 는 필요하지만 쿠키는 공유되는 이유)
-- **앞에 점**(`.gnaak.com`)이면 그 도메인과 **모든 서브도메인**에 공유. 점이 없으면 host-only — 범위가 제일 좁아 안전하고 대부분 이게 맞다
+- **앞에 점**(`.example.com`)이면 그 도메인과 **모든 서브도메인**에 공유. 점이 없으면 host-only — 범위가 제일 좁아 안전하고 대부분 이게 맞다
 - `localhost` · IP 에는 domain 속성을 붙이지 않는다 (브라우저가 거부하거나 무시한다)
 - 프론트와 백엔드가 **등록 도메인을 공유해야 한다** — 프론트 JS 가 `user_info` 쿠키를 읽는 구조라 완전히 다른 도메인(Vercel + 별도 API 도메인 등)에서는 못 읽는다
 
 | 배포 형태 | `prod_domain` | 결과 |
 | --- | --- | --- |
-| 같은 호스트 (`gnaak.com` + `gnaak.com/api`) | `gnaak.com` | cors `https://gnaak.com`, 쿠키 host-only |
-| 서브도메인 분리 (`gnaak.com` + `api.gnaak.com`) | `.gnaak.com,api.gnaak.com` | cors 2개, 쿠키 `gnaak.com` (서브도메인 공유) |
+| 같은 호스트 (`example.com` + `example.com/api`) | `example.com` | cors `https://example.com`, 쿠키 host-only |
+| 서브도메인 분리 (`example.com` + `api.example.com`) | `.example.com,api.example.com` | cors 2개, 쿠키 `example.com` (서브도메인 공유) |
 
 **환경 판정** — `settings.env` 는 `APP_ENV` 환경변수로 정한다 (`prod`/`production` → prod, `local`/`development` → local).
 없으면 호스트명(`ip-` · `ec2-`)으로 추측하고, 그것도 아니면 local.

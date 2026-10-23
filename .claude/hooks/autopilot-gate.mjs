@@ -11,7 +11,7 @@
 //   node .claude/hooks/autopilot-gate.mjs awake on|off  잠자기 막기 — /start · /plan 이 켜고 autopilot 이 끝나면 꺼진다
 //   node .claude/hooks/autopilot-gate.mjs auto-continue 사용 한도가 풀리면 알아서 이어 가게 (사용자 설정 한 줄)
 //
-// 원형은 gnaak/prd 의 autopilot-gate.ps1. 거기서 배운 두 가지를 그대로 가져왔다:
+// 예전 PowerShell 판(autopilot-gate.ps1)에서 배운 두 가지를 그대로 가져왔다:
 // - 완료 판정은 표시가 아니라 근거로 한다 — ✅ 라고 적었어도 그 phase 의 커밋과 검증 줄이 없으면 안 넘어간다
 // - 같은 단계에서 진전 없이 멈춘 횟수에 상한을 둔다 — 넘으면 그 phase 를 ❌ 로 기록하고 다음으로 (무한 루프 방지)
 //
@@ -350,7 +350,7 @@ export const stopHook = () => {
   }
 
   // 사무실 세션(BASE_OFFICE)은 phase 커밋마다 대화를 끝낸다 — 사무실이 relay.json 을 보고 새 대화로 `/autopilot 이어서` 를 부른다.
-  // 한 대화로 끝까지 가면 phase 가 갈수록 대화가 부풀어 토큰이 몇 배가 된다 (habitat 실측: 메인 평균 349k · 마지막 559k)
+  // 한 대화로 끝까지 가면 phase 가 갈수록 대화가 부풀어 토큰이 몇 배가 된다 (8단계 run 실측: 메인 평균 349k · 마지막 559k)
   if (process.env.BASE_OFFICE === "1" && decision.kind !== "evidence") {
     const head = git("rev-parse", "HEAD");
     if (head && head !== (state.relayHead ?? state.startHead) && /^\[개발\] \d+단계/.test(git("log", "-1", "--format=%s"))) {

@@ -54,6 +54,6 @@
 
 - **받은 폴더 잠금** — 주인 PC 가 아니면 날마다 첫 세션에 비밀번호를 물어야 열린다 (3번 틀리면 `.claude` 삭제). 사람이 "오늘 비밀번호" 하면
   `node .claude/hooks/lock.mjs today` (그날 것은 `today 2026-10-19`, 며칠 치는 `list 7`) 의 결과를 그대로 보여 준다 (`.claude/README.md` "훅")
-- **사람이 "○○ 한테 보내" 라고 할 때만** 팀즈로 보낸다 — `node scripts/teams.mjs list` 로 받는 사람(이름 · 별명, 예: `seoknam · 기획자`)을 보고
+- **사람이 "○○ 한테 보내" 라고 할 때만** 팀즈로 보낸다 — `node scripts/teams.mjs list` 로 받는 사람(이름 · 별명, 예: `planner · 기획자`)을 보고
   `node scripts/teams.mjs to <이름> "<제목>" "<내용>"`. 스스로 · 훅에서 보내지 않는다. 글 · 링크만 간다 (파일은 첨부 안 됨 — 링크로).
   보낸 뒤 보낸 글을 그대로 보여 준다. 받는 사람 주소는 이 PC 의 `~/.base/local.env` 에 `<이름>_webhook_url` · `<이름>_webhook_label` 로 — `backend/.env` 에 두면 백엔드가 모르는 키라 기동을 거부한다
