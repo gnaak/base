@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: "이 템플릿의 배포(Terraform · EC2 · nginx · systemd · Cloudflare 또는 ALB · GitHub Actions)를 안내하고 장애를 진단한다. 첫 배포 준비, 앞단(edge) 고르기·바꾸기, CI deploy 잡 실패, 사이트가 526 · 521 · 522 · 502 · 503 · 504, 로그인은 200 인데 세션이 안 잡힘, 모두가 429, APP_ENV, 롤백, 마이그레이션 호환. '배포해줘', '배포 준비', '서버 올려줘', '배포 어떻게 해', '배포 실패', '526 떠', '서버가 안 떠', '롤백해줘', 'deploy failed', 'how do I deploy' 요청에 사용."
+description: "배포(Terraform · EC2 · nginx · systemd · Cloudflare 또는 ALB · GitHub Actions)를 안내하고 장애를 진단한다. 첫 배포, 앞단 바꾸기, CI deploy 실패, 526 · 521 · 522 · 502 · 503 · 504, 로그인은 200 인데 세션이 안 잡힘, 모두가 429, 롤백, 마이그레이션 호환. '배포해줘', '서버 올려줘', '배포 실패', '서버가 안 떠', '롤백해줘' 요청에 사용."
 ---
 
 # deploy — 이 템플릿의 배포

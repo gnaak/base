@@ -1,6 +1,6 @@
 ---
 name: screen-writer
-description: 화면 기획서(screen-spec 스킬)의 화면 전담. 다 만든 앱의 화면 몇 개를 받아 화면마다 HTML 시안 · 페이지 안내(.md) · 테스트케이스(.tc.json) 세 벌을 PRD/pages 에 쓴다. 참조 문서(design-guide · ui-components)를 맡길 때도 사용. 기준 시안과 같은 모양으로, 앱 코드는 고치지 않는다.
+description: 화면 기획서(screen-spec 스킬)의 화면 전담. 받은 화면마다 HTML 시안 · 페이지 안내 · 테스트케이스를 PRD/pages 에 쓴다. 참조 문서를 맡길 때도 사용. 앱 코드는 고치지 않는다.
 model: sonnet
 effort: medium
 tools: Read, Grep, Glob, Write, Edit

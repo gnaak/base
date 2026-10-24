@@ -4,62 +4,41 @@
 
 ## 기술 스택
 
-| 영역     | 기술                                                                                   |
-| -------- | -------------------------------------------------------------------------------------- |
-| Frontend | React 19 + TypeScript + Vite 6 + TanStack Query v5 + Tailwind CSS v3 + react-router v7 |
-| Backend  | FastAPI + SQLAlchemy 2.0 (async) + MySQL(aiomysql) + Redis + Alembic                   |
-| 인증     | 쿠키 기반 JWT + OAuth (Google, Kakao)                                                  |
-| 도구     | uv · ruff · vitest · Playwright · GitHub Actions                                       |
-| 인프라   | Terraform(EC2·RDS·S3·Cloudflare) + SSM — Docker 없이 nginx·systemd. 배포는 `deploy` 스킬 |
+- Frontend: React 19 + TypeScript + Vite 6 + TanStack Query v5 + Tailwind CSS v3 + react-router v7
+- Backend: FastAPI + SQLAlchemy 2.0 (async) + MySQL(aiomysql) + Redis + Alembic — **`uv` 만** (`pip` · `python -m venv` 를 쓰지 않는다. 명령 앞에 `uv run`)
+- 인증: 쿠키 기반 JWT + OAuth (Google, Kakao) · 도구: ruff · vitest · Playwright · GitHub Actions
+- 인프라: Terraform(EC2 · RDS · S3 · Cloudflare) + SSM — Docker 없이 nginx · systemd. 배포는 `deploy` 스킬
 
-- **백엔드는 `uv`** — `pip` · `python -m venv` 를 쓰지 않는다. 명령 앞에 `uv run` (activate 불필요)
-- **화면을 만들기 전에 `DESIGN.md` 와 그 화면 종류 `DESIGN-*.md` 의 0장 "사람이 정한 취향"** — 사람이 화면을 보고 "이렇게" 하면 부품 기본값을 고치거나 0장에 한 줄 쌓는다.
-  색 · 간격 · 깊이는 토큰만 (직접 쓰면 다크모드가 안 따라온다)
+**화면을 만들기 전에 `DESIGN.md` 와 그 화면 종류 `DESIGN-*.md` 의 0장 "사람이 정한 취향"** — 사람이 화면을 보고 "이렇게" 하면 부품 기본값을 고치거나 0장에 한 줄 쌓는다.
+색 · 간격 · 깊이는 토큰만 (직접 쓰면 다크모드가 안 따라온다)
 
-## 네이밍 규칙
-
-| 대상                 | 규칙            | 예시                             |
-| -------------------- | --------------- | -------------------------------- |
-| 컴포넌트 / 클래스    | PascalCase      | `UserCard`, `AuthService`        |
-| 타입 / 인터페이스    | PascalCase      | `UserInfo`, `BaseResponse<T>`    |
-| 함수 / 변수 / 훅     | camelCase       | `handleSubmit`, `useAuth`        |
-| 이벤트 핸들러        | `handle` 접두사 | `handleClick`                    |
-| 폴더/파일 (Frontend) | camelCase       | `sideBar/`, `useAPI.ts`          |
-| 폴더/파일 (Backend)  | snake_case      | `order_item/`, `user_service.py` |
+**이름** — 컴포넌트 · 클래스 · 타입은 PascalCase, 함수 · 변수 · 훅은 camelCase, 이벤트 핸들러는 `handle` 접두사.
+폴더 · 파일은 프론트 camelCase(`sideBar/` · `useAPI.ts`), 백엔드 snake_case(`order_item/` · `user_service.py`)
 
 ## 인증 계약 (프론트·백엔드 공통)
 
-로그인/refresh 성공 시 백엔드가 내려주는 쿠키 4종. 접두사는 `user_` 또는 `admin_`.
+로그인 · refresh 가 쿠키 4종을 심는다 — `{p}access_token` · `{p}refresh_token`(httponly) · `{p}user_info`(프론트가 읽는 세션 정보) · `{p}refresh_exp`(refresh 세션이 살아 있다는 마커).
+`{p}` 는 `user_` 또는 `admin_` — 둘은 독립된 세션이라 동시에 살 수 있다. 수명 · 표는 `backend/docs/auth.md`
 
-| 쿠키               | httponly | 수명    | 용도                                  |
-| ------------------ | -------- | ------- | ------------------------------------- |
-| `{p}access_token`  | ✅       | access  | API 인증                              |
-| `{p}refresh_token` | ✅       | refresh | 세션 갱신                             |
-| `{p}user_info`     | ❌       | access  | 프론트가 읽는 세션 정보 (base64 JSON) |
-| `{p}refresh_exp`   | ❌       | refresh | "refresh 세션이 살아있다"는 마커      |
-
-- 수명은 `.env` 의 `access_token_minutes`(30) · `refresh_token_hours`(168). access 수명이 **무효화가 적용되기까지의 최대 지연**이다 (무효화는 refresh 때 확인)
 - `user_info` = 백엔드 `SessionOut` = 프론트 `types/user.ts` 의 `UserInfo`, **1:1** — 필드를 더하면 양쪽을 같이 고친다
-- `user_` 와 `admin_` 은 독립된 세션이다 — 동시에 둘 다 살 수 있다
-- **refresh 는 쓸 때마다 로테이션된다.** 죽은 토큰이 다시 오면 유출로 보고 그 계정의 모든 세션을 끊는다 (`SESSION_REUSE_DETECTED` — `backend/docs/auth.md` "세션 무효화")
+- access 수명(`access_token_minutes` 30분)이 **무효화가 적용되기까지의 최대 지연**이다 (무효화는 refresh 때 확인)
+- **refresh 는 쓸 때마다 로테이션된다.** 죽은 토큰이 다시 오면 유출로 보고 그 계정의 모든 세션을 끊는다 (`SESSION_REUSE_DETECTED`)
 - **`errorCode` 는 상수로 비교한다** — 백엔드 `core/utils/error_code.py` ↔ 프론트 `types/errorCode.ts` 1:1. 문자열 리터럴은 오타가 조용히 통과한다
 
-**무한 새로고침 주의** — 반복해서 터진 버그다. `user_info` 쿠키가 남아 있으면 프론트는 로그인 상태로 믿는데 토큰이 무효라 API 는 401 을 준다.
+**무한 새로고침 주의** — 반복해서 터진 버그다. `user_info` 쿠키가 남았는데 토큰이 무효면 프론트는 로그인 상태로 믿고 API 는 401 을 준다.
 이때 전체 새로고침(`location.reload()` · 같은 URL 로 `location.href` 대입)을 하면 쿠키가 그대로라 루프가 돈다.
 
-- 세션 실패 시 **절대 페이지를 새로고침하지 않는다.** `syncAuth()` / `refreshAuth()` 로 상태만 갱신한다
-- refresh 가 실패하면 `user_info` · `refresh_exp` 쿠키를 지워 로그인 상태를 확실히 해제한다
-- refresh 재시도는 마운트/요청당 1회
+- 세션 실패 시 **절대 페이지를 새로고침하지 않는다** — `syncAuth()` / `refreshAuth()` 로 상태만 갱신한다
+- refresh 가 실패하면 `user_info` · `refresh_exp` 쿠키를 지운다. refresh 재시도는 마운트 · 요청당 1회
 
 ## 작업 원칙
 
 1. phase 단위로 작업한다 — 한 번에 여러 phase 를 하지 않는다. phase 가 끝나면 `PROGRESS.md` 를 갱신하고 커밋, 테스트가 통과해야 다음 phase
 2. **테스트는 빠른 것만 자주, 큰 것은 한 번**
-   - 무인 개발(`/autopilot`): phase 마다 빠른 검사만(린트 · 타입 · 단위 테스트). E2E 쓰기 · 돌리기, 보안 검토, 완료 기준 대조는 마무리에 한 번
-   - 수정 모드(다 만든 뒤 사람과 화면을 보며 고칠 때): 고칠 때 · 커밋할 때는 **바뀐 쪽만** — 프론트는 타입 · 린트, 백엔드는 ruff + 건드린 도메인의 pytest.
-     **E2E 는 푸시 전 `/verify` 에서만 돌린다** (E2E · 보안 · 완료 기준을 한 번에). 원격이 없으면 사람이 "끝" 할 때.
-     수정 중에 기능을 새로 더해도, E2E 파일을 고쳤어도 그때 돌리지 않는다 · 하위 에이전트에게 E2E 를 시키지 않는다 — 5분씩 걸리고 보고 있는 개발 서버를 끌 수 있다
-   - 흐름 · 라벨이 바뀌면 E2E 파일도 같이 고쳐 **두기만** 한다 (돌려 보는 건 위 시점)
+   - 무인 개발(`/autopilot`): phase 마다 린트 · 타입 · 단위 테스트만. E2E 쓰기 · 돌리기, 보안 검토, 완료 기준 대조는 마무리에 한 번
+   - 수정 모드(다 만든 뒤 사람과 화면을 보며 고칠 때): **바뀐 쪽만** — 프론트는 타입 · 린트, 백엔드는 ruff + 건드린 도메인의 pytest
+   - **E2E 는 푸시 전 `/verify` 에서만** (원격이 없으면 사람이 "끝" 할 때). 기능을 더해도 · E2E 파일을 고쳐도 그때 돌리지 않고, 하위 에이전트에게 시키지 않는다 —
+     5분씩 걸리고 보던 개발 서버를 끌 수 있다. 흐름 · 라벨이 바뀌면 E2E 파일은 같이 고쳐 **두기만** 한다
    - 도메인 라우터를 하나 끝내면 `/test {도메인}`. 테스트가 앱 버그를 잡으면 **테스트를 느슨하게 고치지 말고 앱을 고친다**
 3. 불확실하면 멈추고 질문한다. 과도한 추상화 금지. 예상치 못한 파일은 지우기 전에 확인받는다
 4. **사람의 답이 필요하면 AskUserQuestion(선택지)으로 묻는다** — 글로 묻고 기다리지 않는다 (휴대폰 알림이 가고, 비개발자도 버튼이 쉽다).
@@ -79,32 +58,21 @@
 **검증 명령** — CI(`.github/workflows/ci.yml`)와 같다. `/verify` 가 이것 + 보안 검토 + 의존성 취약점 + 완료 기준 대조를 한 번에 돌린다.
 
 ```bash
-cd backend  && uv run ruff check .                   # 린트
-cd backend  && uv run pytest                         # 라우터를 건드렸다면
-cd frontend && npm run check:types && npm run lint
-cd frontend && npm test                              # vitest
-cd frontend && npm run build
+cd backend  && uv run ruff check . && uv run pytest  # pytest 는 라우터를 건드렸다면
+cd frontend && npm run check:types && npm run lint && npm test && npm run build
 cd frontend && npm run e2e                           # 푸시 전 /verify · autopilot 마무리에서만 (전용 포트 3100/8100 부터 빈 번호 · DB db_base_e2e)
 node --test .claude/hooks/autopilot-gate.test.mjs .claude/hooks/lock.test.mjs scripts/dev.test.mjs scripts/fresh-git.test.mjs scripts/teams.test.mjs scripts/clean.test.mjs scripts/office.test.mjs   # .claude/hooks · scripts 를 건드렸다면
-./infra/.bin/<버전>/terraform -chdir=infra test     # infra/ 를 건드렸다면 (키 불필요, mock)
+./infra/.bin/<버전>/terraform -chdir=infra test     # infra/ 를 건드렸다면 (키 불필요, mock · 받기는 ./infra/tf.ps1 한 번)
 bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드렸다면 (Windows 는 wsl bash …)
 ```
 
-`npm run lint` 에 **디자인 린트**(고정색 · 없는 클래스 · `-DEFAULT` · 화면 글자의 긴 줄표 `—`)가 들어 있다. terraform 은 `./infra/tf.ps1` 을 한 번 부르면 `infra/.bin/` 에 받아진다.
+`npm run lint` 에 **디자인 린트**(고정색 · 없는 클래스 · `-DEFAULT` · 화면 글자의 긴 줄표 `—`)가 들어 있다.
 
 ## 커밋 메시지
 
-사람이 한 눈에 무엇을 했는지 알게 — `[분류] 내용`, 영역이 있으면 `[분류] 영역 - 내용`. 구분은 ` - ` (긴 줄표 `—` 금지).
+`[분류] 내용`, 영역이 있으면 `[분류] 영역 - 내용` — 구분은 ` - ` (긴 줄표 `—` 금지). 예: `[수정] 디자인 - 관리자 버튼 기본 크기를 sm 으로`
 
-| 분류     | 언제                              | 예                                              |
-| -------- | --------------------------------- | ----------------------------------------------- |
-| `[시작]` | 저장소 첫 커밋                    | `[시작] base 템플릿에서 시작`                   |
-| `[기획]` | 기획 산출물                       | `[기획] 동네 클래스 기획`                       |
-| `[개발]` | 새 기능 · 단계                    | `[개발] 2단계 - 예약`                           |
-| `[수정]` | 고침 · 손봄 (버그 · 화면 · 규칙)  | `[수정] 디자인 - 관리자 버튼 기본 크기를 sm 으로` |
-| `[문서]` | 문서만                            | `[문서] CHANGELOG - 표 빈 줄`                   |
-| `[배포]` | 인프라 · 배포 설정                | `[배포] nginx - 업로드 한도`                    |
-| `[기타]` | 셋업 · 설정 · 그 밖               | `[기타] 동네 클래스 셋업`                       |
+분류: `[시작]` 저장소 첫 커밋 · `[기획]` 기획 산출물 · `[개발]` 새 기능 · 단계 · `[수정]` 고침 · 손봄(버그 · 화면 · 규칙) · `[문서]` 문서만 · `[배포]` 인프라 · 배포 설정 · `[기타]` 셋업 · 설정 · 그 밖
 
 - 무인 개발의 단계 커밋은 `[개발] N단계 - 이름`, 실패는 `[개발] N단계 ❌ - 이유` — 게이트가 이 제목을 근거로 본다 (본문은 `autopilot` 스킬 3-9)
 
@@ -140,7 +108,7 @@ bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드�
 
 ## 배포 — 코드에서 지킬 것
 
-배포 절차 · 장애는 `deploy` 스킬 (원문 `infra/README.md` · `deploy/README.md`). 개발 중에 지킬 것만:
+절차 · 장애는 `deploy` 스킬. 개발 중에 지킬 것만:
 
 - 운영 `backend/.env` 는 배포마다 SSM `/<project>/backend/*` 에서 만든다 — 설정을 더하면 `RawEnv` 필드 이름 = Parameter Store 이름 (다르면 기동 거부)
 - 앱이 서버에 쓰는 폴더를 더하면 `infra/server/lib.sh` 의 `shared_dirs` + `deploy/fastapi.service` 의 `ReadWritePaths` 둘 다에

@@ -1,6 +1,6 @@
 ---
 name: sec-reviewer
-description: 보안 검토 전담 (읽기 전용). 대상 코드(변경분 또는 전체)를 .claude/skills/security 체크리스트로 보고 ❌/⚠️ + 파일:줄로 보고한다. /verify 와 /feature·/fullstack 마지막 단계에서 호출. 코드를 고치지 않는다.
+description: 보안 검토 전담 (읽기 전용). 대상 코드를 .claude/skills/security 체크리스트로 보고 ❌/⚠️ + 파일:줄로 보고한다. /verify 와 /feature · /fullstack 마지막에 호출.
 model: opus
 tools: Read, Grep, Glob
 ---

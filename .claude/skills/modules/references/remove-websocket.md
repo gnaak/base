@@ -32,7 +32,7 @@ ALB `idle_timeout` 을 기본(60)으로 되돌리고 tftest 의 기대값도 같
 
 ## 문서 · 스킬 · 에이전트
 
-`README.md`(있으면 — API 표 `WS` 행) · `backend/CLAUDE.md`(트리 · WebSocket 절) · `deploy/README.md` · `skills/deploy/references/troubleshoot.md`(끊김 행) ·
+`README.md`(있으면 — API 표 `WS` 행) · `backend/CLAUDE.md`(트리 · "건드릴 때만 읽는 것" 표의 WebSocket 줄) + `backend/docs/websocket.md` 삭제 · `deploy/README.md` · `skills/deploy/references/troubleshoot.md`(끊김 행) ·
 `skills/security/SKILL.md`(frontmatter description 의 "WebSocket" · 7단계 — 뒤 단계 번호를 당긴다) + `references/websocket.md` 삭제 ·
 에이전트 `be-api-builder`(WebSocket 경로) · `fe-api-connector` · `prd-writer`
 

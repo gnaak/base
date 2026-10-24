@@ -1,6 +1,6 @@
 ---
 name: prd-reviewer
-description: /plan 의 기획 문서 검토 전담. PRD/02_PRD.md · 03_PAGE.md · 04_DESIGN.md 를 브리프·리서치와 대조해 ✅/⚠️/❌ 펀치리스트를 돌려준다. 각 문서를 쓴 직후마다 호출. 읽기 전용.
+description: /plan 의 기획 문서 검토 전담 (읽기 전용). PRD · 페이지 맵 · 디자인을 브리프 · 리서치와 대조해 ✅/⚠️/❌ 목록을 돌려준다.
 model: opus
 tools: Read, Glob, Grep
 ---

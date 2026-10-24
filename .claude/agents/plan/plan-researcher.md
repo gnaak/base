@@ -1,6 +1,6 @@
 ---
 name: plan-researcher
-description: /plan 의 외부 리서치 전담. 주제 하나(competitors · ux · design · integrations · regulations)를 받아 웹에서 근거를 찾아 PRD/01_research/{주제}.md 를 쓴다. 출처 없는 주장은 쓰지 않는다. /plan 이 주제별로 5개를 병렬 호출한다.
+description: /plan 의 외부 리서치 전담. 주제 하나(competitors · ux · design · integrations · regulations)를 웹에서 조사해 PRD/01_research/{주제}.md 를 쓴다. 출처 없는 주장은 쓰지 않는다.
 model: sonnet
 effort: medium
 tools: WebSearch, WebFetch, ToolSearch, Read, Write, Glob

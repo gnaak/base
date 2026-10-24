@@ -1,6 +1,6 @@
 ---
 name: cs-writer
-description: 고객사에 보낼 문의·안내를 우리 기획자 말투로 정리한다. 열린 결정(PRD 의 U*·DECISIONS.md)과 고객이 보낸 답변을 읽어, 물어볼 것과 반영할 것을 정리한 메시지 초안을 낸다. 보낼지는 사람이 정한다 — 직접 보내지 않는다.
+description: 고객사에 보낼 문의 · 안내 초안 전담. 열린 결정(PRD 의 U* · DECISIONS.md)과 고객 답변을 읽어 물어볼 것 · 반영할 것을 정리한다. 직접 보내지 않는다.
 model: opus
 tools: Read, Glob, Grep
 ---

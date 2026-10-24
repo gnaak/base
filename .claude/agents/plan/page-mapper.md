@@ -1,6 +1,6 @@
 ---
 name: page-mapper
-description: /plan 의 페이지 맵 전담. 승인된 PRD/02_PRD.md 의 기능을 화면 단위로 묶어 PRD/03_PAGE.md(화면 목록·라우트·대상·포함 F-ID·흐름·필요한 UI 패턴)를 쓴다. reviewer 피드백으로 다시 쓸 때도 사용.
+description: /plan 의 페이지 맵 전담. PRD/02_PRD.md 의 기능을 화면 단위로 묶어 PRD/03_PAGE.md 를 쓴다. reviewer 피드백으로 다시 쓸 때도 사용.
 model: sonnet
 effort: medium
 tools: Read, Glob, Grep, Write

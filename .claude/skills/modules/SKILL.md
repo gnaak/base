@@ -1,6 +1,6 @@
 ---
 name: modules
-description: "이 템플릿에 기능 모듈을 넣거나 뺀다 — 넣기: 스케줄러(주기 작업 · cron · 매일 새벽 정리 · 마감 시각 처리), AI(Claude · OpenAI · Gemini 채팅 · 요약 · 생성). 빼기: 구글 · 카카오 로그인(OAuth), WebSocket, 파일 업로드. 흩어진 참조(설정 · Provider · 라우터 · 프론트 · 테스트 · nginx · 인프라 · 문서)를 한 번에 바꾸고 grep 으로 남은 게 없는지 확인한다. '스케줄러 넣어줘', '매일 자동으로', 'cron', '카카오 로그인 빼줘', '웹소켓 안 써', 'AI 채팅 넣어줘', 'Claude API 붙여줘', 'GPT 연동', 'add scheduler', 'remove websocket' 요청과, PROJECT.md phase 의 '모듈' 줄을 구현할 때 사용."
+description: "기능 모듈을 넣거나 뺀다 — 넣기: 스케줄러(주기 작업 · cron · 매일 자동), AI(Claude · OpenAI · Gemini). 빼기: 구글 · 카카오 로그인(OAuth), WebSocket, 파일 업로드. 흩어진 참조를 한 번에 바꾸고 남은 게 없는지 확인한다. '스케줄러 넣어줘', '매일 자동으로', '카카오 로그인 빼줘', '웹소켓 안 써', 'AI 채팅 넣어줘', 'GPT 연동' 요청과 PROJECT.md phase 의 '모듈' 줄을 구현할 때 사용."
 ---
 
 # modules — 기능 넣고 빼기

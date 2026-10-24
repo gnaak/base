@@ -1,6 +1,6 @@
 ---
 name: security
-description: 이 템플릿(FastAPI + React, 쿠키 JWT, nginx) 기준의 보안 점검 체크리스트. 권한·소유권(IDOR), 쿠키·CSRF·CORS, OAuth state·이메일 검증, SQL, 업로드, nginx 보안 헤더, WebSocket, 시크릿·로그, 외부 연동(웹훅·결과 불명), 의존성 취약점. sec-reviewer 와 /verify 가 쓴다. "보안 점검", "보안 리뷰", "취약점 찾아줘", "security review", "audit for vulnerabilities" 요청에도 사용.
+description: 이 템플릿(FastAPI + React, 쿠키 JWT, nginx) 기준 보안 점검 체크리스트 — 권한 · IDOR, 쿠키 · CSRF · CORS, OAuth state · 이메일 검증, SQL, 업로드, nginx 헤더, WebSocket, 시크릿 · 로그, 외부 연동, 의존성. sec-reviewer 와 /verify 가 쓴다. "보안 점검", "취약점 찾아줘" 요청에도 사용.
 ---
 
 # security — 이 템플릿의 보안 점검

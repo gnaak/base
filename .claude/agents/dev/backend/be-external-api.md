@@ -1,6 +1,6 @@
 ---
 name: be-external-api
-description: 외부 API 연동 전담 (결제·알림톡·SMS·지도·AI API 등). 클라이언트 서비스, 웹훅 수신 라우터, 설정 키, 업체 mock 테스트를 쓴다. be-researcher 가 외부 연동이 필요하다고 판단했을 때 be-api-builder 와 함께(또는 대신) 호출.
+description: 외부 API 연동 전담 (결제 · 알림톡 · SMS · 지도 · AI). 클라이언트 서비스 · 웹훅 라우터 · 설정 키 · 업체 mock 테스트를 쓴다. 외부 연동이 필요할 때 be-api-builder 와 함께(또는 대신) 호출.
 model: opus
 tools: Read, Grep, Glob, Write, Edit
 ---

@@ -4,7 +4,16 @@
 
 ## 인증 / 쿠키 — `module/auth/auth_token.py`
 
-쿠키 4종 · 수명 · `SessionOut` ↔ `UserInfo` 1:1 은 루트 "인증 계약".
+`SessionOut` ↔ `UserInfo` 1:1 · 로테이션 · `errorCode` 상수는 루트 `CLAUDE.md` "인증 계약". 쿠키 4종 (접두사 `{p}` = `user_` · `admin_`):
+
+| 쿠키               | httponly | 수명    | 용도                                  |
+| ------------------ | -------- | ------- | ------------------------------------- |
+| `{p}access_token`  | ✅       | access  | API 인증                              |
+| `{p}refresh_token` | ✅       | refresh | 세션 갱신                             |
+| `{p}user_info`     | ❌       | access  | 프론트가 읽는 세션 정보 (base64 JSON) |
+| `{p}refresh_exp`   | ❌       | refresh | "refresh 세션이 살아있다"는 마커      |
+
+수명은 `.env` 의 `access_token_minutes`(30) · `refresh_token_hours`(168).
 
 - `create_jwt_token(user, response, type)` — 4종을 한 번에 심고 **`SessionOut` 을 반환**한다. `{p}user_info` 쿠키와 **같은 객체**라
   라우터는 이걸 응답 `data` 에 그대로 싣는다 (`test_응답_data와_user_info_쿠키가_같은_내용이다` 가 고정)

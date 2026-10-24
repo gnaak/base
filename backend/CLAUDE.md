@@ -1,18 +1,10 @@
 # Backend — CLAUDE.md
 
-## 의존성 관리 — uv
+## 의존성 — uv
 
-```bash
-uv sync                    # .venv 생성 + lock 대로 설치 (파이썬 3.12 도 받아온다)
-uv add httpx               # 추가 → pyproject.toml + uv.lock 동시 갱신. 개발용은 uv add --dev
-uv remove httpx
-uv lock --upgrade          # 전체 업그레이드 — 그 뒤 반드시 테스트
-uv export --no-dev --no-emit-project > requirements.txt   # pip 만 되는 환경이 필요할 때
-```
-
-- `pyproject.toml` = 의존성 선언 + ruff · pytest 설정. **의존성은 손으로 고치지 말고 `uv add`** — lock 이 어긋나 CI(backend 잡)의 `uv sync --locked` 가 실패한다
-- `uv.lock` 은 **커밋한다**, 손으로 고치지 않는다. 서버 · CI 의 나머지 단계는 lock 을 `--frozen` 으로 그대로 쓴다 (어긋남 검사는 `--locked` 한 곳뿐). `.python-version` = `3.12`
-- 그룹 셋 — 기본(운영) / `dev`(pytest · fakeredis · ruff — 운영 설치에 없다) / `prod`(gunicorn, systemd 배포 전용)
+- `uv sync` 로 설치 (파이썬 3.12 도 받아온다). **의존성은 손으로 고치지 말고 `uv add` · `uv remove`**(개발용 `--dev`) — lock 이 어긋나 CI 의 `uv sync --locked` 가 실패한다.
+  `uv lock --upgrade` 뒤에는 반드시 테스트
+- `uv.lock` 은 **커밋한다**, 손으로 고치지 않는다. 그룹 — 기본(운영) / `dev`(pytest · fakeredis · ruff) / `prod`(gunicorn, systemd 배포 전용)
 
 ## 폴더 구조
 
@@ -94,23 +86,6 @@ async def get_me(p: UserProvider):
 - 다른 기록이 가리키고 있으면 지우지 않는다 — 연쇄 삭제 대신 `409` + 무엇이 쓰는지 사람이 읽는 `message` (`ErrorCode.XXX_IN_USE`)
 - 지난 기록에 남아야 하는 것(돈 · 주문 · 발송에 쓰인 것)은 삭제 대신 "사용 안 함"으로 숨긴다 — 목록 응답에 그 상태를 실어 화면이 쓰레기통을 흐리게 한다
 
-### WebSocket
-
-`web_socket/deps.py` 의 `WSProvider` / `UserWSProvider` / `AdminWSProvider`.
-
-```python
-@router.websocket("/")
-async def stt_ws(websocket: WebSocket, p: UserWSProvider):   # 기본은 로그인 필수
-    await p.web_socket_service.init_state(websocket, p.auth)
-```
-
-`web_socket_service.init_state()` 가 연결을 받기 전에 셋을 막는다 — 소켓을 새로 만들면 같은 관문을 둔다:
-
-- **Origin** — CORS 오리진 목록에 없는 브라우저 Origin 은 거부 (`origin_allowed`). 다른 사이트가 쿠키 소켓을 여는 것(CSWSH) 방지
-- **방 권한** — `can_join(room_id, auth)`. 기본은 `lobby` 와 자기 방 `user:{id}` 만. **프로젝트마다 "이 사용자가 이 방 참여자인가"로 바꾼다** —
-  쿼리의 room_id 를 그대로 믿으면 남의 방 메시지를 보고 보낸다
-- **메시지** — 4000자 · 10초에 20개 상한, 본문은 로그에 남기지 않는다. nginx 는 IP 당 동시 연결 10개 (`limit_conn ws_conn`)
-
 > `deps.py`(http · web_socket)의 `provider()` 는 `AuthToken` 을 **함수 안에서** import 한다 — 최상단으로 올리면 순환 import 로 깨진다. 그대로 둘 것.
 
 ## ServiceProvider — lazy-load 프로퍼티
@@ -177,6 +152,7 @@ repository 프로퍼티는 `_repo` 접미사.
 | 파일 업로드 (`core/utils/upload.py`) | `backend/docs/upload.md` |
 | 관리자 계정 (`scripts/create_admin.py`) | `backend/docs/admin_account.md` |
 | 로깅 (`core/logging/config.py`) | `backend/docs/logging.md` |
+| WebSocket (`module/web_socket/` · `core/provider/web_socket/`) — Origin · 방 권한 · 메시지 상한 | `backend/docs/websocket.md` |
 
 ## 마이그레이션 — 리비전은 로컬에서만 만든다
 

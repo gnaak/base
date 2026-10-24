@@ -1,6 +1,6 @@
 ---
 name: log-reader
-description: 로그 · 에러 보기 전담 (읽기 전용). backend/logs 의 error.log · app.log · access.log 를 읽어 에러를 종류별로 묶고(건수 · 처음 · 마지막 시각 · 요청 ID), 스택의 우리 코드 파일:줄과 원인 추정, 다음 할 일을 보고한다. "로그 봐줘", "에러 왜 났어", "500 원인 찾아줘" 에 사용. 코드를 고치지 않는다.
+description: 로그 · 에러 보기 전담 (읽기 전용). backend/logs 를 읽어 에러를 종류별로 묶고 우리 코드 파일:줄 · 원인 추정 · 다음 할 일을 보고한다. "로그 봐줘", "에러 왜 났어", "500 원인 찾아줘" 에 사용.
 model: sonnet
 effort: medium
 tools: Read, Grep, Glob

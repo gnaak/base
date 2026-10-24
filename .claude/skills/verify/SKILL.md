@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "검증을 한 번에 — 기계 검사(린트·타입·테스트·빌드·E2E·디자인 린트) + 보안 검토(sec-reviewer) + 의존성 취약점 + 완료 기준 대조(spec-checker). 푸시 전 · 배포 전 · 무인 개발의 마무리(full)에 크게 한 번, 무인 개발의 각 phase 끝(quick)에 가볍게 사용. 인자: 없음(아직 안 올린 커밋 + 안 커밋한 변경) · full(전체) · phase N · phase N quick(무인 실행의 phase 끝 — 린트 · 타입 · 단위 테스트만)."
+description: "검증을 한 번에 — 린트 · 타입 · 테스트 · 빌드 · E2E + 보안 검토 + 의존성 취약점 + 완료 기준 대조. 푸시 전 · 배포 전 · 무인 개발 마무리(full), 무인 개발의 phase 끝(quick). 인자: 없음(안 올린 변경) · full · phase N · phase N quick(린트 · 타입 · 단위 테스트만)."
 allowed-tools: Bash PowerShell Skill WebSearch WebFetch Read Write Edit Glob Grep
 ---
 

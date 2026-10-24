@@ -286,7 +286,7 @@ export const decide = (state) => {
     kind: "finish",
     stage: "finish",
     text:
-      `phase 가 전부 끝났다 (✅ ${done} · ❌ ${failed}). \`.claude/skills/autopilot/SKILL.md\` 의 "마무리" 순서대로 하라. ` +
+      `phase 가 전부 끝났다 (✅ ${done} · ❌ ${failed}). \`.claude/skills/autopilot/references/finish.md\` 의 "6. 마무리" 순서대로 하라. ` +
       `아직 없는 것: ${missing.join(", ")}. ${RULES}`,
   };
 };

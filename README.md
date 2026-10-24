@@ -154,8 +154,9 @@ docs/guides/    처음 쓰는 사람용 안내 페이지
 | --- | --- |
 | 인증 계약 · 무한 새로고침 · 작업 원칙 · 검증 명령 · 커밋 규칙 · 배포 주의 | [`CLAUDE.md`](CLAUDE.md) |
 | 라우터 패턴 · 응답 규약 · 마이그레이션 · 테스트 | [`backend/CLAUDE.md`](backend/CLAUDE.md) |
-| 인증 · 세션 무효화 · 레이트리밋 · 도메인 · 업로드 · 관리자 계정 · 로깅 (건드릴 때만) | [`backend/docs/`](backend/docs/) |
+| 인증 · 세션 무효화 · 레이트리밋 · 도메인 · 업로드 · 관리자 계정 · 로깅 · WebSocket (건드릴 때만) | [`backend/docs/`](backend/docs/) |
 | useAPI · 인증 상태 · 라우트 가드 · E2E | [`frontend/CLAUDE.md`](frontend/CLAUDE.md) |
+| OAuth state · 동의 시트 (건드릴 때만) | [`frontend/docs/auth.md`](frontend/docs/auth.md) |
 | 사람이 정한 취향 · 토큰 · UI 킷 규칙 | [`DESIGN.md`](DESIGN.md)(공통) · [`DESIGN-admin.md`](DESIGN-admin.md) · [`DESIGN-client.md`](DESIGN-client.md) · [`DESIGN-app.md`](DESIGN-app.md) · [`DESIGN-web.md`](DESIGN-web.md) |
 | 사무실 · 건물 모드 · 결재 · 설치 한 줄 | [`tools/office/README.md`](tools/office/README.md) |
 | 에이전트 · 스킬 · 훅 (받은 폴더 잠금 · 건물 확인 포함) | [`.claude/README.md`](.claude/README.md) |
