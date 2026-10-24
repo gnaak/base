@@ -2533,6 +2533,9 @@ async function run(lane, text, target, scene) {
       forwardSubagentText: true, // 직원의 생각과 메모도 받는다
       agentProgressSummaries: true, // 직원별 한 줄 진행 상황
       canUseTool: canUseTool(ctx),
+      // 무인 개발을 단계마다 잇는 실장은 Sonnet — 400턴쯤 도는 자리라 Opus 면 주간 사용량을 몇 배 빨리 쓴다.
+      // 기획 · 보안 검토 · DB 모델은 그 직원의 모델(Opus) 그대로
+      ...(!target && /^\/autopilot 이어서/.test(text) ? { model: 'sonnet' } : {}),
       hooks: {
         PreToolUse: hook((h) => {
           const id = h.agent_type ? seatOfAgent(h.agent_type, h.agent_id) : ctx.main;

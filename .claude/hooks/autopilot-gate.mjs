@@ -805,6 +805,7 @@ export const resume = (from = new Date()) => {
     "-p", RESUME_PROMPT,
     "--output-format", "text",
     "--permission-mode", "acceptEdits",
+    "--model", "sonnet", // 단계를 잇는 실장은 Sonnet — Opus 는 주간 사용량을 몇 배 빨리 쓴다 (사무실 이어 가기와 같다)
     "--allowedTools", "Bash PowerShell Skill Artifact Agent WebSearch WebFetch Read Write Edit Glob Grep",
   ];
   const child = spawn(findClaude(state.claudePath), args, { cwd: ROOT, detached: true, stdio: ["ignore", out, out], windowsHide: true });
