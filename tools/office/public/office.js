@@ -2866,11 +2866,14 @@ function renderProjectBar() {
     const b = el('button', `chip${p.id === myProject && hubRoom?.online ? ' active' : ''}${p.online ? '' : ' off'}${p.waiting ? ' waiting' : ''}`, p.where ? `${p.name} · ${p.where}` : p.name); // where: 같은 레포를 PC 두 대에서 켰을 때 PC 이름
     b.type = 'button';
     if (p.busy) b.append(el('i', 'pb-dot'));
-    b.title = p.waiting ? `결재 · 질문 ${p.waiting}건이 대표님을 기다려요` : p.online ? (p.busy ? '일하는 중' : '켜져 있어요') : '꺼져 있어요 - 그 프로젝트 폴더에서 node scripts/office.mjs 로 사무실을 켜면 붙어요';
-    b.onclick = () => {
-      if (p.online) pickProject(p.id);
-      else addMessage({ type: 'system', text: `${p.name} 사무실이 꺼져 있어요. 그 프로젝트 폴더에서 node scripts/office.mjs 를 실행하면 붙어요` });
-    };
+    b.title = p.waiting ? `결재 · 질문 ${p.waiting}건이 대표님을 기다려요` : p.online ? (p.busy ? '일하는 중' : '켜져 있어요') : '꺼져 있어요 - 누르면 켜요';
+    b.onclick = () => (p.online ? pickProject(p.id) : startChip(p));
+    if (p.online) { // 끄기 — 사무실 · 개발 서버가 폴더를 잡고 있어 옮기거나 지울 수 없을 때
+      const off = el('span', 'pb-x pb-off', '⏻');
+      off.title = '이 사무실 끄기 (폴더를 옮기거나 지울 수 있게)';
+      off.onclick = (e) => { e.stopPropagation(); stopChip(p); };
+      b.append(off);
+    }
     const x = el('span', 'pb-x', '×');
     x.title = '건물에서 빼기 (PC 폴더는 그대로)';
     x.onclick = (e) => { e.stopPropagation(); forgetChip(p); };
@@ -2891,6 +2894,23 @@ async function forgetChip(p) {
   if (!(await confirmModal({ title: '건물에서 빼기', text, ok: '빼기', danger: true }))) return;
   const res = await api('/project/forget', { id: p.id });
   if (!res.ok) addMessage({ type: 'system', text: await res.text() });
+}
+
+// 칩의 ⏻ — 그 프로젝트 사무실 · 개발 서버를 끈다. 꺼 두면 PC 를 켜도 켜지지 않고, 흐린 칩을 누르면 다시 켜진다 (켜고 끄기를 하나로)
+async function stopChip(p) {
+  const text = `'${p.name}' 사무실과 개발 서버를 꺼요. 폴더를 옮기거나 지울 수 있게 돼요.\n꺼 두면 PC 를 다시 켜도 켜지지 않아요 - 다시 켜려면 흐려진 칩을 누르세요.${p.busy ? '\n\n지금 일하는 중이에요. 끄면 하던 일이 멈춰요.' : ''}`;
+  if (!(await confirmModal({ title: '사무실 끄기', text, ok: '끄기', danger: p.busy }))) return;
+  const res = await api('/project/stop', {}, p.id).catch(() => null);
+  if (res?.status === 202) addMessage({ type: 'system', text: `'${p.name}' 사무실을 껐어요. 다시 켜려면 흐려진 칩을 누르세요` });
+  else if (res?.status === 404) addMessage({ type: 'system', text: `'${p.name}' 사무실이 예전 것이라 끄기를 몰라요. 그 사무실에서 설정 톱니의 '사무실 새 단장' 뒤에 다시 해 주세요` });
+  else addMessage({ type: 'system', text: res ? await res.text() : '건물에 닿지 못했어요' });
+}
+
+// 흐린 칩 — 같은 PC 의 켜진 내 다른 사무실이 그 프로젝트 사무실을 켠다 (PC 를 켜면 저절로 켜지기도 돌아온다)
+async function startChip(p) {
+  addMessage({ type: 'system', text: `'${p.name}' 사무실을 켜는 중이에요. 몇 초 뒤 칩이 밝아지면 눌러 들어가세요` });
+  const res = await api('/project/start', { id: p.id }).catch(() => null);
+  if (!res || (res.status !== 202 && res.status !== 200)) addMessage({ type: 'system', text: res ? await res.text() : '건물에 닿지 못했어요' });
 }
 
 // 보고 있지 않은 프로젝트에 결재 · 질문이 새로 오면 알린다 — 그 방 소식은 이 화면에 오지 않는다 (보고 있는 방은 'approval' · 'question' 이 알린다).

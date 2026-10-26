@@ -608,6 +608,7 @@ aside.ceo, input, textarea { -webkit-user-select: text; user-select: text; }
 @keyframes ask { 50% { border-color: var(--work); box-shadow: 0 0 0 2px var(--work); } }
 .project-bar .pb-x { margin-left: 1px; padding: 0 2px; font-size: 13px; line-height: 1; color: var(--sub); opacity: 0.6; cursor: pointer; } /* 건물에서 빼기 */
 .project-bar .pb-x:hover { opacity: 1; color: var(--bad); }
+.project-bar .pb-off:hover { color: var(--text); } /* 사무실 끄기 — 빼기(×)와 달리 되돌릴 수 있어 빨강이 아니다 */
 
 /* 층별 안내 */
 .room-tag.center { transform: translateX(-50%); } /* 판 가운데에 얹는 이름표 (층별 안내) */

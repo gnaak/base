@@ -1053,6 +1053,39 @@ function forgetProject(id) {
   return { status: 200, body: 'ok' };
 }
 
+// 이 사무실 끄기 (건물 칩의 끄기) — 사무실 · 개발 서버가 폴더를 잡고 있어 옮기거나 지울 수 없을 때. 켜고 끄기는 하나로 본다:
+// 꺼 두면 PC 를 켜도 저절로 켜지지 않게 시작프로그램에서도 빼고, 다시 켜면(startSibling) 저절로 켜기도 돌아온다
+function stopOffice() {
+  const run = (args) => {
+    try { execFileSync(process.execPath, args, { cwd: REPO, stdio: 'ignore', timeout: 20_000, windowsHide: true }); } catch { /* 없거나 이미 꺼져 있다 */ }
+  };
+  if (existsSync(path.join(REPO, 'scripts', 'office.mjs'))) run(['scripts/office.mjs', 'autostart', 'off']);
+  if (existsSync(path.join(REPO, 'scripts', 'dev.mjs'))) run(['scripts/dev.mjs', 'stop']); // 개발 서버도 폴더 맨 위를 작업 폴더로 잡고 돈다
+  rmSync(path.join(REPO, '.claude', 'autopilot', 'office.json'), { force: true }); // office.mjs status 가 꺼짐으로 보게
+  console.log('건물에서 껐다 — 다시 켜려면 건물의 흐린 칩을 누르거나 이 폴더에서 node scripts/office.mjs');
+  setTimeout(() => { // 답이 건물로 간 뒤에 끈다
+    for (const line of lanes.values()) line.queue.length = 0;
+    for (const ctx of runs) ctx.abort.abort();
+    process.exit(0);
+  }, 1500);
+  return { status: 202, body: 'ok' };
+}
+
+// 이 PC 의 다른 프로젝트 사무실 켜기 (건물의 꺼진 칩) — 이 PC 의 프로젝트 목록(사무실이 스스로 적은 projects.json)에 있는 폴더만.
+// PC 를 켜면 저절로 켜지게도 다시 등록한다 (stopOffice 와 짝)
+function startSibling(id) {
+  id = String(id ?? '');
+  let list = [];
+  try { list = JSON.parse(readFileSync(PROJECTS_FILE, 'utf8')); } catch { /* 목록이 없다 */ }
+  const hit = Array.isArray(list) ? list.find((p) => p?.id === id && typeof p.path === 'string') : null;
+  if (!hit || id === projectInfo().id) return { status: 409, body: '이 PC 에서 켰던 프로젝트가 아니에요' };
+  const script = path.join(hit.path, 'scripts', 'office.mjs');
+  if (!existsSync(script)) return { status: 410, body: `그 폴더가 없어요 - 옮겼거나 지웠다면 옮긴 폴더에서 node scripts/office.mjs 로 켜 주세요 (${hit.path})` };
+  try { execFileSync(process.execPath, [script, 'autostart'], { cwd: hit.path, stdio: 'ignore', timeout: 20_000, windowsHide: true }); } catch { /* 저절로 켜기만 못 했다 — 켜기는 한다 */ }
+  spawn(process.execPath, [script], { cwd: hit.path, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  return { status: 202, body: 'ok' };
+}
+
 function knownProjects(add = false) {
   let list = [];
   try { list = JSON.parse(readFileSync(PROJECTS_FILE, 'utf8')); } catch { /* 처음 */ }
@@ -2832,7 +2865,7 @@ function fromHook(h) {
   }
 }
 
-const HUB_POSTS = new Set(['/move', '/say', '/gate', '/signup', '/login', '/logout', '/me', '/account', '/pair', '/ticket', '/project/forget', '/admin/list', '/admin/decide', '/admin/reset', '/admin/remove', '/github/login', '/github/mylist']);
+const HUB_POSTS = new Set(['/move', '/say', '/gate', '/signup', '/login', '/logout', '/me', '/account', '/pair', '/ticket', '/project/forget', '/project/start', '/admin/list', '/admin/decide', '/admin/reset', '/admin/remove', '/github/login', '/github/mylist']);
 
 // 건물: 내 프로젝트 칩의 × — 그 프로젝트 사무실(켜져 있으면 그것, 꺼져 있으면 켜진 내 다른 사무실)에 알려 그 PC 목록에서 빼고, 건물의 방 · 칩에서도 뺀다
 async function forgetHubProject(req, body) {
@@ -2850,6 +2883,20 @@ async function forgetHubProject(req, body) {
   for (const other of roomsOf(a.id)) other.known = other.known.filter((p) => p.id !== id);
   projectsChanged(a.id);
   return { status: 200, body: 'ok' };
+}
+// 건물: 꺼진 칩 켜기 — 그 프로젝트를 아는(같은 PC 의) 켜진 내 사무실이 켠다. 그 PC 의 사무실이 다 꺼져 있으면 여기서는 못 켠다.
+// 켜진 칩의 끄기는 따로 없다 — 다른 방 요청처럼 그 방(PC)으로 넘어가 /project/stop 이 된다
+async function startHubProject(req, body) {
+  const a = accountOf(req);
+  if (!a) return { status: 403, body: '먼저 로그인해 주세요' };
+  const id = String(body?.id ?? '');
+  const mine = roomsOf(a.id);
+  if (mine.some((r) => r.pull && r.project.id === id)) return { status: 200, body: '이미 켜져 있어요' };
+  const via = mine.find((r) => r.pull && r.known.some((p) => p.id === id));
+  if (!via) return { status: 409, body: '그 PC 에 켜진 사무실이 없어서 여기서 켤 수 없어요 - 그 프로젝트 폴더에서 node scripts/office.mjs 를 실행해 주세요' };
+  const r = await askRunner(via, { type: 'post', path: '/project/start', body: { id } });
+  if (r.status === 404) return { status: 409, body: "켜 줄 PC 사무실이 예전 것이라 켜기를 몰라요 - 그 사무실에서 설정 톱니의 '사무실 새 단장' 뒤에 다시 해 주세요" };
+  return r;
 }
 const send = (res, r) => reply(res, r.status, r.body, r.type);
 
@@ -2923,6 +2970,10 @@ async function handlePost(pathname, body, res, req = null) {
     }
     case '/project/forget': // 건물: 칩의 × · PC 사무실: 건물이 넘겨준 빼기
       return send(res, HUB ? await forgetHubProject(req, body) : forgetProject(body?.id));
+    case '/project/start': // 건물: 꺼진 칩 켜기 · PC 사무실: 건물이 넘겨준, 이 PC 의 다른 프로젝트 켜기
+      return send(res, HUB ? await startHubProject(req, body) : startSibling(body?.id));
+    case '/project/stop': // 건물 칩의 끄기 (그 방으로 넘어온 것) — 이 사무실 · 개발 서버를 끈다
+      return send(res, stopOffice());
     case '/chat': {
       if (NO_STAFF) return reply(res, 403, '직원이 없는 사무실이에요. 이 폴더의 .claude 가 지워져서 일을 맡길 수 없어요');
       const text = String(body.text ?? '').trim().slice(0, 8000);
