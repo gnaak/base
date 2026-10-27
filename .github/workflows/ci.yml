@@ -95,6 +95,21 @@ jobs:
         working-directory: backend
         run: uv run --frozen pytest -q
 
+      # 빈 DB 에 리비전을 처음부터 적용한다 — 배포 때 서버가 하는 일과 같다 (migrate_server.sh).
+      # pytest 는 create_all 이라 리비전이 깨져도 모른다 — 마이그레이션이 진짜 DB 에 처음 적용되는 곳이 여기다
+      - name: 마이그레이션 적용
+        working-directory: backend
+        env:
+          LOCAL_MYSQL_DB: db_example
+        run: uv run --frozen alembic upgrade head
+
+      # 모델을 바꿨는데 리비전을 안 만들었으면 여기서 실패한다 — 배포 뒤 "테이블에 컬럼이 없다" 500 을 미리 막는다
+      - name: 모델 ↔ 마이그레이션 일치
+        working-directory: backend
+        env:
+          LOCAL_MYSQL_DB: db_example
+        run: uv run --frozen alembic check
+
   frontend:
     name: frontend (types · lint · test · build)
     runs-on: ubuntu-latest
@@ -134,104 +149,8 @@ jobs:
       - name: autopilot 게이트 · 스크립트
         run: node --test $(ls .claude/hooks/*.test.mjs 2>/dev/null) scripts/dev.test.mjs scripts/fresh-git.test.mjs scripts/teams.test.mjs scripts/clean.test.mjs scripts/office.test.mjs
 
-  # 진짜 브라우저로 백엔드·프론트를 함께 띄워 본다 (frontend/e2e, playwright.config.ts).
-  # 단위 테스트로는 안 보이는 것 — 새로고침 루프, 쿠키, 모달이 눌리는지 — 을 잡는다.
-  # 마이그레이션도 여기서 처음으로 진짜 DB 에 적용된다 (pytest 는 create_all 을 쓴다).
-  e2e:
-    name: e2e (migrations · playwright)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      mysql:
-        image: mysql:8.4
-        env:
-          # backend/.env.example 의 local_mysql_password 와 같은 값 (로컬 · CI 전용)
-          MYSQL_ROOT_PASSWORD: "!^admin1234^!"
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=5s
-          --health-timeout=3s
-          --health-retries=10
-    env:
-      # playwright.config.ts · e2e/env.ts 가 읽는다 — 백엔드는 이 값으로 띄워진다
-      E2E_MYSQL_DB: db_example
-      E2E_REDIS_DB: "0"
-      E2E_REDIS_PASSWORD: ""
-      APP_ENV: local
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: astral-sh/setup-uv@v5
-        with:
-          version: "0.8.4"
-          enable-cache: true
-          cache-dependency-glob: backend/uv.lock
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: 의존성 설치
-        run: |
-          (cd backend && uv sync --frozen)
-          (cd frontend && npm ci)
-
-      - name: DB 생성
-        run: MYSQL_PWD='!^admin1234^!' mysql -h 127.0.0.1 -u root -e "CREATE DATABASE IF NOT EXISTS db_example CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-
-      - name: .env 준비
-        run: |
-          cp backend/.env.example backend/.env
-          {
-            echo "jwt_secret=ci-$(openssl rand -hex 32)"
-            echo "hash_key=ci-$(openssl rand -hex 32)"
-          } >> backend/.env
-          cp frontend/.env.example frontend/.env
-
-      # 빈 DB 에 리비전을 처음부터 적용한다 — 배포 때 서버가 하는 일과 같다 (migrate_server.sh)
-      - name: 마이그레이션 적용
-        working-directory: backend
-        env:
-          LOCAL_MYSQL_DB: db_example
-        run: uv run --frozen alembic upgrade head
-
-      # 모델을 바꿨는데 리비전을 안 만들었으면 여기서 실패한다 — 배포 뒤 "테이블에 컬럼이 없다" 500 을 미리 막는다
-      - name: 모델 ↔ 마이그레이션 일치
-        working-directory: backend
-        env:
-          LOCAL_MYSQL_DB: db_example
-        run: uv run --frozen alembic check
-
-      - name: 브라우저 설치
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium
-
-      - name: playwright
-        working-directory: frontend
-        run: npm run e2e
-
-      - name: 실패하면 리포트 올리기
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: |
-            frontend/playwright-report/
-            frontend/test-results/
-          retention-days: 7
+  # E2E(Playwright)는 CI 에서 돌리지 않는다 — 브라우저 설치 · 실행이 가장 오래 걸리는 잡이었다 (Actions 요금).
+  # 푸시 전 로컬 /verify 와 무인 개발 마무리에서 돈다 (frontend/CLAUDE.md "브라우저 E2E"). 마이그레이션 검사는 backend 잡에 있다
 
   # 인프라 코드 — 키 없이 돈다 (mock provider). edge 두 방식이 다 plan 되는지 본다
   infra:
@@ -301,7 +220,7 @@ jobs:
 
   deploy:
     name: deploy
-    needs: [backend, frontend, e2e, infra, target]
+    needs: [backend, frontend, infra, target]
     if: needs.target.outputs.role != ''
     runs-on: ubuntu-latest
     timeout-minutes: 40

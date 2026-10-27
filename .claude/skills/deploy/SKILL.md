@@ -13,7 +13,7 @@ description: "배포(Terraform · EC2 · nginx · systemd · Cloudflare 또는 A
 ```
 사용자 ─▶ 앞단 (edge = cloudflare: CF 프록시 · Origin 인증서 / aws: Route 53 · ALB · ACM)
        ─▶ EC2: nginx(443) ─▶ gunicorn+uvicorn(127.0.0.1:8000, systemd fastapi) ─▶ Redis(같은 서버) · RDS MySQL(프라이빗)
-main 푸시 ─▶ CI: backend · frontend · e2e · infra ─▶ deploy: 운영 값으로 빌드 → S3 → SSM → 서버의 deploy.sh
+main 푸시 ─▶ CI: backend(+ 마이그레이션 검사) · frontend · infra ─▶ deploy: 운영 값으로 빌드 → S3 → SSM → 서버의 deploy.sh
 deploy.sh: 새 릴리스 → 마이그레이션 → 인증서 · real IP → 전환 → 확인, 실패하면 이전 릴리스로
 서버: /srv/app/releases/<시각>-<sha>/ (최근 3개) · shared/backend/{logs,media} · current → 켜진 릴리스
 ```

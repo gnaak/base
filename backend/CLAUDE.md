@@ -159,7 +159,7 @@ repository 프로퍼티는 `_repo` 접미사.
 - **로컬**: 모델을 바꾸면 `sh migrate.sh "메시지"` (리비전 생성 + 로컬 DB 적용). 생성된 `alembic/versions/*.py` 는 **반드시 커밋** — 서버가 이 파일로 upgrade 한다
 - **서버**: 배포 때 `sh migrate_server.sh` (= `alembic upgrade head`) 만. **autogenerate 금지** — 환경마다 히스토리가 갈라진다
 - 다른 방식으로 스키마를 만든 서버 DB 에 처음 도입하면, 스키마가 모델과 같은지 확인하고 `alembic stamp head` 1회 (안 하면 upgrade 가 처음부터 다시 돈다)
-- CI(e2e 잡)가 빈 DB 에 `alembic upgrade head` → `alembic check` 를 돌린다 — pytest 는 `create_all` 이라 리비전이 깨져도 모른다. 모델만 바꾸고 리비전을 안 만들면 여기서 실패한다
+- CI(backend 잡)가 pytest 뒤에 빈 DB 에 `alembic upgrade head` → `alembic check` 를 돌린다 — pytest 는 `create_all` 이라 리비전이 깨져도 모른다. 모델만 바꾸고 리비전을 안 만들면 여기서 실패한다
 
 ### 되돌릴 수 있게 — expand / contract
 
