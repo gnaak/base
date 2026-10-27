@@ -21,7 +21,7 @@ tools: Read, Glob, Grep, Write
   테마와 상관없이 지킨다 (후보가 0장과 부딪히면 후보를 고친다).
   **0장을 바꾸는 계획을 쓰지 않는다** — control 높이(`--control-h-*`) · 기본 크기 · 글씨 단계를 키우거나 "phase 1 에서 0장에 쌓는다" 고 적지 않는다.
   플랫폼 검수 · 접근성 때문에 달라야 할 것 같으면 `DECISIONS.md` 후보로 "0장과 다르게: 무엇을 · 왜(출처)". 터치 44px 는 킷이 이미 맞춘다 (누르는 칸만 넓힌다)
-- **5장 "고객 화면만 바꿀 때"** — 테마는 고객 레이아웃 최상단 `class="theme-client" data-theme="a"` 범위의 변수 덮어쓰기다
+- **`DESIGN-tokens.md` 4장 "바꿀 때"** (토큰 표는 그 1~3장) — 테마는 고객 레이아웃 최상단 `class="theme-client" data-theme="a"` 범위의 변수 덮어쓰기다
   (`.theme-client[data-theme="a"]` · `.dark .theme-client[data-theme="a"]`). 관리자 화면은 콘솔 그대로.
   ⚠️ 두 개 — 모든 테마가 같은 변수 집합을 라이트 · 다크 둘 다, 기본 테마도 `[data-theme]` 를 붙인다. 색 값은 공백 구분 RGB(`37 99 235`)
 - **`DESIGN-client.md` 1장 "고객 화면 킷"** — 킷 컴포넌트(고객 화면은 이 킷만 — 린트)와 **"테마가 덮어쓸 수 있는 토큰" 목록**(색 + 모양 `--radius-*` · `--control-h-*` + 글꼴 `--font-client` · `--font-brand`).

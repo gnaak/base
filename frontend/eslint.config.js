@@ -10,7 +10,7 @@ import tseslint from 'typescript-eslint'
 // ── 디자인 린트 ─────────────────────────────────────────────
 // 둘 다 "에러 없이 조용히 틀리는" 것을 잡는다. 사람이 화면을 안 보는 무인 개발에서 특히 필요하다.
 //
-// 1) 고정색 — bg-white·gray-*·[#hex] 는 다크모드·고객 화면 테마가 닿지 않는다 (DESIGN.md "색").
+// 1) 고정색 — bg-white·gray-*·[#hex] 는 다크모드·고객 화면 테마가 닿지 않는다 (DESIGN-tokens.md "색").
 //    예외는 tailwind.config.js 의 브랜드 토큰(bg-kakao·bg-google)뿐이라 여기 목록에 없다.
 //    esquery 정규식 안에는 '/' 를 쓸 수 없어서 \x2F 로 적는다.
 const PALETTE =
@@ -19,7 +19,7 @@ const COLOR_UTILS =
   'bg|text|border|ring|from|to|via|fill|stroke|divide|outline|placeholder|accent|caret|decoration|shadow'
 const FIXED_COLOR = `(^|[\\s:])(${COLOR_UTILS})-(${PALETTE})(-\\d{2,3})?(\\x2F\\d+)?(?=$|\\s)|-\\[#[0-9a-fA-F]{3,8}\\]`
 const FIXED_COLOR_MESSAGE =
-  '고정색 금지 — 시맨틱 토큰(bg-bg-card · text-text-main · border-line · text-text-inverse …)을 쓴다. DESIGN.md "색"'
+  '고정색 금지 — 시맨틱 토큰(bg-bg-card · text-text-main · border-line · text-text-inverse …)을 쓴다. DESIGN-tokens.md "색"'
 
 // 2) 없는 클래스 — tailwind.config.js 에 없는 클래스는 빌드 에러 없이 조용히 무시된다
 //    (예전 bg-adminMain, Skeleton 의 rounded-DEFAULT, InputBox 의 errorColor). index.css 에 정의한 클래스는 cssFiles 로 읽는다.

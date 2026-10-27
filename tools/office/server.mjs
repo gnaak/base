@@ -2651,7 +2651,9 @@ async function run(lane, text, target, scene) {
       if (relay) {
         sessions.delete(lane);
         saveState();
-        emit({ type: 'system', text: `단계 하나를 마쳐 커밋했어요 · 다음(${relay.next})은 새 대화로 이어 가요 - 대화가 길어지면 토큰이 몇 배로 들어서요` }, true);
+        emit({ type: 'system', text: relay.start
+          ? `무인 개발을 켰어요 · ${relay.next}부터 새 대화로 시작해요 - 기획까지 쌓인 대화로 이어 가면 토큰이 몇 배로 들어서요`
+          : `단계 하나를 마쳐 커밋했어요 · 다음(${relay.next})은 새 대화로 이어 가요 - 대화가 길어지면 토큰이 몇 배로 들어서요` }, true);
         line.queue.unshift({ text: '/autopilot 이어서', scene });
       } else if (autopilotEndedSince(ctx.since)) {
         sessions.delete(lane);

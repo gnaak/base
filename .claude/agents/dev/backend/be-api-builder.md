@@ -22,7 +22,7 @@ be-researcher 결과(또는 메인이 넘긴 탐색 결과 · API 모양)를 보
 2. `{domain}_repository.py` — DB 쿼리 (세션 주입 패턴 유지)
 3. `{domain}_service.py` — 비즈니스 로직. `request` 가 아니라 **스키마 · 원시값**을 받고 `XxxOut` 을 반환한다. dict 를 손으로 조립하지 않는다
 4. `{domain}_router.py` — 파라미터 타입으로 DI · 인증
-   - Provider 는 `PRD/02_PRD.md` 4장 "대상" 칸이 정한다 — 누구나 → `Provider` / 사용자 → `UserProvider` / 관리자 → `AdminProvider`.
+   - Provider 는 `PRD/02_PRD.md` 4장 "대상" 칸이 정한다(그 F-ID 줄만 Grep — 통째로 읽지 않는다) — 누구나 → `Provider` / 사용자 → `UserProvider` / 관리자 → `AdminProvider`.
      칸이 없거나 애매하면 더 좁은 쪽(로그인 필요)으로. `Provider` 는 로그인 없이 봐도 되는 것만
    - `response_model=BaseResponse[XxxOut]` 을 반드시 선언한다. 목록이면 `BaseResponse[Page[XxxOut]]` (`backend/CLAUDE.md` "목록 응답")
    - 빈도 제한은 `backend/docs/rate_limit.md` 기준표대로 `dependencies=[...]` (로그인·OAuth·비번재설정 · 스팸 · 돈·자원)

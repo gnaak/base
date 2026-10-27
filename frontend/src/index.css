@@ -88,7 +88,7 @@
 
     /* ── Shape (모양) — 고객 화면 킷(component/client/ui)이 쓴다 ───────────
        색과 달리 라이트·다크가 같아서 .dark 에는 없다. 고객 화면 테마는
-       `.theme-client[data-theme="x"]` 에서 이 값도 덮어써 모양을 바꾼다 (DESIGN.md "고객 화면").
+       `.theme-client[data-theme="x"]` 에서 이 값도 덮어써 모양을 바꾼다 (DESIGN-client.md 1장).
        기본값은 지금 화면 그대로 — 관리자 버튼의 rounded-lg(8px) · 카드 12px · 모달 16px · Geist→Pretendard */
     --radius-control: 8px; /* 버튼 · 입력 · 체크박스 · 뱃지 → rounded-control */
     --radius-card: 12px; /* 카드 · 목록 묶음 · 토스트 → rounded-card */

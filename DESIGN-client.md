@@ -117,7 +117,7 @@ API 는 관리자 킷(`DESIGN-admin.md` 1장)과 같은 이름 — `variant="mai
 
 - 덮어쓰지 않는 것: `--ship` `--preview` `--develop`(관리자 워크플로 색 — 킷이 안 쓴다), 고정 radius 클래스(`rounded-comfy` 등 — 관리자용),
   브랜드 로그인 색(`kakao` · `google`)
-- 모양 값은 공백 RGB 가 아니라 그대로 CSS 길이(`14px`)다. 색 변수는 `DESIGN.md` 5장의 ⚠️ 그대로 — 테마마다 라이트 · 다크 둘 다, 기본 테마도 `[data-theme]` 를 붙인다
+- 모양 값은 공백 RGB 가 아니라 그대로 CSS 길이(`14px`)다. 색 변수는 `DESIGN-tokens.md` 4장의 ⚠️ 그대로 — 테마마다 라이트 · 다크 둘 다, 기본 테마도 `[data-theme]` 를 붙인다
 
 ### 알아 둘 것
 

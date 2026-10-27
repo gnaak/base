@@ -23,4 +23,6 @@
 5. `node .claude/hooks/autopilot-gate.mjs start` — 출력의 **run id** 를 기억한다 (마무리에 쓴다). 거부되면 이유를 고치고 다시
 6. **화면 띄우기** — `node scripts/dev.mjs --open` 을 **포그라운드로** (스스로 띄우고 2분 안에 끝난다).
    실패해도 멈추지 않는다 (출력의 로그 끝을 `DECISIONS.md` 🔍 에). **끝나도 끄지 않는다** — 아침에 바로 본다
-7. "이제부터 사람 없이 끝까지 돕니다. 화면은 {출력의 주소} 에서 볼 수 있어요. 멈추려면 `/autopilot stop`" 이라고 알리고 바로 `SKILL.md` 3 (phase 하나)
+7. "이제부터 사람 없이 끝까지 돕니다. 화면은 {출력의 주소} 에서 볼 수 있어요. 멈추려면 `/autopilot stop`" 이라고 알린다.
+   **사무실이면 여기서 턴을 끝낸다** — 이 대화는 `/start` · `/plan` 이 쌓여 무거워서, 게이트가 1단계부터 새 대화(`/autopilot 이어서`)로 넘긴다.
+   VS Code 면 바로 `SKILL.md` 3 (phase 하나)

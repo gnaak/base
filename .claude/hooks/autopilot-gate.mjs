@@ -257,7 +257,7 @@ export const decide = (state) => {
         phase,
         text:
           `phase ${phase.n} 「${phase.name}」 이 ✅ 인데 근거가 없다: ${missing.join(", ")}. ` +
-          `/verify phase ${phase.n} quick 결과를 PROGRESS.md 의 \`- 검증:\` 줄에 적고 \`[개발] ${phase.n}단계 - ${phase.name}\` 으로 커밋하라. ` +
+          `빠른 검사(린트 · 타입 · 단위 테스트) 결과를 PROGRESS.md 의 \`- 검증:\` 줄에 적고 \`[개발] ${phase.n}단계 - ${phase.name}\` 으로 커밋하라. ` +
           `실제로 끝나지 않았으면 🔄 로 되돌리고 이어서 한다. ${RULES}`,
       };
     }
@@ -273,7 +273,7 @@ export const decide = (state) => {
       text:
         `phase ${current.n}/${last} 「${current.name}」 을 ${started ? "이어서 한다" : "시작한다"}. ` +
         "`.claude/skills/autopilot/SKILL.md` 의 \"phase 하나\" 순서대로: PROGRESS 🔄 → 구현(탐색 없이 · 백엔드 + 화면 병렬 · 테스트) → " +
-        `/verify phase ${current.n} quick → ❌ 고치기 → PROGRESS ✅ + \`- 검증:\` 줄 → 커밋 \`[개발] ${current.n}단계 - ${current.name}\` ` +
+        `빠른 검사(린트 · 타입 · 단위 테스트, /verify 스킬 없이 직접) → ❌ 고치기 → PROGRESS ✅ + \`- 검증:\` 줄 → 커밋 \`[개발] ${current.n}단계 - ${current.name}\` ` +
         `(본문: 완료 기준마다 [v] · [ ] 한 줄 + \`다음: …\` — 팀즈 카드가 된다). ${RULES}`,
     };
   }
@@ -353,10 +353,13 @@ export const stopHook = () => {
   // 한 대화로 끝까지 가면 phase 가 갈수록 대화가 부풀어 토큰이 몇 배가 된다 (8단계 run 실측: 메인 평균 349k · 마지막 559k)
   if (process.env.BASE_OFFICE === "1" && decision.kind !== "evidence") {
     const head = git("rev-parse", "HEAD");
-    if (head && head !== (state.relayHead ?? state.startHead) && /^\[개발\] \d+단계/.test(git("log", "-1", "--format=%s"))) {
-      saveState({ ...state, relayHead: head, stage: decision.stage, stageTurns: 0, stalls: 0, fp: fingerprint() });
+    const phaseCommit = head && head !== (state.relayHead ?? state.startHead) && /^\[개발\] \d+단계/.test(git("log", "-1", "--format=%s"));
+    // 게이트를 켠 대화는 /start · /plan 이 쌓여 무겁다 — 첫 phase 도 새 대화에서 (아직 아무 커밋도 없을 때 한 번)
+    const fromStart = !state.relayHead && !state.startRelayed && head === state.startHead;
+    if (phaseCommit || fromStart) {
+      saveState({ ...state, relayHead: phaseCommit ? head : state.relayHead, startRelayed: true, stage: decision.stage, stageTurns: 0, stalls: 0, fp: fingerprint() });
       const next = decision.kind === "finish" ? "마무리" : `${decision.phase.n}단계 ${decision.phase.name}`;
-      writeFileSync(RELAY_FILE, JSON.stringify({ at: Date.now(), runId: state.runId, next }) + "\n", "utf8");
+      writeFileSync(RELAY_FILE, JSON.stringify({ at: Date.now(), runId: state.runId, next, start: !phaseCommit }) + "\n", "utf8");
       return; // 멈추게 둔다
     }
   }

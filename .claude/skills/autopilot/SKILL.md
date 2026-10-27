@@ -11,7 +11,7 @@ $ARGUMENTS
 Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈추지 못하게 하고 다음 지시를 준다. **근거로** 본다 —
 ✅ 라고 적어도 그 phase 의 커밋(제목 `[개발] N단계 - 이름`)과 `PROGRESS.md` 의 `- 검증:` 줄이 없으면 넘어가지 않는다.
 상한: 진전 없이 3번 연속 멈춤 · phase 당 40턴 · 마무리 10턴 · 전체 400턴 — phase 상한에 걸리면 게이트가 그 phase 를 ❌ 로 적고 다음을 지시한다.
-**사무실에서는 phase 커밋마다 대화가 끝나고 새 대화로 이어진다** (게이트가 멈추게 두고 사무실이 `/autopilot 이어서` 를 부른다) —
+**사무실에서는 게이트를 켠 직후와 phase 커밋마다 대화가 끝나고 새 대화로 이어진다** (게이트가 멈추게 두고 사무실이 `/autopilot 이어서` 를 부른다) —
 한 대화로 끝까지 가면 phase 가 갈수록 대화가 부풀어 토큰이 몇 배가 된다. 그래서 진행 상황은 늘 파일(`PROGRESS.md` · `DECISIONS.md` · 커밋)에 둔다.
 이어 가는 대화(사무실 · 사용 한도 뒤 자동 재개)는 **Sonnet** 으로 돈다 — 실장이 가장 많은 턴을 도는 자리라 주간 사용량을 아낀다. 판단이 큰 일은 Opus 직원(DB 모델 · 외부 연동 · 보안)에게 맡긴다
 
@@ -37,7 +37,8 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
 
 1. `PROGRESS.md` 그 phase 를 `- 상태: 🔄 진행중` · `node scripts/dev.mjs` 포그라운드로 (떠 있으면 주소만 — PC 를 껐다 켰거나 이어 가는 창이면 화면이 꺼져 있다)
 2. **읽기** — `PROJECT.md` 의 그 phase(목표 · 기능 · 페이지 · 설정값 · 모듈 · 완료 기준 · 개발에서 다룰 것),
-   `PRD/02_PRD.md` 의 그 F-ID, `PRD/03_PAGE.md` 의 그 P-ID, phase 1 이면 `PRD/04_DESIGN.md`
+   `PRD/02_PRD.md` 의 그 F-ID, `PRD/03_PAGE.md` 의 그 P-ID, phase 1 이면 `PRD/04_DESIGN.md`.
+   **통째로 읽지 않는다** — 이 대화 내내 턴마다 다시 읽힌다. `Grep -n` 으로 그 phase · ID 의 줄을 찾아 그 절만 `Read`(offset · limit)
 3. **구현** — 2 에서 읽었으니 **탐색 에이전트(be-researcher · fe-researcher)를 부르지 않는다**:
    a. **메인이 정한다** — 바꿀 파일과 **API 모양**(경로 · 요청/응답 스키마 · 에러코드 · 권한)을 몇 줄로. 기존 코드는 Grep · Read 로 짚는다
    b. 모델이 바뀌면 `be-db-modeler` → `cd backend && sh migrate.sh "{설명}"` 로 리비전을 만들고 읽어 본다.
@@ -51,9 +52,11 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
      빼기는 확인 grep 이 0건이어야 끝. 운영 Parameter Store 에서 지울 키는 `DECISIONS.md` 🧑 에. `.claude/` 아래는 고치지 않는다 (modules 원칙 6)
 4. **E2E 는 여기서 쓰지 않는다** — 마무리(6-2)에서 phase 전부를 한 번에. phase 에서는 빠른 검사만
 5. **테스트가 앱 버그를 잡으면** (3d) 묻지 말고 앱을 고친다 (최대 3번). 그래도 안 되면 ⛔ 에
-6. **`/verify phase {N} quick`**(린트 · 타입 · 단위 테스트) → ❌ 를 고치고 다시 (최대 2라운드). 빌드 · E2E · 보안 · 의존성 · 완료 기준 대조는 마무리의 `/verify full` 에서 한 번
+6. **빠른 검사** — `/verify` 스킬을 부르지 않고 바뀐 쪽만 직접, 둘이면 한 메시지에서 Bash 병렬로 (스킬 본문이 남은 턴 내내 다시 읽힌다):
+   `cd backend && uv run ruff check . && uv run pytest` · `cd frontend && npm run check:types && npm run lint && npm test`.
+   ❌ 를 고치고 다시 (최대 2라운드). 빌드 · E2E · 보안 · 의존성 · 완료 기준 대조는 마무리의 `/verify full` 에서 한 번
 7. **판정**
-   - ✅ — quick 이 초록. ID 붙은 테스트가 없는 완료 기준은 ✅ 로 가되 `DECISIONS.md` 🔍 에 남긴다
+   - ✅ — 빠른 검사가 초록. ID 붙은 테스트가 없는 완료 기준은 ✅ 로 가되 `DECISIONS.md` 🔍 에 남긴다
    - ❌ — 2라운드 뒤에도 빨간 기계 검사가 남았다:
      ① `git stash push -u -m "autopilot phase {N}" -- . ":(exclude)PROGRESS.md" ":(exclude)DECISIONS.md"` 로 이 phase 의 변경을 치운다 (지우지 않는다 — 사람이 본다)
      ② `PROGRESS.md` 를 `- 상태: ❌ 실패 — {이유 한 줄}` ③ `DECISIONS.md` ⛔ 에 무엇이 막혔고 stash 이름이 무엇인지
@@ -63,7 +66,7 @@ Stop 훅(`.claude/hooks/autopilot-gate.mjs`)이 남은 phase 가 있으면 멈�
    - 상태: ✅ 완료
    - 완료 시각: YYYY-MM-DD HH:MM   ← `date '+%Y-%m-%d %H:%M'` 의 출력 그대로 (짐작해 적지 않는다)
    - 수행 내용: (한두 줄)
-   - 검증: /verify phase N quick — 기계 ✅ · 완료 기준 테스트 있음 5 / 없음 1
+   - 검증: 빠른 검사 — 기계 ✅ · 완료 기준 테스트 있음 5 / 없음 1
    ```
 9. **커밋** — `[개발] {N}단계 - {이름}`. **제목이 이 모양이어야 한다** (게이트의 근거). 본문은 완료 기준 체크리스트 — 그대로 팀즈 카드가 된다 (`scripts/teams.mjs`):
    ```

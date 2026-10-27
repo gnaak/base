@@ -1,6 +1,6 @@
 # Frontend — CLAUDE.md
 
-루트 스택 + lucide-react. 화면 규칙 · 토큰은 루트 [`DESIGN.md`](../DESIGN.md)(공통) + 화면 종류의 `DESIGN-*.md`(`DESIGN.md` 맨 위 표), 여기는 코드 · 데이터 흐름.
+루트 스택 + lucide-react. 화면 규칙은 루트 [`DESIGN.md`](../DESIGN.md)(공통) + 화면 종류의 `DESIGN-*.md`(`DESIGN.md` 맨 위 표) · 토큰 표는 `DESIGN-tokens.md`, 여기는 코드 · 데이터 흐름.
 
 ## 폴더 구조
 
@@ -134,7 +134,7 @@ const { user, admin, isLoading, syncAuth, refreshAuth, setUser, setAdmin } = use
 
 ## 스타일 — Tailwind
 
-**토큰 표 · 화면 규칙은 루트 [`DESIGN.md`](../DESIGN.md)** (토큰 2~4장, 고객 킷은 `DESIGN-client.md`). 여기엔 코드에서 걸리는 것만.
+**화면 규칙은 루트 [`DESIGN.md`](../DESIGN.md)**, 토큰 표는 [`DESIGN-tokens.md`](../DESIGN-tokens.md) (고객 킷은 `DESIGN-client.md`). 여기엔 코드에서 걸리는 것만.
 
 - 색 · 모양은 `src/index.css` 의 CSS 변수 → `tailwind.config.js` 가 클래스로 노출 (`darkMode: "class"`)
 - 새 클래스는 `tailwind.config.js` 에 실제로 있는지 먼저 확인 — 없는 클래스는 에러 없이 조용히 무시된다

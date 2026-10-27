@@ -233,7 +233,12 @@ test("phase 커밋과 검증 줄이 있으면 다음 phase 로 간다", (t) => {
 test("사무실 세션은 단계 커밋에서 대화를 끝내게 두고 relay.json 에 다음 단계를 남긴다 (새 대화로 잇게)", (t) => {
   const repo = started(t);
   const office = { BASE_OFFICE: "1" };
-  // 아직 커밋 전 — 같은 대화로 이어 가게 막는다
+  // 게이트를 켠 대화(/start · /plan 이 쌓인 대화)는 첫 멈춤에서 끝내게 두고 1단계부터 새 대화로
+  assert.equal(repo.run("stop-hook", {}, office).stdout, "", "시작한 대화는 막지 않는다");
+  const first = JSON.parse(repo.read(".claude/autopilot/relay.json"));
+  assert.equal(first.next, "1단계 회원");
+  assert.equal(first.start, true);
+  // 새 대화가 아직 커밋 전에 멈추면 같은 대화로 이어 가게 막는다 (시작 넘기기는 한 번뿐)
   assert.match(repo.run("stop-hook", {}, office).json.reason, /phase 1\/2 「회원」/);
   repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "/verify phase 1 quick — 기계 ✅" }));
   repo.commit("[개발] 1단계 - 회원");

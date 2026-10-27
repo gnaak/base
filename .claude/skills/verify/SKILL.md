@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "검증을 한 번에 — 린트 · 타입 · 테스트 · 빌드 · E2E + 보안 검토 + 의존성 취약점 + 완료 기준 대조. 푸시 전 · 배포 전 · 무인 개발 마무리(full), 무인 개발의 phase 끝(quick). 인자: 없음(안 올린 변경) · full · phase N · phase N quick(린트 · 타입 · 단위 테스트만)."
+description: "검증을 한 번에 — 린트 · 타입 · 테스트 · 빌드 · E2E + 보안 검토 + 의존성 취약점 + 완료 기준 대조. 푸시 전 · 배포 전 · 무인 개발 마무리(full). 인자: 없음(안 올린 변경) · full · phase N · phase N quick(린트 · 타입 · 단위 테스트만)."
 allowed-tools: Bash PowerShell Skill WebSearch WebFetch Read Write Edit Glob Grep
 ---
 
@@ -15,7 +15,7 @@ $ARGUMENTS
 | (없음) | 푸시될 것 — `git diff --name-only @{u}...HEAD`(upstream 이 없으면 `main...HEAD`) + 커밋 안 된 변경(`git status --short`) |
 | `full` | 저장소 전체 |
 | `phase N` | 변경분 + PROJECT.md 의 phase N 완료 기준 대조 |
-| `phase N quick` | 무인 실행의 phase 끝 — 린트 · 타입 · 단위 테스트(ruff · pytest · vitest)만. 2 · 3 · 4 · 빌드 · E2E 는 마무리의 `full` 에서 한 번 |
+| `phase N quick` | 빠르게 — 린트 · 타입 · 단위 테스트(ruff · pytest · vitest)만. 2 · 3 · 4 · 빌드 · E2E 는 `full` 에서 (무인 개발은 이 스킬 없이 같은 명령을 직접 돈다) |
 
 변경분이 비어 있으면 그렇게 보고하고 끝낸다 (`full` 을 권한다).
 
