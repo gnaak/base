@@ -87,8 +87,8 @@ try {
     Invoke-WebRequest "$Hub/t/$Code.tar.gz" -OutFile $tgz -UseBasicParsing
     tar -xzmf $tgz -C $Dir .claude
     $ok = $LASTEXITCODE -eq 0
-    if ($ok -and -not (Test-Path (Join-Path $Dir 'tools\office\server.mjs'))) { # 사무실로 만든 적 없는 레포 — 사무실 파일도
-      tar -xzmf $tgz -C $Dir tools/office scripts/office.mjs scripts/dev.mjs
+    if ($ok -and -not (Test-Path (Join-Path $Dir 'tools\office\server.mjs'))) { # 사무실이 git 밖인 레포(새 프로젝트) · 사무실로 만든 적 없는 레포 — 사무실 · 안내 페이지도
+      tar -xzmf $tgz -C $Dir tools/office scripts/office.mjs scripts/dev.mjs docs/guides
       $ok = $LASTEXITCODE -eq 0
     }
     Remove-Item $tgz -Force -ErrorAction SilentlyContinue

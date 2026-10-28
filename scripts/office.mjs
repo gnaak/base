@@ -362,11 +362,13 @@ const staffNames = () => {
   }
 };
 
-// 프로젝트가 git 이면 새 단장한 것만 따로 커밋한다 — 하던 일(다른 파일의 변경)은 섞지 않는다. .claude 는 프로젝트 git 밖이다
+// 프로젝트가 git 이면 새 단장한 것만 따로 커밋한다 — 하던 일(다른 파일의 변경)은 섞지 않는다.
+// .claude 와 (새 프로젝트면) 사무실도 git 밖이라(fresh-git PRIVATE) git 이 추적하는 것만 — 예전에 시작한 프로젝트는 사무실이 git 안에 있다
 const commitOffice = () => {
-  const paths = ["tools/office", "scripts/office.mjs", "scripts/dev.mjs"];
   const git = (...a) => spawnSync("git", a, { cwd: ROOT, encoding: "utf8", windowsHide: true });
   if (git("rev-parse", "--is-inside-work-tree").stdout?.trim() !== "true") return false;
+  const paths = ["tools/office", "scripts/office.mjs", "scripts/dev.mjs"].filter((p) => git("ls-files", "--error-unmatch", "--", p).status === 0);
+  if (!paths.length) return false;
   git("add", "--", ...paths);
   if (git("diff", "--cached", "--quiet", "--", ...paths).status === 0) return false;
   return git("commit", "-q", "-m", "[기타] 사무실 - 새 단장", "--", ...paths).status === 0;

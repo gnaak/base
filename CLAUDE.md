@@ -83,7 +83,7 @@ bash infra/tests/deploy_smoke.sh                     # infra/server 를 건드�
 
 - **구현을 `general-purpose` 에 맡기지 않는다** — 메인 모델로 돌아 몇 배 비싸다. `.claude/agents/` 의 전용 에이전트를 쓴다
 - **스킬 · 커맨드 안에서 부르는 하위 에이전트는 `run_in_background: false`** (병렬은 한 메시지에 여러 개) — 백그라운드 완료 알림이 턴을 바꿔 흐름이 끊긴다
-- 세기 · 찾기는 셸 대신 Grep 도구로. 새 프로젝트에서는 `.claude/` 가 git 밖이라 루트 검색에서 빠진다 — 그 안을 찾을 때는 경로를 준다
+- 세기 · 찾기는 셸 대신 Grep 도구로. 새 프로젝트에서는 `.claude/` · `tools/office/` · `docs/guides/` 가 git 밖이라 루트 검색에서 빠진다 — 그 안을 찾을 때는 경로를 준다
 - `.claude/` 의 에이전트 · 스킬 · 훅을 고칠 때는 `.claude/README.md` 를 먼저 읽는다
 - 사람이 **"오늘 비밀번호"** · **"○○ 한테 보내"** 라고 하면 `.claude/README.md` "사람이 부르는 말" 대로 (스스로 · 훅에서 보내지 않는다)
 

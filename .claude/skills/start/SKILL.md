@@ -42,7 +42,7 @@ $ARGUMENTS
 
 - 스크립트가 상태를 보고 한다 — ZIP 으로 받았으면 `git init`(main) + 첫 커밋 / 커밋이 하나뿐("Use this template" 으로 만든 내 저장소)이면 그대로 /
   커밋이 여럿(base 를 그대로 받음)이면 origin 을 떼고 지금 파일 그대로 커밋 하나인 main 으로. 첫 커밋을 새로 만들 때는 템플릿 문서
-  (`README.md` · `CHANGELOG.md` · `need.md` · `docs/img/`)를 지우고 `.claude/` 를 `.gitignore` 에 넣어 git 에서만 뺀다 (파일은 그대로 — 새 저장소로 새지 않게)
+  (`README.md` · `CHANGELOG.md` · `need.md` · `docs/img/`)를 지우고 만드는 도구(`.claude/` · 사무실 `tools/office/` · `scripts/office.mjs` · 안내 페이지 `docs/guides/`)를 `.gitignore` 에 넣어 git 에서만 뺀다 (파일은 그대로 — 새 저장소로 새지 않게)
 - **git 명령을 하나씩 부르지 않는다** — 신뢰 전 폴더에서는 `git remote` · `git branch` 마다 확인 창이 뜬다. `rm -rf .git` 도 쓰지 않는다
 - git 사용자 이름 · 이메일이 비어 있으면(처음 쓰는 PC) 스크립트가 이 폴더에만 임시로 `me` · `me@localhost` 를 넣고 출력한다 —
   GitHub 에 올릴 때 본인 것으로 바꾸자고 마지막 보고에서 말한다

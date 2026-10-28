@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { INIT_MESSAGE, freshGit } from "./fresh-git.mjs";
+import { INIT_MESSAGE, PRIVATE, freshGit } from "./fresh-git.mjs";
 
 // 이 PC 의 전역 git 설정(이름 · 이메일)을 안 보이게 — "처음 쓰는 PC" 를 흉내 낸다
 const BARE_ENV = { ...process.env, GIT_CONFIG_GLOBAL: join(tmpdir(), "fresh-git-no-global"), GIT_CONFIG_NOSYSTEM: "1" };
@@ -76,6 +76,9 @@ const writeTemplate = (dir) => {
     ["need.md", "# need"],
     ["docs/img/flow.svg", "<svg/>"],
     ["docs/guides/02-tools.html", "<p>안내</p>"],
+    ["tools/office/server.mjs", "// 사무실"],
+    ["scripts/office.mjs", "// 사무실 띄우기"],
+    ["scripts/dev.mjs", "// 개발 서버"],
     [".claude/skills/start/SKILL.md", "내 스킬"],
     [".claude/settings.json", "{}"],
     [".gitignore", ".env\n.claude/settings.local.json"],
@@ -85,7 +88,7 @@ const writeTemplate = (dir) => {
   }
 };
 
-test("템플릿 문서는 지우고 .claude/ 는 git 에서만 뺀다 — 파일은 이 PC 에 남는다", (t) => {
+test("템플릿 문서는 지우고 만드는 도구(.claude/ · 사무실 · 안내 페이지)는 git 에서만 뺀다 — 파일은 이 PC 에 남는다", (t) => {
   const r = withHistory(t, 2);
   writeTemplate(r.dir);
   r.git("add", "-A");
@@ -95,22 +98,26 @@ test("템플릿 문서는 지우고 .claude/ 는 git 에서만 뺀다 — 파일
 
   for (const p of ["README.md", "CHANGELOG.md", "need.md", "docs/img"]) assert.equal(existsSync(join(r.dir, p)), false, p);
   assert.equal(readFileSync(join(r.dir, ".claude/skills/start/SKILL.md"), "utf8"), "내 스킬");
-  assert.deepEqual(r.git("ls-files").split("\n"), [".gitignore", "docs/guides/02-tools.html", "f0.txt", "f1.txt"]);
+  for (const p of ["tools/office/server.mjs", "scripts/office.mjs", "docs/guides/02-tools.html"]) assert.equal(existsSync(join(r.dir, p)), true, p);
+  // 서비스를 돌리는 데 쓰는 개발 서버 스크립트는 남는다
+  assert.deepEqual(r.git("ls-files").split("\n"), [".gitignore", "f0.txt", "f1.txt", "scripts/dev.mjs"]);
   assert.equal(r.git("status", "--porcelain"), "");
   const ignore = readFileSync(join(r.dir, ".gitignore"), "utf8").split("\n");
   assert.deepEqual(ignore.slice(0, 2), [".env", ".claude/settings.local.json"]); // 원래 줄은 그대로
-  assert.equal(ignore.filter((l) => l === ".claude/").length, 1);
+  for (const p of PRIVATE) assert.equal(ignore.filter((l) => l === p).length, 1, p);
 });
 
-test("ZIP 으로 받은 폴더도 같은 정리를 하고, .gitignore 에 이미 있으면 다시 적지 않는다", (t) => {
+test("ZIP 으로 받은 폴더도 같은 정리를 하고, .gitignore 에 이미 있는 줄은 다시 적지 않는다", (t) => {
   const r = repo(t);
   writeTemplate(r.dir);
   writeFileSync(join(r.dir, ".gitignore"), ".env\n.claude/\n");
 
   freshGit({ cwd: r.dir, env: BARE_ENV });
 
-  assert.deepEqual(r.git("ls-files").split("\n"), [".gitignore", "docs/guides/02-tools.html"]);
-  assert.equal(readFileSync(join(r.dir, ".gitignore"), "utf8"), ".env\n.claude/\n");
+  assert.deepEqual(r.git("ls-files").split("\n"), [".gitignore", "scripts/dev.mjs"]);
+  const text = readFileSync(join(r.dir, ".gitignore"), "utf8");
+  assert.ok(text.startsWith(".env\n.claude/\n"), "원래 줄은 그대로");
+  for (const p of PRIVATE) assert.equal(text.split("\n").filter((l) => l === p).length, 1, p);
 });
 
 test("커밋이 하나뿐인 내 저장소는 문서도 .claude/ 도 건드리지 않는다", (t) => {

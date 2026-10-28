@@ -87,8 +87,8 @@ if [ -n "$REPO" ]; then # GitHub 레포 받기 — 레포엔 .claude 가 없어(
   TGZ="$(mktemp)"
   curl -fsSL "$HUB/t/$CODE.tar.gz" -o "$TGZ" || fail '사무실(.claude)을 받지 못했어요'
   tar -xzmf "$TGZ" -C "$DIR" .claude || fail '사무실(.claude)을 입히지 못했어요'
-  if [ ! -f "$DIR/tools/office/server.mjs" ]; then # 사무실로 만든 적 없는 레포 — 사무실 파일도
-    tar -xzmf "$TGZ" -C "$DIR" tools/office scripts/office.mjs scripts/dev.mjs || fail '사무실 파일을 입히지 못했어요'
+  if [ ! -f "$DIR/tools/office/server.mjs" ]; then # 사무실이 git 밖인 레포(새 프로젝트) · 사무실로 만든 적 없는 레포 — 사무실 · 안내 페이지도
+    tar -xzmf "$TGZ" -C "$DIR" tools/office scripts/office.mjs scripts/dev.mjs docs/guides || fail '사무실 파일을 입히지 못했어요'
   fi
   rm -f "$TGZ"
   # 받아온 프로젝트 표시 — /start 가 git 기록을 끊지 않고 이 PC 준비(도구 · DB)만 한다
