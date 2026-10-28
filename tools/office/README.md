@@ -199,7 +199,7 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 | --- | --- |
 | 접속 | `ssh -i <키> ubuntu@<서버 IP>` — 키 · IP 는 여왕개미 PC 에 (AWS 콘솔 EC2 에서도 보인다. 접속해 본 PC 는 `~/.ssh/known_hosts`) |
 | 코드 | `/srv/ant/tools/office` · `/srv/ant/scripts/office.mjs` — git clone 이 아니다 |
-| 서비스 | `ant-office.service` (`node server.mjs` · `127.0.0.1:8888` · 환경 변수는 유닛 파일에) · 로그 `sudo journalctl -u ant-office -f` |
+| 서비스 | `ant.service` (`node server.mjs` · `127.0.0.1:8888` · 환경 변수는 유닛 파일에) · 로그 `sudo journalctl -u ant -f` |
 | nginx | `/etc/nginx/sites-available/ant` — 고치면 `reload` 만 (`restart` 는 같은 서버의 다른 앱을 잠깐 끊는다) |
 | 건드리지 않는 것 | `.hub.json`(계정 · 승인 · PC 열쇠) · 같은 서버의 다른 앱 |
 
@@ -210,7 +210,7 @@ Claude 에게 "사무실 건물에 배포해줘" 하면 이 순서로 한다.
 3. 바뀐 파일 + `template.tar.gz` 를 tgz 로 묶어 `scp` → 서버 `/tmp`
 4. 서버에서 지금 파일을 `~/ant-backups/ant-<시각>.tgz` 로 백업하고 `/srv/ant` 에 푼다
 5. `package-lock.json` 이 바뀌었으면 `cd /srv/ant/tools/office && npm ci --omit=dev`
-6. `sudo systemctl restart ant-office` → `https://<건물 주소>/about` 200 · 로그에 `개미AI 사무실: http://localhost:8888`. 접속 중인 사람은 몇 초 끊겼다가 다시 붙는다
+6. `sudo systemctl restart ant` → `https://<건물 주소>/about` 200 · 로그에 `개미AI 사무실: http://localhost:8888`. 접속 중인 사람은 몇 초 끊겼다가 다시 붙는다
 
 되돌리기는 `~/ant-backups/` 의 묶음을 `/srv/ant` 에 풀고 다시 켠다.
 
