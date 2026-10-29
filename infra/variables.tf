@@ -50,6 +50,46 @@ variable "dns_zone" {
   default     = null
 }
 
+variable "manage_dns" {
+  description = "edge = \"aws\" 에서 Route 53 기록(A 별칭)을 Terraform 이 만드는가. 영역을 다른 팀이 관리하면 false — output 의 alb_dns_name · alb_zone_id 로 넣어 달라고 한다"
+  type        = bool
+  default     = true
+
+  validation {
+    # 새 ACM 인증서는 Route 53 에 검증 기록을 넣어야 발급된다
+    condition     = var.manage_dns || var.acm_certificate_arn != null || var.shared_alb_listener_arn != null || var.edge != "aws"
+    error_message = "manage_dns = false 면 acm_certificate_arn(기존 인증서)이나 shared_alb_listener_arn(공용 ALB)을 같이 적습니다."
+  }
+}
+
+variable "shared_alb_listener_arn" {
+  description = "edge = \"aws\" 에서 ALB 를 만들지 않고 붙을 공용 ALB 의 HTTPS(443) 리스너 ARN. 그 리스너에 이 도메인의 인증서가 있어야 하고, 80→443 은 공용 ALB 가 한다"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.shared_alb_listener_arn == null || can(regex("^arn:aws:elasticloadbalancing:[a-z0-9-]+:[0-9]{12}:listener/app/", var.shared_alb_listener_arn))
+    error_message = "shared_alb_listener_arn 은 arn:aws:elasticloadbalancing:<리전>:<계정>:listener/app/… 꼴입니다."
+  }
+}
+
+variable "shared_alb_rule_priority" {
+  description = "공용 ALB 에 호스트 규칙을 Terraform 이 넣을 때의 우선순위(다른 규칙과 겹치지 않게). 비우면 ALB 관리자가 넣는다 — output target_group_arn 을 넘긴다"
+  type        = number
+  default     = null
+}
+
+variable "acm_certificate_arn" {
+  description = "edge = \"aws\" 에서 ALB 를 만들 때 붙일 기존 ACM 인증서(같은 리전, 예: *.example.com 와일드카드). 비우면 새로 발급한다. 공용 ALB 면 쓰지 않는다"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.acm_certificate_arn == null || can(regex("^arn:aws:acm:[a-z0-9-]+:[0-9]{12}:certificate/", var.acm_certificate_arn))
+    error_message = "acm_certificate_arn 은 arn:aws:acm:<리전>:<계정>:certificate/… 꼴입니다."
+  }
+}
+
 variable "github_repo" {
   description = "배포 권한을 줄 저장소 (owner/name). 이 저장소의 main 브랜치 워크플로만 배포할 수 있다"
   type        = string
@@ -72,6 +112,24 @@ variable "github_repo_id" {
   default     = null
 }
 
+variable "tags" {
+  description = "모든 자원에 더 붙일 태그 (회사 규칙 — 예: { owner = \"gnaak\", env = \"prod\" }). Project · ManagedBy 는 항상 붙는다"
+  type        = map(string)
+  default     = {}
+}
+
+variable "manage_iam" {
+  description = "IAM 역할(<project>-app · <project>-deploy)을 Terraform 이 만드는가. 배포 키에 iam:CreateRole 이 아예 없으면 false — output iam_for_admin 의 정의대로 계정 관리자가 만들고, 배포 키엔 iam:PassRole(<project>-app)만 있으면 된다. 경계를 달 때만 허용되면 true + iam_permissions_boundary"
+  type        = bool
+  default     = true
+}
+
+variable "iam_permissions_boundary" {
+  description = "Terraform 이 만드는 IAM 역할에 달 권한 경계(정책 ARN). 계정이 '경계를 달 때만 역할 생성'을 허용하면 그 정책을 적는다"
+  type        = string
+  default     = null
+}
+
 variable "create_github_oidc_provider" {
   description = "GitHub OIDC 공급자는 계정당 하나다. 이 계정에 이미 있으면(다른 프로젝트가 만들었으면) false"
   type        = bool
@@ -79,7 +137,7 @@ variable "create_github_oidc_provider" {
 }
 
 variable "instance_type" {
-  description = "앱 + nginx + Redis 가 한 대에 올라간다 (빌드는 CI 가 한다). x86 만 — AMI 가 amd64 다"
+  description = "앱 + nginx + Redis 가 한 대에 올라간다 (빌드는 CI 가 한다). Graviton(t4g 등)이면 arm64 이미지를 고른다 (main.tf)"
   type        = string
   default     = "t3.small"
 }

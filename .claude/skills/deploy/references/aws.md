@@ -1,6 +1,6 @@
 # edge = "aws" (Route 53 · ALB · ACM)
 
-원문: `infra/README.md` 맨 위 앞단 비교(언제 고르나 · 비용) · 1-②(사람이 할 것) · 4절, `infra/aws_edge.tf`.
+원문: `infra/README.md` 맨 위 앞단 비교(언제 고르나 · 비용) · 1-②(사람이 할 것) · 4절(회사 공용 ALB) · 5절(고객사 계정), `infra/aws_edge.tf`.
 
 ## 무엇이 만들어지나
 

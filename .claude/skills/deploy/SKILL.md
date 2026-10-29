@@ -42,6 +42,20 @@ deploy.sh: 새 릴리스 → 마이그레이션 → 인증서 · real IP → 전
 사람이 "배포해줘" 할 때 시작한다 (개발 흐름에는 넣지 않는다 · 원문 `infra/README.md` 1~2절). **이미 된 단계는 건너뛰고**, 사람 손이 필요한 단계에서만 멈춘다.
 한 번에 하나씩, 사람의 말로. 시작할 때 전체 목록과 **기다려야 하는 것**(네임서버 반영 몇 분~하루 · 플랫폼 콘솔 검수)을 먼저 알려 준다 — 사람이 순서를 정해 천천히 해도 된다.
 
+**맨 먼저 — 회사 서버에 배포인가** (`infra/terraform.tfvars` 에 `shared_alb_listener_arn` 이 있으면 이미 회사 것 — 묻지 않는다).
+AskUserQuestion — "어디에 배포할까요?" [회사 서버 — 회사 공용 ALB 에 `○○.<회사 영역>` 으로 / 회사 서버 아님 — 고객사 · 개인 AWS 에 따로].
+- **회사 서버** — 회사 값은 이 PC 의 `~/.base/company.env` 에 있다 (`infra/company.py` 머리말: AWS 키 · 계정 · 회사 DNS 영역 · 공용 ALB 리스너 ·
+  서버 종류 · GitHub 배포 권한 · IAM 권한 경계 · 회사 태그). 주소만 묻는다 — "주소를 무엇으로 할까요?" [`{slug}.<영역>` (추천) / 직접 입력].
+  회사 영역 한 단계 아래만 된다 (와일드카드 인증서가 덮는 곳).
+  → `uv run --no-project --with boto3 python infra/company.py fill --domain <주소>` 가 `infra/.env`(키) · `terraform.tfvars` 를 채운다
+  (edge aws · DNS · 인증서 안 건드림 · 공용 ALB · 규칙 우선순위 · 서버 종류 · 경계 · 태그). 그 뒤 **1 · 2 · 3 은 건너뛰고** 4 는 `project` · `github_repo`
+  (조직 저장소면 `github_owner_id` · `github_repo_id` 도)만 채워 5 로.
+  우선순위는 공용 ALB 의 규칙(주소 → 이 서버)을 읽어 고른다 — 규칙이 없으면 DNS 가 맞아도 404. 읽지 못했다고 나오면 apply 뒤 `target_group_arn` · 주소를 ALB 관리자에게 넘길 글을 만든다.
+  DNS 는 회사 와일드카드라 손대지 않는다 — 그 주소가 공용 ALB 로 안 가면(`nslookup`) 영역 관리자에게 `alb_dns_name` · `alb_zone_id` 로 A 별칭을 부탁하는 글을 만든다.
+  `company.py` 가 PC 파일이 없다고 하면 처음 한 번이다 — 아래 1~4 를 회사 값으로 하고(edge aws · `manage_dns = false` · `shared_alb_listener_arn` · 경계 · 태그),
+  배포가 끝나면 `company.py save` 로 PC 에 남긴다
+- **회사 서버 아님** — 아래 표 그대로. 고객사는 그 회사 AWS 계정의 관리자 키를 받아 2 에 적는다 (회사 공용 서버에 섞지 않는다)
+
 | 단계 | 됐는지 보는 법 | 안 됐으면 |
 | --- | --- | --- |
 | 0. GitHub 저장소 | `git remote get-url origin` | **gh 는 쓰지 않는다.** https://github.com/new 를 브라우저로 열고 AskUserQuestion — "저장소 이름 `{slug}`, **Private**, README 등은 체크하지 말고 만든 뒤 주소(`https://github.com/…/{slug}.git`)를 직접 입력 칸에 붙여 주세요" (Owner 는 사람이 고른다) → `git remote add origin {주소}` → `git push -u origin main` (처음이면 Git 로그인 창이 브라우저로 뜬다) |
@@ -49,7 +63,7 @@ deploy.sh: 새 릴리스 → 마이그레이션 → 인증서 · real IP → 전
 | 2. AWS 키 · (cf 면) CF 토큰 | `infra/.env` 가 있고 키 줄이 비어 있지 않은지 — **값은 읽지 않는다** (`prepare_local line` 처럼 줄 번호만) | `infra/README.md` 1절 ① 을 쉬운 말로 → `infra/.env.example` 을 복사해 메모장으로 연다(`Start-Process "$env:WINDIR\System32\notepad.exe" … -WorkingDirectory $env:USERPROFILE` — 메모장은 전체 경로로) → [다 적었어요 / 메모장이 안 보여요]. 창이 뒤에 열려 작업 표시줄에서 깜빡이기만 할 수 있다 — 질문에 그걸 쓴다. 탐색기에서 `.env` 를 직접 열게 하지 않는다 (연결된 앱이 없다) |
 | 3. 도메인 네임서버 | `nslookup -type=NS {도메인}` 에 CF · AWS 네임서버 (cloudflare 면 CF 대시보드 Active) | 구매처에서 바꾸는 법 안내 → 반영까지 기다린다 — 반영 전에 5 를 하면 실패한다. 오래 걸리면 멈추고 "반영되면 다시 배포해줘" |
 | 4. `terraform.tfvars` | 파일 · `project` · `aws_account_id` · `domain` · `github_repo` | slug · 원격 주소에서 채우고 계정 ID 와 도메인만 묻는다. SSH 는 **묻지 않고 끈 채로** 간다 (Session Manager 로 충분) — 한 줄로 알린다: "서버 직접 접속(SSH)은 꺼 뒀어요. 필요하면 'SSH 열어줘'". 사람이 SSH 를 원하면 `ssh-keygen -t ed25519 -N "" -C {slug} -f infra/.ssh/{slug}` (MobaXterm 이 PEM 이 편하면 `-t rsa -b 4096 -m PEM`), 공개키 한 줄을 `ssh_public_key` 에, `curl -s https://checkip.amazonaws.com` 의 IP 를 `ssh_allowed_cidrs = ["IP/32"]` 에. GitHub **조직** 저장소면 `github_owner_id` · `github_repo_id` 도 (`variables.tf`) |
-| 5. 만들기 | `./infra/tf.ps1 output` 이 값을 준다 | `bootstrap` · `init` · `plan` → **plan 요약과 월 비용(약 6만 원)을 보여 주고 AskUserQuestion 으로 확인받은 뒤** `apply` (10분쯤) |
+| 5. 만들기 | `./infra/tf.ps1 output` 이 값을 준다 | `bootstrap` · `init` · `plan` → **plan 요약과 월 비용(약 6만 원 · 회사 공용 ALB 면 ALB 몫이 빠진다)을 보여 주고 AskUserQuestion 으로 확인받은 뒤** `apply` (10분쯤). 회사 서버면 plan 에 `aws_lb_listener_rule.shared` 가 있는지 본다 — 없으면 우선순위가 비어 404 가 난다 |
 | 6. 배포 대상 파일 | `.github/deploy-target.env` 에 역할 ARN 이 있다 | `tf.ps1 output -raw deploy_target` 의 세 줄을 Write 도구로 그 파일에 그대로 (비밀 아님 — PowerShell `>` 는 UTF-16 이라 안 쓴다). 8 의 커밋에 같이 들어간다 |
 | 7. 외부 키 | 앱이 쓰는 키(`RawEnv` 의 비밀 필드 중 로컬에 값이 있는 것)가 `/<project>/backend/` 에 있는지 — `infra/ssm_put.py` 가 끝에 이름 목록을 찍는다 | **사람 손 없이 옮긴다**: `uv run --no-project --with boto3 python infra/ssm_put.py <이름…>` (backend/.env → SecureString, 값은 안 찍힌다), 프론트 공개 키는 `--frontend`, 운영 값이 달라야 하는 것(토큰 수명 등)은 `이름=값`. 로컬에 없는 키만 사람이 콘솔에 넣는다. **팀즈** — `node scripts/teams.mjs status` 가 `있음` 이면 `teams_webhook_url` 도 옮긴다 (배포 결과 · 500 에러 카드). `없음` 이면 같은 질문 묶음에서 "배포 결과 · 서버 에러를 팀즈로 받을래요?" [안 받아요 / 받을래요 — `/start` 9 와 같은 순서(안내 `docs/guides/11-teams.html` → 메모장)] |
 | 8. 첫 배포 | `https://{도메인}/api/health` 200 (CI 진행은 저장소 Actions 탭 — 사람이 본다) | `infra/terraform.tfvars` · `infra/backend.hcl` 을 커밋 → **`/verify full` 한 번** (배포 전 보안 · 의존성 검토는 여기서만 — ❌ 가 있으면 보여 주고 AskUserQuestion [고치고 올리기 (추천) / 그대로 올리기]) → `git push origin main` → health 가 200 이 될 때까지 1분 간격으로 15분 기다리고 결과를 한 줄로. 안 되면 Actions 탭의 실패 단계를 물어 `references/troubleshoot.md` |
@@ -74,7 +88,7 @@ SSH 를 켰으면 접속 정보도: Host = `tf.ps1 output -raw public_ip` · Use
 | `location /auth` 로 적는다 | 실제 경로는 `/api/auth/**` — 로그인 한도가 조용히 안 걸린다 | `deploy/site.conf` |
 | `client_max_body_size` < `MAX_UPLOAD_BYTES` | 업로드가 nginx 413 HTML 로 끝난다 | `site.conf` · `upload.py` |
 | `--workers` 를 올린다 | 파일 로그 로테이션이 충돌한다 | `fastapi.service` 주석 |
-| `cloud-init.sh` 를 고친다 | 떠 있는 서버엔 안 먹는다 (첫 부팅 1회) — 배포마다 바뀔 일은 `deploy.sh` | `infra/README.md` 5절 |
+| `cloud-init.sh` 를 고친다 | 떠 있는 서버엔 안 먹는다 (첫 부팅 1회) — 배포마다 바뀔 일은 `deploy.sh` | `infra/README.md` 6절 |
 | EC2 를 교체한다 | 막혀 있다. 정말 바꾸면 `jwt_secret` 이 같이 바뀌어 전원 재로그인 | `main.tf` |
 | 마이그레이션이 든 커밋을 `git revert` | 리비전 파일이 사라져 다음 배포의 `alembic upgrade` 가 멈춘다 → forward-fix | `backend/CLAUDE.md` |
 | CF 서브도메인으로 들어간 고객사 Zone | `ssl=strict` · Always HTTPS 는 Zone 전체 — 같은 Zone 의 다른 사이트가 526 | `cloudflare.tf` 주석 |

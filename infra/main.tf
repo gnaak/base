@@ -61,13 +61,13 @@ resource "aws_security_group" "app" {
 
   # ALB → 서버도 HTTPS 다. ALB 는 서버 인증서를 검증하지 않아서 cloud-init 의 임시 인증서로 된다
   dynamic "ingress" {
-    for_each = local.use_aws ? [one(aws_security_group.alb[*].id)] : []
+    for_each = local.use_aws ? [local.alb_security_groups] : []
     content {
       description     = "ALB"
       from_port       = 443
       to_port         = 443
       protocol        = "tcp"
-      security_groups = [ingress.value]
+      security_groups = ingress.value
     }
   }
 
@@ -95,9 +95,10 @@ resource "aws_security_group" "app" {
 }
 
 # ── IAM — 서버는 키 파일 없이 역할로 권한을 받는다 ───────────────────
-resource "aws_iam_role" "app" {
-  name = "${var.project}-app"
-  assume_role_policy = jsonencode({
+# manage_iam = false 면 만들지 않고 이 이름의 역할 · 인스턴스 프로필을 쓴다 (배포 키엔 iam:PassRole 만 있으면 된다)
+locals {
+  app_role_name = "${var.project}-app"
+  app_role_trust = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
@@ -105,28 +106,58 @@ resource "aws_iam_role" "app" {
       Action    = "sts:AssumeRole"
     }]
   })
+  # SSM 접속 · Run Command 수신용. "자기 설정 읽기" 권한은 server.tf
+  app_role_managed_policy = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
-# SSM 접속 · Run Command 수신용. "자기 설정 읽기" 권한은 server.tf
+resource "aws_iam_role" "app" {
+  count                = var.manage_iam ? 1 : 0
+  name                 = local.app_role_name
+  assume_role_policy   = local.app_role_trust
+  permissions_boundary = var.iam_permissions_boundary
+}
+
 resource "aws_iam_role_policy_attachment" "ssm_core" {
-  role       = aws_iam_role.app.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+  count      = var.manage_iam ? 1 : 0
+  role       = aws_iam_role.app[0].name
+  policy_arn = local.app_role_managed_policy
 }
 
 resource "aws_iam_instance_profile" "app" {
-  name = "${var.project}-app"
-  role = aws_iam_role.app.name
+  count = var.manage_iam ? 1 : 0
+  name  = local.app_role_name
+  role  = aws_iam_role.app[0].name
+}
+
+moved {
+  from = aws_iam_role.app
+  to   = aws_iam_role.app[0]
+}
+
+moved {
+  from = aws_iam_role_policy_attachment.ssm_core
+  to   = aws_iam_role_policy_attachment.ssm_core[0]
+}
+
+moved {
+  from = aws_iam_instance_profile.app
+  to   = aws_iam_instance_profile.app[0]
 }
 
 # ── EC2 ──────────────────────────────────────────────────────────
 # deploy/ 의 설정 파일이 Ubuntu 기준이다 (sites-available, www-data)
+# Graviton(t4g · m7g · c6gn …, 숫자 뒤에 g)이면 arm64 이미지. 서버 설치(cloud-init · uv sync)는 둘 다 된다
+locals {
+  ami_arch = can(regex("^[a-z]+[0-9][a-z-]*g[a-z-]*\\.", var.instance_type)) ? "arm64" : "amd64"
+}
+
 data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"] # Canonical
 
   filter {
     name   = "name"
-    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-${local.ami_arch}-server-*"]
   }
 }
 
@@ -135,7 +166,7 @@ resource "aws_instance" "app" {
   instance_type          = var.instance_type
   subnet_id              = data.aws_subnet.app.id
   vpc_security_group_ids = [aws_security_group.app.id]
-  iam_instance_profile   = aws_iam_instance_profile.app.name
+  iam_instance_profile   = coalesce(one(aws_iam_instance_profile.app[*].name), local.app_role_name)
 
   # 콘솔에서 실수로 "종료"를 눌러도 막힌다
   disable_api_termination = true

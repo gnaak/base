@@ -109,10 +109,8 @@ resource "aws_ssm_parameter" "server" {
 }
 
 # ── 서버 권한 — 자기 설정 읽기 + 릴리스 받기. 그 외엔 아무것도 못 한다 ──────
-resource "aws_iam_role_policy" "app" {
-  name = "read-own-config"
-  role = aws_iam_role.app.id
-  policy = jsonencode({
+locals {
+  app_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
@@ -127,4 +125,16 @@ resource "aws_iam_role_policy" "app" {
       },
     ]
   })
+}
+
+resource "aws_iam_role_policy" "app" {
+  count  = var.manage_iam ? 1 : 0
+  name   = "read-own-config"
+  role   = aws_iam_role.app[0].id
+  policy = local.app_role_policy
+}
+
+moved {
+  from = aws_iam_role_policy.app
+  to   = aws_iam_role_policy.app[0]
 }

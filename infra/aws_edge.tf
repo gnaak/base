@@ -7,16 +7,44 @@
 # ⚠️ 전제: Route 53 에 호스팅 영역이 있고, 도메인 구매처의 네임서버가 그 영역을 가리켜야 한다
 #    (Route 53 에서 산 도메인이면 이미 돼 있다). 안 돼 있으면 ACM 검증이 끝나지 않아 apply 가
 #    한참 멈춰 있다가 실패한다 — infra/README.md "1회 준비"
+#
+# 회사 공용 자원을 쓸 때 (배포 키에 그 권한이 없을 때)
+#   shared_alb_listener_arn — 공용 ALB 의 443 리스너. ALB · 리스너 · 인증서를 만들지 않고 대상 그룹만 만든다
+#                              (ALB 를 따로 두면 프로젝트마다 월 $20 안팎이 더 든다). 80→443 은 공용 ALB 가 한다
+#   shared_alb_rule_priority — 비우면 호스트 규칙은 ALB 관리자가 넣는다 (output target_group_arn 을 넘긴다)
+#   manage_dns = false       — Route 53 을 건드리지 않는다. A 별칭은 output alb_dns_name · alb_zone_id 로 요청
+#   acm_certificate_arn      — 새로 발급하지 않고 기존 인증서(와일드카드 등)를 붙인다 (ALB 를 만들 때만)
+
+locals {
+  aws_shared   = local.use_aws && var.shared_alb_listener_arn != null
+  aws_own_alb  = local.use_aws && !local.aws_shared
+  aws_dns      = local.use_aws && var.manage_dns
+  aws_new_cert = local.aws_own_alb && var.acm_certificate_arn == null
+
+  alb_dns_name        = local.aws_shared ? one(data.aws_lb.shared[*].dns_name) : one(aws_lb.edge[*].dns_name)
+  alb_zone_id         = local.aws_shared ? one(data.aws_lb.shared[*].zone_id) : one(aws_lb.edge[*].zone_id)
+  alb_security_groups = local.aws_shared ? tolist(one(data.aws_lb.shared[*].security_groups)) : aws_security_group.alb[*].id
+}
 
 data "aws_route53_zone" "site" {
-  count        = local.use_aws ? 1 : 0
+  count        = local.aws_dns ? 1 : 0
   name         = coalesce(var.dns_zone, var.domain)
   private_zone = false
 }
 
+data "aws_lb_listener" "shared" {
+  count = local.aws_shared ? 1 : 0
+  arn   = var.shared_alb_listener_arn
+}
+
+data "aws_lb" "shared" {
+  count = local.aws_shared ? 1 : 0
+  arn   = data.aws_lb_listener.shared[0].load_balancer_arn
+}
+
 # ── 인증서 — 무료 · 자동 갱신 ──────────────────────────────────────────
 resource "aws_acm_certificate" "edge" {
-  count             = local.use_aws ? 1 : 0
+  count             = local.aws_new_cert ? 1 : 0
   domain_name       = var.domain
   validation_method = "DNS"
 
@@ -38,7 +66,7 @@ resource "aws_route53_record" "acm_validation" {
 }
 
 resource "aws_acm_certificate_validation" "edge" {
-  count                   = local.use_aws ? 1 : 0
+  count                   = local.aws_new_cert ? 1 : 0
   certificate_arn         = aws_acm_certificate.edge[0].arn
   validation_record_fqdns = [for r in aws_route53_record.acm_validation : r.fqdn]
 }
@@ -46,7 +74,7 @@ resource "aws_acm_certificate_validation" "edge" {
 # ── ALB ─────────────────────────────────────────────────────────
 # 서브넷이 가용영역 2개 이상이어야 한다 (서버가 한 대여도). 기본 VPC 서브넷을 쓴다 (rds.tf)
 resource "aws_security_group" "alb" {
-  count       = local.use_aws ? 1 : 0
+  count       = local.aws_own_alb ? 1 : 0
   name        = "${var.project}-alb"
   vpc_id      = data.aws_vpc.default.id
   description = "${var.project} alb - HTTP/HTTPS from anywhere"
@@ -72,7 +100,7 @@ resource "aws_security_group" "alb" {
 }
 
 resource "aws_lb" "edge" {
-  count              = local.use_aws ? 1 : 0
+  count              = local.aws_own_alb ? 1 : 0
   name               = "${var.project}-alb"
   load_balancer_type = "application"
   subnets            = data.aws_subnets.default.ids
@@ -110,7 +138,7 @@ resource "aws_lb_target_group_attachment" "app" {
 
 # http:// → https:// . 이게 없으면 Secure 쿠키가 저장되지 않아 "로그인은 200인데 세션이 안 잡힘"
 resource "aws_lb_listener" "http" {
-  count             = local.use_aws ? 1 : 0
+  count             = local.aws_own_alb ? 1 : 0
   load_balancer_arn = aws_lb.edge[0].arn
   port              = 80
   protocol          = "HTTP"
@@ -126,12 +154,12 @@ resource "aws_lb_listener" "http" {
 }
 
 resource "aws_lb_listener" "https" {
-  count             = local.use_aws ? 1 : 0
+  count             = local.aws_own_alb ? 1 : 0
   load_balancer_arn = aws_lb.edge[0].arn
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06" # TLS 1.2+
-  certificate_arn   = aws_acm_certificate_validation.edge[0].certificate_arn
+  certificate_arn   = coalesce(var.acm_certificate_arn, one(aws_acm_certificate_validation.edge[*].certificate_arn))
 
   default_action {
     type             = "forward"
@@ -139,15 +167,33 @@ resource "aws_lb_listener" "https" {
   }
 }
 
+# 공용 ALB 에 이 도메인 → 이 서버. 우선순위는 ALB 안에서 겹치면 안 된다
+resource "aws_lb_listener_rule" "shared" {
+  count        = local.aws_shared && var.shared_alb_rule_priority != null ? 1 : 0
+  listener_arn = var.shared_alb_listener_arn
+  priority     = var.shared_alb_rule_priority
+
+  condition {
+    host_header {
+      values = [var.domain]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.app[0].arn
+  }
+}
+
 resource "aws_route53_record" "app" {
-  count   = local.use_aws ? 1 : 0
+  count   = local.aws_dns ? 1 : 0
   zone_id = data.aws_route53_zone.site[0].zone_id
   name    = var.domain
   type    = "A"
 
   alias {
-    name                   = aws_lb.edge[0].dns_name
-    zone_id                = aws_lb.edge[0].zone_id
+    name                   = local.alb_dns_name
+    zone_id                = local.alb_zone_id
     evaluate_target_health = true
   }
 }

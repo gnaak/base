@@ -63,6 +63,6 @@
 | --- | --- |
 | `plan` 이 `allowed_account_ids` 로 멈춤 | `infra/.env` 키가 `aws_account_id` 와 다른 계정 것 |
 | CF zone 을 못 찾음 | 도메인이 CF 에서 아직 Active 가 아니거나 토큰의 Zone 범위가 다르다 |
-| `destroy` 실패 | 일부러 막아 둔 것(EC2 · RDS `prevent_destroy`, 삭제 방지) — `infra/README.md` 5절 |
+| `destroy` 실패 | 일부러 막아 둔 것(EC2 · RDS `prevent_destroy`, 삭제 방지) — `infra/README.md` 6절 |
 | (aws) `apply` 가 ACM 인증서 검증에서 한참 멈췄다 실패 | 네임서버가 아직 Route 53 으로 안 넘어갔다 — `nslookup -type=NS <도메인>` 으로 확인하고 다시 apply |
 | 첫 부팅 스크립트가 `$'\r'` | `cloud-init.sh` 가 CRLF — `.gitattributes` 가 막지만 에디터 설정 확인 |

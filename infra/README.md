@@ -227,7 +227,25 @@ Session Manager 로 들어가 `sudo bash /srv/app/current/infra/server/rollback.
 
 ---
 
-## 4. 고객사 계정에 올릴 때
+## 4. 회사 공용 서버(공용 ALB)에 올릴 때
+
+회사 AWS 에 여러 프로젝트가 같이 쓰는 ALB 가 있고 `*.<회사 영역>` 와일드카드 인증서 · DNS 가 거기로 걸려 있으면, ALB · 인증서 · DNS 를 만들지 않고 붙는다
+(ALB 를 따로 두면 프로젝트마다 월 2~3만 원이 더 든다).
+
+- `edge = "aws"` + `shared_alb_listener_arn`(공용 ALB 의 443 리스너) — 대상 그룹과 **호스트 규칙**(`<주소>` → 이 서버)만 만든다.
+  규칙이 없으면 DNS 가 맞아도 공용 ALB 의 기본 동작(보통 404)으로 간다. `shared_alb_rule_priority` 는 다른 규칙과 겹치지 않는 번호 —
+  비우면 규칙은 ALB 관리자가 넣는다 (output `target_group_arn` 을 넘긴다)
+- `manage_dns = false` — Route 53 을 건드리지 않는다. 와일드카드가 아닌 주소면 output `alb_dns_name` · `alb_zone_id` 로 A 별칭을 부탁한다
+- IAM — 계정이 "권한 경계를 달 때만 역할 생성" 을 허용하면 `iam_permissions_boundary`, 역할 생성 자체가 막혀 있으면 `manage_iam = false`
+  (output `iam_for_admin` 의 정의대로 관리자가 만든다)
+- 회사 태그는 `tags = { owner = "…", env = "prod" }` — 모든 자원에 붙는다
+- Graviton 서버(`t4g.small` 등)면 arm64 이미지를 저절로 고른다
+- 이 값들은 회사 프로젝트마다 같아서 PC 에 한 번 저장해 두고 채운다 — `infra/company.py` (`save` · `fill --domain` · `priority`, 파일은 `~/.base/company.env`).
+  "배포해줘" 가 맨 먼저 회사 서버인지 묻고 이걸 부른다 (`deploy` 스킬)
+
+---
+
+## 5. 고객사 계정에 올릴 때
 
 - 1-① 을 고객사 계정에서 한다. 키는 그 프로젝트 폴더의 `infra/.env` 에만. **폴더마다 자기 계정이라 섞이지 않는다**
 - `aws_account_id` 에 고객사 계정 ID — 키가 다른 계정 것이면 아무것도 만들지 않고 멈춘다 (`allowed_account_ids`)
@@ -240,7 +258,7 @@ Session Manager 로 들어가 `sudo bash /srv/app/current/infra/server/rollback.
 
 ---
 
-## 5. 지켜야 할 것
+## 6. 지켜야 할 것
 
 - **EC2 는 교체되지 않게 막혀 있다** (`prevent_destroy`, `ignore_changes = [ami, user_data]`, 콘솔 종료 방지).
   Redis(로그아웃·비번 변경으로 끊은 세션 목록)와 업로드 파일이 그 디스크에 있기 때문이다.
