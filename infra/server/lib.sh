@@ -135,8 +135,16 @@ health() {
   [ -n "$ok" ] || { echo "✗ 앱이 30초 안에 뜨지 않았습니다" >&2; return 1; }
   echo "✓ 앱 헬스체크"
 
-  # env=local 로 뜨면 쿠키가 secure=False 로 나가서 세션이 안 잡힌다 — 다른 무엇보다 먼저
-  journalctl -u fastapi --since "$since" --no-pager | grep -q '근거: APP_ENV' || {
+  # env=local 로 뜨면 쿠키가 secure=False 로 나가서 세션이 안 잡힌다 — 다른 무엇보다 먼저.
+  # ⚠️ grep -q 를 쓰지 않는다 — 찾자마자 끝나서 아직 쓰던 journalctl 이 SIGPIPE 로 죽고, pipefail(deploy.sh)이
+  #    그 줄이 있는데도 실패로 본다 (기동 로그가 긴 앱에서 난다). 끝까지 읽고 버린다.
+  # journald 가 기동 로그를 받아 적기까지 조금 늦을 수 있어 1초 간격으로 5번까지 다시 본다
+  local logged=""
+  for _ in 1 2 3 4 5; do
+    if journalctl -u fastapi --since "$since" --no-pager | grep '근거: APP_ENV' > /dev/null; then logged=1 && break; fi
+    sleep 1
+  done
+  [ -n "$logged" ] || {
     echo "✗ 기동 로그에 '근거: APP_ENV' 가 없습니다 — fastapi.service 의 APP_ENV=prod 확인" >&2
     return 1
   }
