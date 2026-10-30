@@ -100,7 +100,8 @@ const AdminSidebar = ({ adminMenu, mobile = false, onClose }: AdminSidebarProps)
         )}
       </div>
 
-      <nav className="flex flex-col gap-1.5 px-2 py-3 overflow-y-auto">
+      {/* 화면이 낮아도 항목은 줄지 않고(shrink-0 — flex 기본값이면 간격이 눌린다) 목록만 스크롤된다(min-h-0) */}
+      <nav className="flex min-h-0 flex-col gap-1.5 px-2 py-3 overflow-y-auto [&>*]:shrink-0">
         {adminMenu.map((item, idx) =>
           item.type === "link" ? (
             <SubLink key={`${item.to}-${idx}`} {...item} collapsed={collapsed} />
