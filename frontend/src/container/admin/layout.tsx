@@ -36,8 +36,8 @@ const adminMenu: AdminMenuItem[] = [
  * 로그인 가드는 `App.tsx` 에서 이 컴포넌트를 감싸는 `<PrivateRoute authType="admin">`
  * 이 전담한다. 예전에는 같은 로직이 여기에도 인라인으로 있어서 두 곳을 같이 고쳐야 했다.
  *
- * `h-svh` 를 쓰는 이유 — 모바일 브라우저의 주소창이 접히고 펴질 때 `100vh` 는
- * 화면 밖으로 삐져나간다.
+ * `h-svh-safe` 를 쓰는 이유 — 모바일 브라우저의 주소창이 접히고 펴질 때 `100vh` 는
+ * 화면 밖으로 삐져나가고, 맨 `h-svh` 는 body 의 safe-area 여백(노치 · 홈 바)만큼 넘쳐 화면 전체가 스크롤된다.
  *
  * 상단 바는 모든 폭에 있고 우측에 라이트/다크 토글을 둔다. md 미만에서는 사이드바가 숨는 대신
  * 상단 바 왼쪽의 메뉴 버튼이 같은 사이드바를 드로어로 연다. 페이지를 옮기면(경로가 바뀌면) 드로어는 저절로 닫힌다.
@@ -60,7 +60,7 @@ const AdminLayout = () => {
   }, [navOpen]);
 
   return (
-    <div className="flex h-svh overflow-hidden bg-bg text-text-main">
+    <div className="flex h-svh-safe overflow-hidden bg-bg text-text-main">
       <AdminSidebar adminMenu={adminMenu} />
 
       {navOpen && (

@@ -58,7 +58,7 @@ const AdminSidebar = ({ adminMenu, mobile = false, onClose }: AdminSidebarProps)
         mobile
           ? "relative flex flex-col w-60 max-w-[85vw] h-full bg-bg shadow-card animate-drawer-in"
           : [
-              "hidden md:flex flex-col shrink-0 h-svh sticky top-0 border-r border-line bg-bg transition-[width] duration-200",
+              "hidden md:flex flex-col shrink-0 h-svh-safe sticky top-0 border-r border-line bg-bg transition-[width] duration-200",
               collapsed ? "w-16" : "w-60",
             ].join(" ")
       }

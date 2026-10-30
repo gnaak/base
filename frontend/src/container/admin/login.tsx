@@ -34,7 +34,7 @@ const LoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-bg flex items-center justify-center px-4 py-10 font-sans text-text-main">
+    <div className="min-h-svh-safe bg-bg flex items-center justify-center px-4 py-10 font-sans text-text-main">
       {/* 배경 그라데이션 + 그리드 */}
       <div className="pointer-events-none fixed inset-0 -z-10">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgb(var(--text-main)/0.04),_transparent_60%)]" />

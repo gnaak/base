@@ -235,6 +235,12 @@ body {
   min-height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 
+/* 관리자 레이아웃 · 사이드바의 고정 높이 — 같은 이유로 h-svh 대신 (그대로 쓰면 노치 폰에서 화면 전체가 스크롤된다) */
+.h-svh-safe {
+  height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
 .hide_scroll {
   -ms-overflow-style: none;
   scrollbar-width: none;
