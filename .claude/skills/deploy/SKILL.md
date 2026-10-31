@@ -35,6 +35,7 @@ deploy.sh: 새 릴리스 → 마이그레이션 → 인증서 · real IP → 전
 | 처음 올린다 · 앞단을 고른다 · 바꾼다 | 아래 "배포해줘" + `edge`(`infra/terraform.tfvars`, 없으면 cloudflare) 에 따라 `references/cloudflare.md` / `references/aws.md` |
 | CI deploy 잡 실패 · 사이트 에러 코드 · 세션 · 429 · 업로드 | `references/troubleshoot.md` |
 | 되돌리고 싶다 · 마이그레이션이 이전 코드와 맞나 | `references/rollback.md` |
+| CSP 강제로 바꾸기 · 외부 스크립트(결제 · 분석 · 지도)를 더했더니 콘솔에 `Refused to` | `deploy/site.conf` 의 CSP 주석 ("강제로 바꾸기") — 아래 "CSP 강제" |
 | 사무실(`tools/office`)을 건물 서버에 올린다 | `tools/office/README.md` "건물 서버에 올리기" — 이 스킬의 CI 배포와 별개 |
 
 ## "배포해줘" — 처음 올리기를 진행한다
@@ -71,9 +72,17 @@ AskUserQuestion — "어디에 배포할까요?" [회사 서버 — 회사 공�
 **플랫폼 · 연동에 따라 더할 것** — `PROJECT.md` phase 0 과 `DECISIONS.md` 🧑 에서 배포에 걸린 것(미니앱 번들 `.ait` 업로드 · 플랫폼 인증서(mTLS) · 콜백 URL 등록 · PG 운영 키 등)을
 같은 방식으로 넣는다. 우리가 못 하는 콘솔 작업은 무엇을 어디에 넣을지 표로 준다.
 
-끝나면 보고: 사이트 주소 · 관리자 주소 · 월 비용 · 남은 사람 할 일. 이후는 main 에 올릴 때마다 자동 배포된다.
+끝나면 보고: 사이트 주소 · 관리자 주소 · 월 비용 · 남은 사람 할 일 (아래 "CSP 강제" 확인 포함). 이후는 main 에 올릴 때마다 자동 배포된다.
 SSH 를 켰으면 접속 정보도: Host = `tf.ps1 output -raw public_ip` · Username `ubuntu` · 개인키 `infra/.ssh/{slug}` (공개키는 첫 배포가 서버에 넣는다 — 그 전엔 Session Manager).
 로그는 `sudo journalctl -u fastapi -f` · `/srv/app/shared/backend/logs/`. IP 가 바뀌면 `ssh_allowed_cidrs` 를 고치고 apply.
+
+**CSP 강제** — 템플릿의 CSP(콘텐츠 보안 정책)는 Report-Only 다. 경고만 남기고 아무것도 막지 않는다.
+첫 배포 보고의 "남은 사람 할 일" 에 이 한 줄을 넣는다: "실제 사이트의 주요 화면(고객 · 관리자 · 로그인 · 업로드)을 브라우저 개발자 도구 콘솔을 연 채로 돌고,
+`Refused to` 경고가 없으면 'CSP 강제로 바꿔줘' 라고 해 주세요".
+요청을 받으면 `deploy/site.conf` 의 `Content-Security-Policy-Report-Only` 네 곳을 `Content-Security-Policy` 로 바꾸고,
+`infra/tests/deploy_smoke.sh` 의 CSP 검사 줄도 같이 바꾼 뒤 커밋한다. 배포는 사람이 푸시할 때.
+경고가 있으면 그 도메인을 `$csp` 의 해당 지시어에 더하거나 그 코드를 고친다. 전부 `deploy/site.conf` 주석에 있다.
+외부 스크립트(결제 · 분석 · 지도)를 더할 때마다 그 도메인을 `$csp` 에 같이 더한다. 강제한 뒤에 빠뜨리면 그 기능이 조용히 막힌다.
 
 ## 함정 — 여기서 제일 많이 틀린다
 
