@@ -54,7 +54,7 @@ frontend/blob-report/
 *.log
 
 # Terraform — state 에는 비밀값이 평문으로 들어간다 (원격 state 는 S3, infra/bootstrap 만 로컬)
-# .terraform.lock.hcl 과 backend.hcl 은 커밋한다
+# .terraform.lock.hcl 은 base 에서 커밋한다. 새 프로젝트는 /start 가 infra/ 설정 전체를 git 에서 뺀다 (infra/server/ 만 남긴다)
 .terraform/
 infra/.bin/
 # SSH 개인키 — 절대 올리지 않는다

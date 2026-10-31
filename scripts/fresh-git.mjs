@@ -16,7 +16,9 @@
 // 첫 커밋을 새로 만들 때(init · fresh) 템플릿 정리도 같이 한다:
 // - 템플릿 문서(소개 README · CHANGELOG · need.md · README 그림)는 지운다 — 새 프로젝트의 것이 아니다
 // - 만드는 데만 쓰는 도구(PRIVATE — `.claude/` 스킬 · 직원 · 훅, 사무실 `tools/office/` · `scripts/office.mjs`, base 안내 페이지 `docs/guides/`)는
-//   .gitignore 에 넣고 git 에서만 뺀다 — 새 저장소로 새지 않게. 서비스가 돌아가는 데 필요한 것(앱 · infra · deploy · `scripts/dev.mjs`)은 남긴다.
+//   .gitignore 에 넣고 git 에서만 뺀다 — 새 저장소로 새지 않게. 서비스가 돌아가는 데 필요한 것(앱 · deploy · `scripts/dev.mjs`)은 남긴다.
+// - 인프라(PRIVATE_INFRA — Terraform · 설정 스크립트 · infra 문서 · 테스트)도 같다. 서버가 배포 때 돌리는 `infra/server/` 만 남긴다 (CI 가 릴리스에 묶는다).
+//   인프라는 소유자가 이 PC 에서 apply 하고, 저장소는 `.github/deploy-target.env` 로 배포만 한다 (infra/README.md "누가 무엇을")
 //   파일은 그대로라 이 PC 에서는 그대로 돈다 (Claude Code 는 디스크를 읽지 git 을 보지 않는다). 다른 PC 에서는 설치 줄이 건물 템플릿에서 입힌다
 // "Use this template" 저장소(kept)는 첫 커밋에 이미 들어 있어 여기서 빼도 기록에 남는다 — 건드리지 않는다.
 // 이미 시작한 프로젝트도 그대로 둔다(kept) — GitHub 에서 받아온 팀원 폴더(.claude/autopilot/imported) 거나 `.claude/` 를 git 에서 뺀
@@ -30,7 +32,9 @@ import { pathToFileURL } from "node:url";
 export const INIT_MESSAGE = "[시작] base 템플릿에서 시작";
 export const TEMPLATE_ONLY = ["README.md", "CHANGELOG.md", "need.md", "docs/img"];
 export const PRIVATE_DIR = ".claude/";
-export const PRIVATE = [PRIVATE_DIR, "tools/office/", "scripts/office.mjs", "docs/guides/"];
+export const PRIVATE = [PRIVATE_DIR, "tools/office/", "scripts/office.mjs", "scripts/office.test.mjs", "docs/guides/"];
+// .gitignore 줄 — `infra/` 로 적으면 그 아래 전부가 빠져 `!infra/server/` 가 먹지 않는다
+export const PRIVATE_INFRA = ["infra/*", "!infra/server/"];
 
 // 이미 시작한 프로젝트인가 — 받아온 표시가 있거나 .gitignore 에 `.claude/` 줄이 있다
 export const started = (cwd) => {
@@ -70,12 +74,19 @@ export const freshGit = ({ cwd = process.cwd(), env = process.env, message = INI
     for (const p of TEMPLATE_ONLY) rmSync(join(cwd, p), { recursive: true, force: true });
     const ignore = join(cwd, ".gitignore");
     const text = existsSync(ignore) ? readFileSync(ignore, "utf8") : "";
-    const missing = PRIVATE.filter((p) => !text.split(/\r?\n/).includes(p));
-    if (missing.length) {
+    const have = text.split(/\r?\n/);
+    const blocks = [
+      ["# 내 Claude Code 작업 도구(스킬 · 사무실 · 안내 페이지) — 이 PC 에만 두고 저장소에는 올리지 않는다 (/start 가 넣었다)", PRIVATE],
+      ["# 인프라(Terraform · 설정 스크립트 · 문서) — 소유자 PC 에만. 서버가 배포 때 돌리는 infra/server/ 만 올린다 (/start 가 넣었다)", PRIVATE_INFRA],
+    ]
+      .map(([comment, lines]) => [comment, lines.filter((p) => !have.includes(p))])
+      .filter(([, lines]) => lines.length);
+    if (blocks.length) {
       const gap = text && !text.endsWith("\n") ? "\n\n" : text ? "\n" : "";
-      appendFileSync(ignore, `${gap}# 내 Claude Code 작업 도구(스킬 · 사무실 · 안내 페이지) — 이 PC 에만 두고 저장소에는 올리지 않는다 (/start 가 넣었다)\n${missing.join("\n")}\n`);
+      appendFileSync(ignore, gap + blocks.map(([comment, lines]) => `${comment}\n${lines.join("\n")}\n`).join("\n"));
     }
-    git("rm", "-r", "-q", "--cached", "--ignore-unmatch", ...PRIVATE);
+    // infra/ 를 통째로 빼도 infra/server/ 는 .gitignore 밖이라 뒤의 `git add -A` 가 다시 넣는다
+    git("rm", "-r", "-q", "--cached", "--ignore-unmatch", ...PRIVATE, "infra");
   };
 
   if (tryGit("rev-parse", "--is-inside-work-tree") !== "true") {
@@ -108,6 +119,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     fresh: "템플릿 기록과 원격(origin)을 떼고 새로 시작했어요 (main · 커밋 하나)",
   }[action];
   console.log(text);
-  if (action !== "kept") console.log("템플릿 문서(README · CHANGELOG · need.md)를 지우고, .claude/ · 사무실 · 안내 페이지는 git 에서 뺐어요 — 이 PC 에서는 그대로 써요");
+  if (action !== "kept") console.log("템플릿 문서(README · CHANGELOG · need.md)를 지우고, .claude/ · 사무실 · 안내 페이지 · 인프라 설정(infra/, infra/server 는 남김)은 git 에서 뺐어요 — 이 PC 에서는 그대로 써요");
   if (tempIdentity) console.log("git 사용자 이름이 없어서 이 폴더에만 임시로 me · me@localhost 를 넣었어요");
 }

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { INIT_MESSAGE, PRIVATE, freshGit } from "./fresh-git.mjs";
+import { INIT_MESSAGE, PRIVATE, PRIVATE_INFRA, freshGit } from "./fresh-git.mjs";
 
 // 이 PC 의 전역 git 설정(이름 · 이메일)을 안 보이게 — "처음 쓰는 PC" 를 흉내 낸다
 const BARE_ENV = { ...process.env, GIT_CONFIG_GLOBAL: join(tmpdir(), "fresh-git-no-global"), GIT_CONFIG_NOSYSTEM: "1" };
@@ -78,9 +78,16 @@ const writeTemplate = (dir) => {
     ["docs/guides/02-tools.html", "<p>안내</p>"],
     ["tools/office/server.mjs", "// 사무실"],
     ["scripts/office.mjs", "// 사무실 띄우기"],
+    ["scripts/office.test.mjs", "// 사무실 테스트 — office.mjs 가 빠지면 같이 빠져야 CI 가 안 깨진다"],
     ["scripts/dev.mjs", "// 개발 서버"],
     [".claude/skills/start/SKILL.md", "내 스킬"],
     [".claude/settings.json", "{}"],
+    ["infra/main.tf", "# 테라폼"],
+    ["infra/.terraform-version", "1.16.4"],
+    ["infra/README.md", "# 인프라"],
+    ["infra/bootstrap/main.tf", "# state 버킷"],
+    ["infra/tests/deploy_smoke.sh", "# 스모크"],
+    ["infra/server/deploy.sh", "# 서버가 돌린다"],
     [".gitignore", ".env\n.claude/settings.local.json"],
   ]) {
     mkdirSync(dirname(join(dir, p)), { recursive: true });
@@ -88,7 +95,7 @@ const writeTemplate = (dir) => {
   }
 };
 
-test("템플릿 문서는 지우고 만드는 도구(.claude/ · 사무실 · 안내 페이지)는 git 에서만 뺀다 — 파일은 이 PC 에 남는다", (t) => {
+test("템플릿 문서는 지우고 만드는 도구(.claude/ · 사무실 · 안내 페이지 · infra 설정)는 git 에서만 뺀다 — 파일은 이 PC 에 남는다", (t) => {
   const r = withHistory(t, 2);
   writeTemplate(r.dir);
   r.git("add", "-A");
@@ -98,13 +105,19 @@ test("템플릿 문서는 지우고 만드는 도구(.claude/ · 사무실 · �
 
   for (const p of ["README.md", "CHANGELOG.md", "need.md", "docs/img"]) assert.equal(existsSync(join(r.dir, p)), false, p);
   assert.equal(readFileSync(join(r.dir, ".claude/skills/start/SKILL.md"), "utf8"), "내 스킬");
-  for (const p of ["tools/office/server.mjs", "scripts/office.mjs", "docs/guides/02-tools.html"]) assert.equal(existsSync(join(r.dir, p)), true, p);
-  // 서비스를 돌리는 데 쓰는 개발 서버 스크립트는 남는다
-  assert.deepEqual(r.git("ls-files").split("\n"), [".gitignore", "f0.txt", "f1.txt", "scripts/dev.mjs"]);
+  for (const p of ["tools/office/server.mjs", "scripts/office.mjs", "docs/guides/02-tools.html", "infra/main.tf", "infra/tests/deploy_smoke.sh"]) {
+    assert.equal(existsSync(join(r.dir, p)), true, p);
+  }
+  // 서비스를 돌리는 데 쓰는 개발 서버 스크립트 · 서버가 배포 때 돌리는 infra/server/ 는 남는다
+  assert.deepEqual(r.git("ls-files").split("\n"), [".gitignore", "f0.txt", "f1.txt", "infra/server/deploy.sh", "scripts/dev.mjs"]);
   assert.equal(r.git("status", "--porcelain"), "");
   const ignore = readFileSync(join(r.dir, ".gitignore"), "utf8").split("\n");
   assert.deepEqual(ignore.slice(0, 2), [".env", ".claude/settings.local.json"]); // 원래 줄은 그대로
-  for (const p of PRIVATE) assert.equal(ignore.filter((l) => l === p).length, 1, p);
+  for (const p of [...PRIVATE, ...PRIVATE_INFRA]) assert.equal(ignore.filter((l) => l === p).length, 1, p);
+  // 새 테라폼 파일을 만들어도 git 에 안 잡힌다 (소유자가 apply 하며 만드는 terraform.tfvars · backend.hcl)
+  writeFileSync(join(r.dir, "infra/terraform.tfvars"), 'project = "x"');
+  writeFileSync(join(r.dir, "infra/backend.hcl"), 'bucket = "x"');
+  assert.equal(r.git("status", "--porcelain"), "");
 });
 
 test("ZIP 으로 받은 폴더도 같은 정리를 하고, .gitignore 에 이미 있는 줄은 다시 적지 않는다", (t) => {
@@ -114,10 +127,10 @@ test("ZIP 으로 받은 폴더도 같은 정리를 하고, .gitignore 에 이미
 
   freshGit({ cwd: r.dir, env: BARE_ENV });
 
-  assert.deepEqual(r.git("ls-files").split("\n"), [".gitignore", "scripts/dev.mjs"]);
+  assert.deepEqual(r.git("ls-files").split("\n"), [".gitignore", "infra/server/deploy.sh", "scripts/dev.mjs"]);
   const text = readFileSync(join(r.dir, ".gitignore"), "utf8");
   assert.ok(text.startsWith(".env\n.claude/\n"), "원래 줄은 그대로");
-  for (const p of PRIVATE) assert.equal(text.split("\n").filter((l) => l === p).length, 1, p);
+  for (const p of [...PRIVATE, ...PRIVATE_INFRA]) assert.equal(text.split("\n").filter((l) => l === p).length, 1, p);
 });
 
 test("커밋이 하나뿐인 내 저장소는 문서도 .claude/ 도 건드리지 않는다", (t) => {

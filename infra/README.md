@@ -43,6 +43,24 @@ GitHub Actions ─ 테스트 → 빌드 → S3(릴리스) → SSM ─▶ 서버�
 **대략 월 $45 (6만 원 안팎)** — 서울 리전, EC2 t3.small + RDS db.t4g.micro + 고정 IP 기준, `edge = "cloudflare"`.
 트래픽 제외. `aws` 면 ALB 만큼 더.
 
+### 새 프로젝트 저장소에는 인프라 설정이 없다
+
+`/start` 가 새 프로젝트를 만들 때 `infra/` 를 git 에서 뺀다 (`scripts/fresh-git.mjs` 의 `PRIVATE_INFRA` — `.gitignore` 에 `infra/*` · `!infra/server/`).
+`infra/server/` 만 남는다 — CI 가 릴리스에 묶고 서버가 배포 때 실행한다. Terraform · 설정 스크립트 · 이 문서는 소유자 PC 에만 있다.
+
+| 누가 | 무엇을 | 어디서 |
+|---|---|---|
+| **소유자** | `apply` · `.github/deploy-target.env` 커밋 · 첫 배포 · 인프라 변경 | `/start` 한 폴더 — `infra/` 파일이 디스크에 그대로 있다 (git 만 모른다) |
+| **같이 일하는 사람** (프로젝트 저장소에만 초대) | 코드 수정 → main 푸시 → CI 가 테스트 · 배포 | clone 한 폴더 — `infra/` 에는 `server/` 뿐이다 |
+
+- 소유자는 프로젝트마다 `infra/terraform.tfvars` · `infra/backend.hcl` 을 `~/.base/infra/<slug>/` 에 복사해 둔다.
+  state 는 S3 에 있어서, 이 두 파일과 AWS 키(`infra/.env`)만 있으면 어느 PC 에서든 다시 apply 할 수 있다
+- 다른 PC · 새로 clone 한 폴더에서 인프라를 바꿀 때: base 의 `infra/` 를 그 폴더에 복사한다 (`infra/server/` 는 저장소 것을 그대로 둔다) →
+  보관한 두 파일과 `infra/.env` 를 넣는다 → `tf.ps1 init` · `plan` · `apply`. `.gitignore` 의 `infra/*` 때문에 커밋되지 않는다
+- **base 를 업데이트해 `infra/server/`(배포 스크립트)를 가져오면, 같은 base 버전의 Terraform 도 apply 해야 할 수 있다.**
+  예: `deploy.sh` 는 SSM `/<project>/server/ssh_public_key` 를 읽는데, 이 값은 `server.tf` 가 만든다. 둘을 같은 base 버전으로 맞춘다
+- CI 는 Terraform 파일 · `infra/tests/` 가 없으면 그 단계를 건너뛰고 `infra/server/` 의 문법만 본다 — 배포를 막지 않는다
+
 ---
 
 ## 1. 1회 준비
@@ -101,7 +119,7 @@ cp infra/terraform.tfvars.example  infra/terraform.tfvars   # 설정 — 커밋�
 ## 2. 띄우기
 
 ```powershell
-./infra/tf.ps1 bootstrap   # 최초 1회: state 버킷 + backend.hcl (backend.hcl 은 커밋한다)
+./infra/tf.ps1 bootstrap   # 최초 1회: state 버킷 + backend.hcl (커밋하지 않고 ~/.base/infra/<slug>/ 에 보관 — 위 "새 프로젝트 저장소에는…")
 ./infra/tf.ps1 init
 ./infra/tf.ps1 plan        # 뭐가 만들어지는지 먼저 본다
 ./infra/tf.ps1 apply       # RDS 때문에 10분쯤
@@ -192,7 +210,7 @@ main 에 푸시하거나 **Actions → CI → Run workflow**. 초록불이면 �
 | 앱 로그 | `sudo journalctl -u fastapi -f` · `/srv/app/shared/backend/logs/` |
 | 설정값 바꾸기 | Parameter Store 수정(`ssm_put.py --overwrite`) → 재배포 (`backend/.env` 는 배포마다 새로 만들어진다) |
 | 앞단(edge) 바꾸기 | `terraform.tfvars` 의 `edge` → `apply` → 재배포. DNS 가 옮겨 가는 몇 분 동안 접속이 끊길 수 있다 |
-| 다른 PC 에서 | clone → `infra/.env` 만 채우고 → `tf.ps1 init` (state 는 S3 에 있다) |
+| 다른 PC 에서 | clone → base 의 `infra/` 복사 + 보관한 `terraform.tfvars` · `backend.hcl` + `infra/.env` → `tf.ps1 init` (state 는 S3 에 있다 · 위 "새 프로젝트 저장소에는 인프라 설정이 없다") |
 
 배포 도중 또 푸시하면 앞 배포가 끝날 때까지 기다린다 (반쯤 교체된 서버가 남지 않게 취소하지 않는다).
 
