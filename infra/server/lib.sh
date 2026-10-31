@@ -12,8 +12,13 @@
 # shellcheck shell=bash
 
 app=${APP_DIR:-/srv/app}
-user=${APP_USER:-ubuntu}
+# 앱 사용자 — sudo 가 없는 전용 사용자. 없으면 deploy.sh 가 만든다 (ensure_user).
+# ubuntu 는 비밀번호 없이 sudo 가 돼서, 앱이 ubuntu 로 돌면 앱이 뚫렸을 때 root 까지 가는 길이 systemd 설정 몇 줄에만 기댄다
+user=${APP_USER:-app}
 group=${APP_GROUP:-$user}
+app_home=${APP_HOME:-/var/lib/$user} # uv 캐시가 여기 생긴다
+# 사람이 SSH 로 들어오는 사용자 — 앱 사용자와 따로다. 배포가 이 사용자의 authorized_keys 를 고친다
+ssh_user=${SSH_USER:-ubuntu}
 # 릴리스 · /srv/app · releases/ 의 주인. root 가 배포 · 롤백 때 릴리스의 deploy/ · infra/server/ 를 읽어 nginx · systemd 에
 # 깔고 rollback.sh 를 실행한다 — 앱 사용자가 고칠 수 있으면 앱이 뚫렸을 때 root 로 올라가는 길이 된다
 owner=${APP_OWNER:-root}
@@ -23,7 +28,7 @@ setup_done=${APP_SETUP_DONE:-/var/lib/app-setup.done}
 nginx_dir=${NGINX_DIR:-/etc/nginx}
 ssl_dir=${SSL_DIR:-/etc/ssl/app}
 unit_file=${UNIT_FILE:-/etc/systemd/system/fastapi.service}
-ssh_dir=${SSH_DIR:-$(getent passwd "$user" | cut -d: -f6)/.ssh}
+ssh_dir=${SSH_DIR:-$(getent passwd "$ssh_user" | cut -d: -f6)/.ssh}
 keep_releases=${KEEP_RELEASES:-3}
 
 # 릴리스가 바뀌어도 남아야 하는 폴더 = 앱이 서버에서 쓰는 곳.
@@ -62,6 +67,7 @@ PY
 # deploy/ 의 설정 파일을 이 서버 값으로 — 자리표시만 바꾼다. 설정의 본체는 deploy/ 에 있다.
 #   render <파일> [루트]   루트 = 앱 코드 위치. 기본은 $app/current (예전 구조로 되돌릴 때만 $app)
 # 공유 폴더(/srv/example/backend/logs 등)는 루트와 상관없이 shared 로 — nginx 의 /media alias, ReadWritePaths
+# 유닛의 User · Group 은 이 서버의 앱 사용자로 — 옛 릴리스(User=ubuntu)로 롤백해도 지금 사용자로 돈다
 render() {
   local root=${2:-$app/current} args=() d
   for d in "${shared_dirs[@]}"; do args+=(-e "s#/srv/example/$d#$app/shared/$d#g"); done
@@ -70,8 +76,38 @@ render() {
     -e "s#/etc/letsencrypt/live/example\\.com/privkey\\.pem#$ssl_dir/key.pem#" \
     -e "s#/srv/example#$root#g" \
     -e "s#example\\.com#$DOMAIN#g" \
+    -e "s#^User=.*#User=$user#" \
+    -e "s#^Group=.*#Group=$group#" \
     -e 's/[[:space:]]*# CHANGE.*$//' \
     "$1"
+}
+
+# 앱 사용자가 없으면 만든다 — 로그인 셸 없음 · sudo 없음 · 홈은 $app_home
+ensure_user() {
+  local grp=--user-group
+  if id -u "$user" > /dev/null 2>&1; then return 0; fi
+  if getent group "$group" > /dev/null; then grp="--gid $group"; fi
+  # shellcheck disable=SC2086
+  useradd --system $grp --home-dir "$app_home" --create-home --shell /usr/sbin/nologin "$user"
+  echo "앱 사용자 $user 를 만들었다 (sudo 없음)"
+}
+
+# 앱 사용자를 바꾼 서버(ubuntu → app)의 남은 릴리스 backend/ · shared 끝 폴더를 새 사용자 것으로.
+# 맨 위 폴더가 이미 앱 사용자 것이면 아무것도 안 한다 — 바꾼 뒤로는 그 아래를 앱이 마음대로 바꿀 수 있어서, root 가 배포마다
+# 훑으면 경로를 링크로 바꿔 끼워 다른 파일의 주인을 바꾸게 할 수 있다. chown -R -P 는 링크를 따라가지 않고 폴더를 연 채로 내려간다.
+# 옛 사용자의 uv 캐시도 비운다 — 옛 .venv 파일은 그 캐시와 같은 파일(하드링크)이라, 주인이 바뀌면 앱이 그 사용자의 캐시를 고쳐
+# 그 사용자(sudo 가 되는 ubuntu)가 다음에 uv 를 돌릴 때 실행되게 할 수 있다
+adopt() {
+  local old
+  if [ ! -e "$1" ] || [ -L "$1" ]; then return 0; fi
+  old=$(stat -c %U "$1")
+  [ "$old" != "$user" ] || return 0
+  chown -R -P -h "$user:$group" "$1"
+  echo "주인 바꿈: $1 ($old → $user)"
+  if [ "$old" != root ] && id -u "$old" > /dev/null 2>&1; then
+    sudo -u "$old" -H setpriv --no-new-privs uv cache clean > /dev/null 2>&1 ||
+      echo "⚠️ $old 의 uv 캐시를 비우지 못했다 — 서버에서 sudo -u $old -H uv cache clean" >&2
+  fi
 }
 
 # 릴리스 하나의 주인을 맞춘다 — backend/ 만 앱 사용자 것(uv sync 가 .venv 를 만들고 앱이 .env 를 읽는다), 나머지는 root 것.
@@ -103,11 +139,18 @@ list_releases() {
 # nginx -t 가 실패하면 nginx 설정을 되돌리고 1 — current 와 앱은 그대로다.
 # `if ! activate …` 처럼 조건 안에서 부르면 set -e 가 함수 안에서 꺼지므로, 실패할 수 있는 줄은 직접 return 한다
 activate() {
-  local name=$1 dir root backup
+  local name=$1 dir root backup unit
   if [ "$name" = legacy ]; then
     dir=$app root=$app
   else
     dir=$app/releases/$name root=$app/current
+  fi
+
+  # 유닛에 User= 가 없으면 앱이 root 로 돈다 — 아무것도 바꾸기 전에 멈춘다
+  unit=$(render "$dir/deploy/fastapi.service" "$root") || return 1
+  if ! printf '%s\n' "$unit" | grep -qx "User=$user"; then
+    echo "$name 의 deploy/fastapi.service 에 User= 줄이 없습니다 — 앱이 root 로 돌게 되어 멈춥니다" >&2
+    return 1
   fi
 
   backup=$(mktemp -d)
@@ -129,7 +172,7 @@ activate() {
   fi
   rm -rf "$backup"
 
-  render "$dir/deploy/fastapi.service" "$root" > "$unit_file" || return 1
+  printf '%s\n' "$unit" > "$unit_file" || return 1
   systemctl daemon-reload || return 1
   systemctl enable fastapi || return 1
 

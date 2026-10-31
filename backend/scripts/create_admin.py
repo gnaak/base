@@ -8,7 +8,7 @@
 
 운영 서버에서는 `APP_ENV=prod` 를 붙여 운영 DB 를 가리키게 한다:
 
-    sudo -u ubuntu env APP_ENV=prod uv run python -m scripts.create_admin admin@example.com
+    sudo -u app -H env APP_ENV=prod uv run python -m scripts.create_admin admin@example.com
 
 이미 있는 이메일이면 `--reset` 을 줘야 비밀번호를 바꾼다 (실수로 덮어쓰지 않게).
 비밀번호는 명령행 인자로 받지 않는다 — 셸 히스토리와 `ps` 에 남는다.

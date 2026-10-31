@@ -33,6 +33,9 @@ EC2 한 대에 nginx(정적 + 프록시) + gunicorn/uvicorn(앱)을 올리는 �
   (파이썬 3.12 는 uv 가 알아서 받아오므로 따로 깔 필요 없다)
 - Node 20+ (프론트를 서버에서 빌드한다면)
 - MySQL · Redis 접근 (같은 서버든 RDS/ElastiCache 든)
+- **앱 사용자 `app`** — sudo 가 없는 전용 사용자. `fastapi.service` 가 이 사용자로 돈다 (`infra/server/deploy.sh` 는 알아서 만든다)
+  `sudo useradd --system --user-group --home-dir /var/lib/app --create-home --shell /usr/sbin/nologin app` ·
+  `backend/` 는 `app` 것으로 (`uv sync` · 마이그레이션도 `sudo -u app -H …` 로)
 
 > ⚠️ 보안그룹에서 **8000 번을 열지 말 것.** 앱은 `127.0.0.1` 에만 바인딩하고
 > nginx 만 붙는다. 외부에 열면 `--forwarded-allow-ips` 가 곧바로 구멍이 된다.
@@ -105,7 +108,7 @@ sudo systemctl restart fastapi
 sudo nginx -t && sudo systemctl reload nginx
 
 # 처음 한 번 — 관리자 계정 (가입 API 는 없다. 비밀번호는 프롬프트로 받는다)
-cd backend && sudo -u ubuntu env APP_ENV=prod uv run python -m scripts.create_admin admin@example.com
+cd backend && sudo -u app -H env APP_ENV=prod uv run python -m scripts.create_admin admin@example.com
 ```
 
 ## 2. 배포 후 확인 — 이 네 줄은 매번

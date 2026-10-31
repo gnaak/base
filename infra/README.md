@@ -185,7 +185,8 @@ ssh_public_key    = "ssh-ed25519 AAAA… myapp"       # infra/.ssh/<이름>.pub 
 - **블록이 생기기 전에 키를 바꾼 서버는 한 번 손으로 본다.** 예전 `deploy.sh` 는 표시 없이 덧붙이기만 했다. 첫 배포가 지금 SSM 값과 같은 줄은 블록으로 옮기지만,
   그 전에 쓰던 옛 키는 블록 밖에 남는다. 블록을 처음 만든 배포가 블록 밖에 남은 키 줄 수를 `⚠️ SSH 공개키` 로 알린다 —
   Session Manager 로 들어가 `sudo -u ubuntu cat ~ubuntu/.ssh/authorized_keys` 를 보고 모르는 줄을 지운다
-- 이 정리는 root 가 아니라 `ubuntu` 권한으로 돈다 (`infra/server/ssh_keys.sh`) — `~/.ssh` 는 앱 사용자 것이라 root 로 만지면 링크로 root 파일을 건드리게 할 수 있다
+- 이 정리는 root 가 아니라 `ubuntu` 권한으로 돈다 (`infra/server/ssh_keys.sh`) — `~/.ssh` 는 `ubuntu` 것이라 root 로 만지면 링크로 root 파일을 건드리게 할 수 있다.
+  앱은 `ubuntu` 가 아니라 `app` 으로 돌아서 이 폴더에 닿지 않는다 (아래 "주인")
 
 ### 첫 배포
 
@@ -227,15 +228,25 @@ main 에 푸시하거나 **Actions → CI → Run workflow**. 초록불이면 �
 | `/var/log/app-setup.log` | 첫 부팅 로그 |
 
 **주인** — `/srv/app` · `releases/` · 각 릴리스 · `shared/backend` 는 **root** 것이고, 릴리스 안의 `backend/`(`.venv` · `.env`)와
-`shared/backend/{logs,media}` 만 `ubuntu` 것이다. root 가 배포 · 롤백 때 릴리스의 `deploy/` 를 nginx · systemd 에 깔고
+`shared/backend/{logs,media}` 만 앱 사용자 `app` 것이다. root 가 배포 · 롤백 때 릴리스의 `deploy/` 를 nginx · systemd 에 깔고
 `infra/server/rollback.sh` 를 실행하기 때문이다 — 앱 사용자가 고칠 수 있으면 앱이 뚫렸을 때 root 로 올라가는 길이 된다 (`lib.sh` 의 `owner` · `own_release`).
 
-- 앱 사용자 `ubuntu` 는 비밀번호 없이 sudo 가 된다. 그래서 앱은 `NoNewPrivileges` · `ProtectHome=read-only`(`deploy/fastapi.service`)로 막고,
-  배포가 앱 사용자로 돌리는 것(uv sync · 마이그레이션 · SSH 키 정리)은 `setpriv --no-new-privs` 로 돌린다
+| 사용자 | 누가 | sudo |
+|---|---|---|
+| `root` | 배포 · 롤백 (SSM Run Command) | — |
+| `app` | 앱(fastapi) · uv sync · 마이그레이션. 홈 `/var/lib/app`, 로그인 셸 없음 | **없음** |
+| `ubuntu` | SSH 로 들어오는 사람 (켰을 때). 배포가 이 사용자의 `authorized_keys` 를 고친다 | 비밀번호 없이 됨 |
+| `ssm-user` | Session Manager 로 들어오는 사람 (SSM 이 만든다) | 비밀번호 없이 됨 |
+
+- 앱은 sudo 가 없는 `app` 으로 돈다. 앱이 뚫려도 얻는 것은 `backend/` · `shared` 끝 폴더 · `/var/lib/app` 정도다.
+  그 위에 `NoNewPrivileges` · `ProtectHome=read-only`(`deploy/fastapi.service`)와, 배포가 앱 사용자로 돌리는 것(uv sync · 마이그레이션 · SSH 키 정리)의
+  `setpriv --no-new-privs` 를 겹쳐 둔다 — `APP_USER` 를 sudo 되는 사용자로 바꾼 서버에서도 root 로 못 올라가게
+- 서버에서 앱 명령을 손으로 돌릴 때는 `app` 으로: `cd /srv/app/current/backend && sudo -u app -H env APP_ENV=prod uv run …`.
+  `ubuntu` · `ssm-user` 로 돌리면 앱이 고칠 수 있는 코드를 sudo 되는 사용자가 실행하게 된다
 - root 가 주인을 바꾸거나 따라 들어갈 자리(`/srv/app` · `releases` · `shared` 와 그 아래 · 예전 구조의 `deploy`)가 링크면 배포가 멈춘다
-- 이 규칙 전에 `ubuntu` 것으로 만든 서버는 다음 배포가 주인을 맞춘다. 다만 그 전에 이미 고쳐진 내용까지 되돌리지는 못한다 —
-  앱이 뚫렸던 적이 있다면 남은 릴리스로 롤백하지 말고 새로 배포한다
-- 더 단단히 하려면 sudo 가 없는 앱 전용 사용자를 둔다 (`lib.sh` 의 `APP_USER` · `fastapi.service` 의 `User` · cloud-init). 지금은 하지 않았다
+- 앱이 `ubuntu` 로 돌던 서버는 다음 배포가 바꾼다 — `app` 을 만들고, 남은 릴리스의 `backend/` 와 `shared` 의 로그 · 업로드를 `app` 것으로 맞춘다.
+  유닛의 `User` · `Group` 은 배포가 이 서버의 앱 사용자로 깔아서, 옛 릴리스로 롤백해도 `app` 으로 돈다 (`lib.sh` 의 `render` · `adopt`).
+  다만 그 전에 이미 고쳐진 내용까지 되돌리지는 못한다 — 앱이 뚫렸던 적이 있다면 남은 릴리스로 롤백하지 말고 새로 배포한다
 
 앱이 서버에 쓰는 폴더를 추가하면(예: `backend/data`) `infra/server/lib.sh` 의 `shared_dirs`
 와 `deploy/fastapi.service` 의 `ReadWritePaths` 둘 다에 넣는다 — 그래야 릴리스가 바뀌어도 내용이 남는다.
@@ -262,6 +273,9 @@ Session Manager 로 들어가 `sudo bash /srv/app/current/infra/server/rollback.
 - **DB 는 되돌리지 않는다** — 그래서 마이그레이션은 이전 코드와 같이 돌게 만든다 (`backend/CLAUDE.md` "expand / contract")
 - 롤백한 릴리스의 `.env` 는 그 릴리스를 배포할 때 것이다. 그 뒤 Parameter Store 에서 비번을 바꿨다면 롤백 대신 이전 커밋을 다시 배포한다
 - 다음 main 푸시가 다시 최신을 배포한다 — 롤백은 고칠 때까지 버티는 용도다
+- **앱 사용자를 `app` 으로 바꾼 직후에는 두 번 연달아 롤백하지 않는다** — 바꾸기 전 릴리스로 롤백하면 그 뒤 `current/` 의 `rollback.sh` 는
+  예전 것이라 유닛을 `User=ubuntu` 로 깐다 (`app` 것인 `.env` 를 못 읽어 뜨지 못한다). 더 되돌려야 하면 가장 새 릴리스의 것으로 부른다:
+  `sudo bash "$(ls -d /srv/app/releases/*/ | tail -n 1)infra/server/rollback.sh" <릴리스>`
 
 ---
 

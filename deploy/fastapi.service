@@ -8,8 +8,8 @@
 # ⚠️ 바꿀 곳은 User / WorkingDirectory / 경로뿐이다 (CHANGE 표시).
 #    infra/server/deploy.sh 로 배포하면 `/srv/example` 은 알아서 바뀐다.
 #
-# ⚠️ systemd 는 **줄 끝 주석을 지원하지 않는다.** `User=ubuntu  # 설명` 은 사용자 이름이
-#    "ubuntu  # 설명" 이 되어 기동에 실패한다. 주석은 반드시 줄을 따로 쓴다.
+# ⚠️ systemd 는 **줄 끝 주석을 지원하지 않는다.** `User=app  # 설명` 은 사용자 이름이
+#    "app  # 설명" 이 되어 기동에 실패한다. 주석은 반드시 줄을 따로 쓴다.
 
 [Unit]
 Description=FastAPI (base backend)
@@ -21,8 +21,10 @@ Wants=network-online.target
 [Service]
 Type=simple
 # CHANGE — 아래 세 줄
-User=ubuntu
-Group=ubuntu
+# 앱 전용 사용자 — sudo 가 없다. ubuntu(비밀번호 없이 sudo)로 돌리면 앱이 뚫렸을 때 root 까지 가는 길이 아래 최소 권한 몇 줄에만 기댄다.
+# infra/server/deploy.sh 로 배포하면 사용자를 만들고 User · Group 을 lib.sh 의 APP_USER(기본 app)로 바꿔 깐다
+User=app
+Group=app
 WorkingDirectory=/srv/example/backend
 
 # ══════════════════════════════════════════════════════════════
@@ -88,9 +90,9 @@ StandardError=journal
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-# 홈(/home · /root)은 읽기만 — 앱이 ubuntu 의 ~/.ssh · ~/.bashrc · uv 캐시를 고치지 못하게.
-# ubuntu 는 비밀번호 없이 sudo 가 된다. 사람이 ubuntu 로 들어올 때 실행될 파일을 앱이 심으면 root 까지 간다.
-# 앱이 홈에 써야 하면(~/.cache 를 쓰는 라이브러리 등) 그 폴더를 아래 ReadWritePaths 에 더한다
+# 홈(/home · /root)은 읽기만 — 앱을 sudo 되는 사용자(ubuntu)로 돌리는 서버에서도 ~/.ssh · ~/.bashrc 를 고치지 못하게.
+# 사람이 그 사용자로 들어올 때 실행될 파일을 앱이 심으면 root 까지 간다.
+# 앱이 홈에 써야 하면(~/.cache 를 쓰는 라이브러리 등) 그 폴더를 아래 ReadWritePaths 에 더한다 (app 의 홈은 /var/lib/app)
 ProtectHome=read-only
 # 앱이 써야 하는 곳만 열어준다 (로그·업로드). CHANGE
 # ⚠️ 여기 적은 폴더가 없으면 유닛이 기동에 실패한다 (deploy.sh 가 만든다)

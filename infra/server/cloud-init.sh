@@ -65,5 +65,6 @@ rm -f /etc/nginx/sites-enabled/default
 systemctl enable nginx
 systemctl restart nginx
 
-install -d -o ubuntu -g ubuntu /srv/app
+# /srv/app 은 root 것. 앱 사용자(app — sudo 없음)와 그 주인 맞추기는 deploy.sh 가 배포마다 한다 (떠 있는 서버도 같이 맞추게)
+install -d -m 755 /srv/app
 touch /var/lib/app-setup.done

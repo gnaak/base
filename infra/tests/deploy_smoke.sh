@@ -37,12 +37,14 @@ shim systemctl 'echo "systemctl $*" >> "$CALLS"'
 shim journalctl 'echo "설정: env=prod (근거: APP_ENV)"'
 shim sleep 'exit 0'
 shim chown 'echo "chown $*" >> "$CALLS"'
+shim useradd 'echo "useradd $*" >> "$CALLS"'
 shim sudo 'while [ $# -gt 0 ]; do case $1 in -u) shift 2 ;; -H) shift ;; *) break ;; esac; done; exec "$@"'
 # nginx -t: 사이트 설정에 BROKEN_NGINX 가 있으면 문법 오류
 shim nginx '[ "${1:-}" = -t ] || exit 0; ! grep -q BROKEN_NGINX "$NGINX_DIR/sites-available/app"'
 shim uv 'case $1 in
   sync) mkdir -p .venv/bin && touch .venv/bin/gunicorn && echo "uv sync $PWD" >> "$CALLS" ;;
   run) [ ! -e FAIL_MIGRATION ] || { echo "가짜 마이그레이션 실패" >&2; exit 1; }; echo "migrate $PWD" >> "$CALLS" ;;
+  cache) echo "uv cache $2" >> "$CALLS" ;;
 esac'
 shim aws 'case "$*" in
   *get-parameters-by-path*) printf "/smoke/backend/jwt_secret\tsmoke-secret\n/smoke/backend/prod_domain\tsmoke.test\n" ;;
@@ -94,6 +96,7 @@ make_release() { # make_release <sha> [BROKEN|BROKEN_NGINX|FAIL_MIGRATION|MISSIN
     BROKEN_NGINX) echo "# BROKEN_NGINX" >> "$d/deploy/site.conf" ;;
     FAIL_MIGRATION) touch "$d/backend/FAIL_MIGRATION" ;;
     MISSING) rm "$d/frontend/dist/index.html" ;;
+    NO_USER) sed -i '/^User=/d' "$d/deploy/fastapi.service" ;;
   esac
   echo "$d"
 }
@@ -132,6 +135,9 @@ grep -qx "chown owner-test:owner-test $APP_DIR/shared" "$CALLS" && grep -qx "cho
   die "shared · shared/backend 가 root 것이 아니다 (앱 사용자가 logs · media 를 링크로 바꿔 끼울 수 있다)"
 ok "주인: /srv/app · releases · 릴리스 · shared/backend 는 root, backend/ · shared 끝 폴더만 앱 사용자"
 grep -qx "ProtectHome=read-only" "$UNIT_FILE" || die "유닛에 ProtectHome=read-only 가 없다"
+grep -qx "User=$APP_USER" "$UNIT_FILE" && grep -qx "Group=$APP_GROUP" "$UNIT_FILE" || die "유닛의 User · Group 이 이 서버의 앱 사용자가 아니다"
+! grep -q useradd "$CALLS" || die "이미 있는 앱 사용자를 다시 만들었다"
+ok "유닛은 이 서버의 앱 사용자로 (deploy/ 의 User=app 을 덮는다 — 옛 릴리스로 롤백해도 같다)"
 
 grep -qx "WorkingDirectory=$APP_DIR/current/backend" "$UNIT_FILE" || die "유닛 WorkingDirectory"
 grep -qx "ReadWritePaths=$APP_DIR/shared/backend/logs $APP_DIR/shared/backend/media" "$UNIT_FILE" || die "유닛 ReadWritePaths"
@@ -219,6 +225,50 @@ if deploy 131313131313aaaa; then die "shared 끝 폴더가 링크인데 배포�
 grep -q "심볼릭 링크" "$T/last.log" && [ "$(current)" = "$before" ] || die "링크 경고 · current 그대로"
 ! grep -q "$T/outside" "$CALLS" || die "링크 너머의 주인을 바꿨다"
 ok "shared/backend/media 가 링크면 멈춘다 (링크 너머를 건드리지 않음, current 그대로)"
+
+# ── 앱 사용자 — 없으면 만들고, 옛 사용자(ubuntu)가 남긴 것은 새 사용자 것으로 ─────────
+# 주인을 실제로 바꿀 수 없으니(root 가 아님) lib.sh 함수를 직접 불러 chown · useradd 기록을 본다
+echo "앱 사용자"
+lib=$repo/infra/server/lib.sh
+: > "$CALLS"
+(APP_USER=no-such-user-smoke APP_GROUP=no-such-group-smoke && . "$lib" && ensure_user) > "$T/last.log" 2>&1 || die "ensure_user 가 실패했다"
+grep -qx "useradd --system --user-group --home-dir /var/lib/no-such-user-smoke --create-home --shell /usr/sbin/nologin no-such-user-smoke" "$CALLS" ||
+  die "없는 앱 사용자를 만들지 않았다 (sudo 없음 · 로그인 셸 없음)"
+: > "$CALLS"
+(APP_USER=no-such-user-smoke APP_GROUP=$APP_GROUP && . "$lib" && ensure_user) > "$T/last.log" 2>&1 || die "ensure_user 가 실패했다"
+grep -qx "useradd --system --gid $APP_GROUP --home-dir /var/lib/no-such-user-smoke --create-home --shell /usr/sbin/nologin no-such-user-smoke" "$CALLS" ||
+  die "그룹이 이미 있는데 --user-group 으로 만들었다 (useradd 가 실패한다)"
+ok "앱 사용자가 없으면 만든다 (로그인 셸 없음 · 홈 /var/lib/<사용자> · 그룹이 이미 있으면 그 그룹으로)"
+
+old=$T/adopt/backend
+mkdir -p "$old/.venv/bin" "$T/adopt-outside" && touch "$old/.env" "$T/adopt-outside/secret"
+ln -s "$T/adopt-outside" "$old/media"
+: > "$CALLS"
+(. "$lib" && adopt "$old") > "$T/last.log" 2>&1 || die "adopt 가 실패했다"
+[ ! -s "$CALLS" ] || die "이미 앱 사용자 것인데 주인을 바꿨다 · 캐시를 비웠다"
+other_group=$(id -gn nobody)
+(APP_USER=nobody APP_GROUP=$other_group && . "$lib" && adopt "$old") > "$T/last.log" 2>&1 || die "adopt 가 실패했다"
+grep -qx "chown -R -P -h nobody:$other_group $old" "$CALLS" || die "옛 사용자 것을 링크를 따라가지 않고(-P -h) 새 사용자 것으로 바꾸지 않았다"
+grep -qx "uv cache clean" "$CALLS" || die "옛 사용자의 uv 캐시를 비우지 않았다 (옛 .venv 와 하드링크라 앱이 고칠 수 있다)"
+ok "옛 사용자 것을 새 사용자 것으로 (-P -h · 옛 사용자의 uv 캐시를 비움 · 이미 맞으면 아무것도 안 함)"
+
+echo "앱 사용자 바꾸기 (배포)"
+use_server switch
+deploy 141414141414aaaa || die "바꾸기 전 배포"
+before=$(current)
+sed -i 's/^User=.*/User=old-user-smoke/' "$UNIT_FILE"
+: > "$CALLS"
+deploy 151515151515aaaa || die "앱 사용자를 바꾸는 배포가 실패했다"
+grep -q "앱 사용자 바꾸기: $before" "$T/last.log" || die "지금 릴리스를 새 사용자로 먼저 다시 띄우지 않았다"
+[ "$(grep -c 'systemctl restart fastapi' "$CALLS")" = 2 ] || die "다시 띄우기 + 새 릴리스로 재시작, 두 번이 아니다"
+grep -qx "User=$APP_USER" "$UNIT_FILE" || die "유닛이 새 사용자가 아니다"
+ok "떠 있는 앱이 옛 사용자면 지금 릴리스를 새 사용자로 먼저 다시 띄운다 (새 릴리스 준비가 실패해도 사이트가 돈다)"
+
+before=$(current)
+if deploy 161616161616aaaa NO_USER; then die "User= 가 없는 유닛으로 배포가 됐다"; fi
+grep -q "User= 줄이 없습니다" "$T/last.log" && [ "$(current)" = "$before" ] || die "User= 없음 경고 · current 그대로"
+grep -qx "User=$APP_USER" "$UNIT_FILE" || die "User= 없는 유닛을 깔았다"
+ok "유닛에 User= 가 없으면 (앱이 root 로 돈다) 아무것도 바꾸지 않고 멈춘다"
 
 # ── SSH 공개키 — base 블록만 SSM 값으로 다시 쓰고, 손으로 넣은 키는 그대로 ─────────
 echo "SSH 공개키"

@@ -72,13 +72,19 @@ no_link() {
   fi
 }
 for p in "$app" "$app/releases" "$app/shared" "$app/deploy"; do no_link "$p"; done
+ensure_user
 install -d -m 755 "$app" "$app/releases"
 chown "$owner:$owner_group" "$app" "$app/releases"
-while read -r r; do lock_release "$app/releases/$r"; done < <(list_releases)
-# 예전 구조(/srv/app 바로 아래) — 첫 전환이 실패하면 activate legacy 가 여기 deploy/ 를 깐다
+# 앱 사용자를 바꾼 서버(ubuntu → app)면 남은 릴리스의 backend/ 도 새 사용자 것으로 — 롤백하면 새 사용자로 돌아서 .env 를 읽어야 한다
+while read -r r; do
+  lock_release "$app/releases/$r"
+  if [ -d "$app/releases/$r/backend" ]; then adopt "$app/releases/$r/backend"; fi
+done < <(list_releases)
+# 예전 구조(/srv/app 바로 아래) — 첫 전환이 실패하면 activate legacy 가 여기 deploy/ 를 깔고 backend/ 로 띄운다
 for d in deploy infra; do
   if [ -d "$app/$d" ]; then chown -R "$owner:$owner_group" "$app/$d"; fi
 done
+if [ -d "$app/backend" ] && [ ! -L "$app/backend" ]; then adopt "$app/backend"; fi
 # shared/ — 끝 폴더(backend/logs · backend/media)만 앱 사용자 것, 그 위(shared · shared/backend)는 root 것.
 # 위가 앱 사용자 것이면 끝 폴더를 링크로 바꿔 끼울 수 있고, 아래 install -o 가 링크 너머(/root 등)를 앱 사용자 것으로 만든다.
 # 위에서부터 root 것으로 만들며 내려가서, 확인한 뒤로는 바꿔 끼울 수 없다
@@ -103,8 +109,24 @@ for d in "${shared_dirs[@]}"; do
     echo "보존: $d → shared/$d"
   fi
   no_link "$app/shared/$d"
+  # 앱 사용자를 바꾼 서버 — 옛 사용자가 남긴 로그 · 업로드. install -o 보다 먼저 (맨 위 폴더 주인으로 바꿨는지를 본다)
+  adopt "$app/shared/$d"
   install -d -o "$user" -g "$group" "$app/shared/$d"
 done
+
+# 앱 사용자를 바꾼 서버 — 떠 있는 앱은 아직 옛 사용자라, 위에서 주인을 바꾼 .env · 로그 · 업로드를 못 쓰고 재시작하면 뜨지 못한다.
+# 새 릴리스를 준비하는 동안(그 준비가 실패해도) 사이트가 돌게 지금 릴리스를 새 사용자로 먼저 다시 띄운다
+if [ -n "$prev" ] && [ -f "$unit_file" ] && ! grep -qx "User=$user" "$unit_file"; then
+  step "앱 사용자 바꾸기: $prev 를 $user 로 다시 띄운다"
+  since=$(date '+%Y-%m-%d %H:%M:%S')
+  if ! { activate "$prev" && health "$since"; }; then
+    show_logs "$since"
+    notified=1
+    echo "✗ 지금 릴리스($prev)를 $user 로 다시 띄우지 못했습니다 — 서버에서 확인하세요 (infra/README.md \"주인\")" >&2
+    notify "❌ 배포 실패: 앱 사용자 바꾸기" "지금 릴리스($prev)를 $user 로 다시 띄우지 못했다 - 사이트가 멈췄을 수 있다. 서버에서 확인"
+    exit 1
+  fi
+fi
 
 # ── 1. 새 릴리스 준비 ─────────────────────────────────────────────
 step "새 릴리스: $name (이전: ${prev:-없음})"
@@ -144,8 +166,8 @@ rm -f "$tmp"
 own_release "$rel"
 
 # ── 3. 의존성 · 마이그레이션 ────────────────────────────────────────
-# 앱 사용자로 돌리는 것은 setpriv --no-new-privs 로 — 기본 ubuntu 는 비밀번호 없이 sudo 가 된다. 앱이 뚫려 backend/ 나
-# uv 캐시를 고쳐 두면 이 단계가 그 코드를 돌리는데, 앱(systemd 의 NoNewPrivileges) 밖이라 sudo 로 root 가 될 수 있다
+# 앱 사용자로 돌리는 것은 setpriv --no-new-privs 로 — 앱이 뚫려 backend/ 나 uv 캐시를 고쳐 두면 이 단계가 그 코드를 돌린다.
+# 앱 사용자(app)는 sudo 가 없지만, APP_USER 를 sudo 되는 사용자(ubuntu 등)로 바꾼 서버에서도 root 로 못 올라가게
 cd "$rel/backend"
 step "uv sync"
 sudo -u "$user" -H setpriv --no-new-privs uv sync --frozen --no-dev --group prod
@@ -166,7 +188,8 @@ edge=$(ssm_get server/edge) || edge=cloudflare
 echo "앞단: $edge"
 
 # SSH 공개키 — infra/variables.tf 의 ssh_public_key. 22 는 ssh_allowed_cidrs 가 연다
-# authorized_keys 의 base 블록을 배포마다 SSM 값으로 다시 쓴다 (ssh_keys.sh — 앱 사용자 권한으로, 이유는 그 파일 머리).
+# SSH 사용자(lib.sh 의 ssh_user, ubuntu)의 authorized_keys 의 base 블록을 배포마다 SSM 값으로 다시 쓴다
+# (ssh_keys.sh — root 가 아니라 그 사용자 권한으로, 이유는 그 파일 머리).
 # 키를 바꾸면 옛 키가 빠지고, 비우면(ParameterNotFound) 블록만 지운다. 블록 밖(손으로 넣은 키)은 건드리지 않는다.
 # 정리하지 못하면 키를 그대로 두고(잠기지 않게) 경고만 한다 — 배포는 초록이라 팀즈로도 알린다
 ssh_warn() {
@@ -189,7 +212,7 @@ sync_ssh_keys() {
   fi
   rm -f "$err"
 
-  out=$(sudo -u "$user" -H setpriv --no-new-privs env KEYS="$key" SSH_DIR="$ssh_dir" bash -s < "$here/ssh_keys.sh" 2>&1) || rc=$?
+  out=$(sudo -u "$ssh_user" -H setpriv --no-new-privs env KEYS="$key" SSH_DIR="$ssh_dir" bash -s < "$here/ssh_keys.sh" 2>&1) || rc=$?
   case $rc in
     0) ;;
     2) ssh_warn "$ssh_dir/authorized_keys 를 읽지 못했거나 base 블록 표시가 깨져 그대로 둔다 - 서버에서 손으로 고친다"; return 0 ;;

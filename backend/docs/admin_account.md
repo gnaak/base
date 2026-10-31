@@ -10,5 +10,5 @@
 uv run python -m scripts.create_admin admin@example.com                   # 비밀번호는 프롬프트
 uv run python -m scripts.create_admin admin@example.com --password-env X  # 환경변수에서 (CI·E2E)
 uv run python -m scripts.create_admin admin@example.com --reset           # 이미 있으면 비밀번호를 바꾼다
-sudo -u ubuntu env APP_ENV=prod uv run python -m scripts.create_admin …   # 운영 서버 (/srv/app/current/backend 에서)
+sudo -u app -H env APP_ENV=prod uv run python -m scripts.create_admin …   # 운영 서버 (/srv/app/current/backend 에서)
 ```
