@@ -86,7 +86,7 @@ Vercel 콘솔 계열의 절제된 시스템 — **깊이를 선이 아니라 1px
 **화면 공통 동작**
 - 다크모드는 `ThemeProvider`(`src/context/ThemeProvider.tsx`)가 `<html>` 에 `.dark` 를 붙여 켠다. 처음엔 OS 설정을 따르고,
   `ThemeToggle`(`component/common/themeToggle.tsx`)로 고르면 localStorage `theme` 에 남는다. 관리자 상단 바와 고객 첫 화면 헤더가 같은 토글을 쓴다.
-  첫 페인트는 `index.html` 의 인라인 스크립트가 맡는다
+  첫 페인트는 `index.html` 이 부르는 `public/theme.js` 가 맡는다 (인라인 스크립트는 CSP 가 막는다 — `deploy/site.conf`)
 - 텍스트 선택을 막지 않는다 (전역 `user-select: none` 없음 — 버튼만 막는다). 판매자 정보 · 약관 · 표의 값은 복사돼야 한다
 - 한글 줄바꿈은 띄어쓰기에서 (`body` 의 `word-break: keep-all`) — 음절에서 끊기면 "있습니 / 다" 처럼 한 글자가 떨어진다
 

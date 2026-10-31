@@ -127,6 +127,12 @@ grep -q "root $APP_DIR/current/frontend/dist;" "$NGINX_DIR/sites-available/app" 
 grep -q "alias $APP_DIR/shared/backend/media/;" "$NGINX_DIR/sites-available/app" || die "nginx /media alias"
 ! grep -q "/srv/example\|example\.com\|# CHANGE" "$NGINX_DIR/sites-available/app" "$UNIT_FILE" || die "자리표시가 남았다"
 ok "설정: 코드는 current, 공유 폴더는 shared (자리표시 남김 없음)"
+site=$NGINX_DIR/sites-available/app
+csp=$(grep -c 'add_header Content-Security-Policy-Report-Only \$csp always;' "$site")
+xfo=$(grep -c 'add_header X-Frame-Options' "$site")
+[ "$csp" = "$xfo" ] && [ "$csp" -ge 4 ] || die "CSP 줄($csp)이 보안 헤더가 있는 곳($xfo)마다 있지 않다 (add_header 상속 함정)"
+[ "$(grep -c '^ *set \$csp "default-src ' "$site")" = 1 ] || die "정책(set \$csp)이 한 곳이 아니다"
+ok "CSP: 보안 헤더를 다시 적은 곳마다 (server + location $((csp - 1))곳), 정책은 한 곳"
 
 grep -qx NEW-CERT "$SSL_DIR/cert.pem" || die "Origin 인증서"
 grep -q "set_real_ip_from 173.245.48.0/20;" "$NGINX_DIR/conf.d/edge-realip.conf" || die "real IP"

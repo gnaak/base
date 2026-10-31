@@ -21,6 +21,8 @@
 
 - [ ] HTML 응답: `X-Frame-Options: SAMEORIGIN`(또는 CSP `frame-ancestors`), `X-Content-Type-Options: nosniff`,
       `Strict-Transport-Security`, `Referrer-Policy`
+- [ ] `Content-Security-Policy`(처음엔 `-Report-Only`)가 server 블록과 `add_header` 가 있는 location 전부에 있다 (정책은 `$csp` 한 곳).
+      `frontend/index.html` 에 인라인 `<script>` 가 없다 — `script-src 'self'` 에 걸린다 (ld+json 은 괜찮다). 외부 스크립트 · 이미지를 더했는데 정책에 없으면 ⚠️
 - [ ] HTTP → HTTPS 리다이렉트가 있다 (없으면 Secure 쿠키가 안 저장된다 — `deploy` 스킬 "함정")
 - [ ] `.env`·`.git` 같은 파일 요청이 막힌다 (`location ~* (\.env|\.git…) { deny all; }`)
 - [ ] `location /api/auth` 에 로그인용 빈도 제한이 붙어 있다 (`/auth` 로 적으면 안 걸린다)

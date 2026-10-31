@@ -42,7 +42,7 @@ const applyTheme = (theme: ResolvedTheme, animate: boolean) => {
 /**
  * 라이트/다크 테마를 전역 Context 로 제공한다. 기본은 `system`(OS 설정을 따름).
  *
- * 첫 페인트 때의 `.dark` 는 `index.html` 의 인라인 스크립트가 이미 붙여 둔다 —
+ * 첫 페인트 때의 `.dark` 는 `index.html` 이 부르는 `public/theme.js` 가 이미 붙여 둔다 —
  * React 가 뜬 뒤에 붙이면 흰 화면이 한 번 번쩍이기 때문이다. 그래서 첫 적용에는 애니메이션 가드를 걸지 않는다.
  */
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
