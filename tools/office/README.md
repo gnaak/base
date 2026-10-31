@@ -206,8 +206,10 @@ VS Code 처럼 선택지 단추와 직접 입력 칸. 하나만 고르는 질문
 Claude 에게 "사무실 건물에 배포해줘" 하면 이 순서로 한다.
 
 1. 커밋한 뒤 `git archive --format=tar.gz -o tools/office/template.tar.gz HEAD` — 설치 줄이 받아 갈 압축본
-2. 서버 파일과 로컬 작업 폴더 파일의 `sha1sum` 을 비교해 바뀐 것만 고른다 (작업 폴더 그대로 · Windows 줄바꿈으로 올라가 있다). 저장소에서 지운 파일은 서버에서도 지운다
-3. 바뀐 파일 + `template.tar.gz` 를 tgz 로 묶어 `scp` → 서버 `/tmp`
+2. 서버 파일과 로컬 작업 폴더 파일의 `sha1sum` 을 비교해 바뀐 것만 고른다 (작업 폴더 그대로 · Windows 줄바꿈으로 올라가 있다). 저장소에서 지운 파일은 서버에서도 지운다.
+   Git Bash 의 `sha1sum` 은 파일 이름 앞에 `*` 를 붙인다 — `sed 's/ \*/  /'` 로 떼고 비교한다 (안 떼면 전부 다르게 나온다)
+3. 바뀐 파일 + `template.tar.gz` 를 tgz 로 묶어 `scp` → 서버 `/tmp`.
+   Git Bash 의 `tar` 는 `C:/…` 경로를 원격 호스트로 읽는다 — `/c/…` 경로를 쓰거나 `--force-local` 을 붙인다
 4. 서버에서 지금 파일을 `~/ant-backups/ant-<시각>.tgz` 로 백업하고 `/srv/ant` 에 푼다
 5. `package-lock.json` 이 바뀌었으면 `cd /srv/ant/tools/office && npm ci --omit=dev`
 6. `sudo systemctl restart ant` → `https://<건물 주소>/about` 200 · 로그에 `개미AI 사무실: http://localhost:8888`. 접속 중인 사람은 몇 초 끊겼다가 다시 붙는다
