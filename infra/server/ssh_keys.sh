@@ -1,7 +1,7 @@
 #!/bin/bash
 # authorized_keys 의 base 블록을 KEYS(줄마다 공개키 하나)로 다시 쓴다. deploy.sh 가 **앱 사용자 권한으로** 부른다:
 #
-#   sudo -u <사용자> -H env KEYS=<키> SSH_DIR=<~/.ssh> bash ssh_keys.sh
+#   sudo -u <사용자> -H setpriv --no-new-privs env KEYS=<키> SSH_DIR=<~/.ssh> bash -s < ssh_keys.sh
 #
 # root 로 돌리지 않는 이유 — ~/.ssh 는 사용자 것이라, 앱이 뚫리면 검사와 쓰기 사이에 파일을 링크로 바꿔 끼워
 # root 가 /etc/shadow 같은 파일을 쓰거나 주인을 바꾸게 할 수 있다. 사용자 권한이면 닿아도 자기 파일뿐이다.

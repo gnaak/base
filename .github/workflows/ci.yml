@@ -334,12 +334,14 @@ jobs:
 
       # 서버가 받아서 infra/server/deploy.sh 를 돌린다. 그 스크립트의 확인(헬스체크 ·
       # 근거: APP_ENV · nginx 경유)이 하나라도 실패하면 이 스텝이 실패한다
+      # root 가 실행할 스크립트라 root 만 들어가는 임시 폴더(mktemp -d, 700)에 푼다 — /tmp/release-<sha> 처럼 이름을 알 수 있으면
+      # 앱 사용자가 먼저 만들어 두고 deploy.sh 를 바꿔 끼울 수 있다. 폴더 이름(release-<sha>)은 deploy.sh 가 릴리스 이름에 쓴다
       - name: 서버에 배포
         run: |
           params=$(jq -n --arg b "$release_bucket" --arg s "$GITHUB_SHA" --arg r "$AWS_REGION" '{
             commands: [
-              "d=/tmp/release-\($s); rm -rf $d $d.tgz; mkdir -p $d",
-              "/usr/local/bin/aws s3 cp s3://\($b)/releases/\($s).tgz $d.tgz --region \($r) --only-show-errors && tar -xzf $d.tgz -C $d && bash $d/infra/server/deploy.sh $d; rc=$?; rm -rf $d $d.tgz; exit $rc"
+              "p=$(mktemp -d /tmp/release.XXXXXXXX) && d=$p/release-\($s) && mkdir $d || exit 1",
+              "/usr/local/bin/aws s3 cp s3://\($b)/releases/\($s).tgz $p/release.tgz --region \($r) --only-show-errors && tar --no-same-owner -xzf $p/release.tgz -C $d && bash $d/infra/server/deploy.sh $d; rc=$?; rm -rf $p; exit $rc"
             ],
             executionTimeout: ["1800"]
           }')

@@ -19,6 +19,8 @@ export APP_ENV_FILE=$T/etc/app.env APP_SETUP_DONE=$T/setup.done NGINX_DIR=$T/etc
   SSH_DIR=$T/home/.ssh SSM_SSH_KEY=$T/ssm-ssh-key SSM_SSH_FAIL=$T/ssm-ssh-fail
 APP_USER=$(id -un)
 APP_GROUP=$(id -gn)
+# 릴리스 주인(서버에선 root) — root 가 아니라 실제로 바꿀 수 없으니 chown 은 기록만 하고, 그 기록을 본다
+export APP_OWNER=owner-test APP_OWNER_GROUP=owner-test
 
 mkdir -p "$T/bin" "$NGINX_DIR/sites-available" "$NGINX_DIR/sites-enabled" "$NGINX_DIR/conf.d" "$SSL_DIR"
 cat > "$APP_ENV_FILE" <<'EOF'
@@ -34,6 +36,7 @@ shim() { printf '#!/bin/bash\n%s\n' "$2" > "$T/bin/$1" && chmod +x "$T/bin/$1"; 
 shim systemctl 'echo "systemctl $*" >> "$CALLS"'
 shim journalctl 'echo "설정: env=prod (근거: APP_ENV)"'
 shim sleep 'exit 0'
+shim chown 'echo "chown $*" >> "$CALLS"'
 shim sudo 'while [ $# -gt 0 ]; do case $1 in -u) shift 2 ;; -H) shift ;; *) break ;; esac; done; exec "$@"'
 # nginx -t: 사이트 설정에 BROKEN_NGINX 가 있으면 문법 오류
 shim nginx '[ "${1:-}" = -t ] || exit 0; ! grep -q BROKEN_NGINX "$NGINX_DIR/sites-available/app"'
@@ -121,6 +124,15 @@ grep -qx "jwt_secret='smoke-secret'" "$rel/backend/.env" || die ".env 에 SSM �
 [ -f "$rel/backend/.venv/bin/gunicorn" ] || die "릴리스 안에 .venv 가 없다"
 ok "릴리스 안에 .env · .venv, logs · media 는 shared 링크"
 
+grep -qx "chown owner-test:owner-test $APP_DIR $APP_DIR/releases" "$CALLS" || die "/srv/app · releases 가 root 것이 아니다"
+grep -qx "chown -R owner-test:owner-test $rel" "$CALLS" || die "새 릴리스가 먼저 root 것이 되지 않았다"
+grep -qx "chown -R $APP_USER:$APP_GROUP $rel/backend" "$CALLS" || die "backend/ 가 앱 사용자 것이 아니다"
+! grep -Eq "^chown (-R )?$APP_USER:$APP_GROUP $rel( |\$)" "$CALLS" || die "릴리스 전체를 앱 사용자에게 넘겼다"
+grep -qx "chown owner-test:owner-test $APP_DIR/shared" "$CALLS" && grep -qx "chown owner-test:owner-test $APP_DIR/shared/backend" "$CALLS" ||
+  die "shared · shared/backend 가 root 것이 아니다 (앱 사용자가 logs · media 를 링크로 바꿔 끼울 수 있다)"
+ok "주인: /srv/app · releases · 릴리스 · shared/backend 는 root, backend/ · shared 끝 폴더만 앱 사용자"
+grep -qx "ProtectHome=read-only" "$UNIT_FILE" || die "유닛에 ProtectHome=read-only 가 없다"
+
 grep -qx "WorkingDirectory=$APP_DIR/current/backend" "$UNIT_FILE" || die "유닛 WorkingDirectory"
 grep -qx "ReadWritePaths=$APP_DIR/shared/backend/logs $APP_DIR/shared/backend/media" "$UNIT_FILE" || die "유닛 ReadWritePaths"
 grep -q "root $APP_DIR/current/frontend/dist;" "$NGINX_DIR/sites-available/app" || die "nginx root"
@@ -145,6 +157,8 @@ deploy bbbbbbbbbbbb0002 || die "두 번째 배포가 실패했다"
 second=$(current)
 [[ $second == *-bbbbbbbbbbbb ]] && [ -d "$APP_DIR/releases/$first" ] || die "두 번째 배포 뒤 상태"
 ok "두 번째 배포 → current = $second, 이전 릴리스는 남는다"
+grep -q "^chown -R owner-test:owner-test .*$APP_DIR/releases/$first/deploy" "$CALLS" || die "이미 있던 릴리스의 deploy/ 를 root 것으로 맞추지 않았다"
+ok "이미 있던 릴리스도 backend/ 밖은 root 것으로 (이 규칙 전에 만든 서버)"
 
 echo "실패하는 배포"
 if deploy cccccccccccc0003 BROKEN; then die "확인에 실패한 배포가 성공으로 끝났다"; fi
@@ -192,6 +206,19 @@ if rollback 99999999-nope; then die "없는 릴리스로 롤백이 됐다"; fi
 if rollback "$oldest"; then die "current 로 롤백이 됐다"; fi
 if rollback; then die "더 이전이 없는데 롤백이 됐다"; fi
 ok "rollback.sh <릴리스> · 없는 것 · current · 더 이전 없음"
+
+# ── 앱 사용자가 바꿔 끼운 링크 — 따라가지 않고 멈춘다 ───────────────────────
+echo "바꿔 끼운 링크"
+use_server links
+deploy 121212121212aaaa || die "링크 확인 전 배포"
+before=$(current)
+mkdir -p "$T/outside"
+rm -rf "$APP_DIR/shared/backend/media" && ln -s "$T/outside" "$APP_DIR/shared/backend/media"
+: > "$CALLS"
+if deploy 131313131313aaaa; then die "shared 끝 폴더가 링크인데 배포가 됐다"; fi
+grep -q "심볼릭 링크" "$T/last.log" && [ "$(current)" = "$before" ] || die "링크 경고 · current 그대로"
+! grep -q "$T/outside" "$CALLS" || die "링크 너머의 주인을 바꿨다"
+ok "shared/backend/media 가 링크면 멈춘다 (링크 너머를 건드리지 않음, current 그대로)"
 
 # ── SSH 공개키 — base 블록만 SSM 값으로 다시 쓰고, 손으로 넣은 키는 그대로 ─────────
 echo "SSH 공개키"
@@ -266,6 +293,8 @@ grep -qx "WorkingDirectory=$APP_DIR/backend" "$UNIT_FILE" || die "유닛이 예�
 [ "$(cat "$APP_DIR/backend/logs/app.log")" = "old log" ] && [ -f "$APP_DIR/backend/media/2026/up.png" ] || die "예전 경로로 로그 · 업로드가 안 보인다"
 [ -f "$APP_DIR/backend/.env" ] && ! ls "$APP_DIR" | grep -q '^legacy-' || die "예전 파일이 치워졌다"
 ok "예전 구조로 되돌림 — 옛 코드 · .env 그대로, 로그 · 업로드는 shared 링크로 보인다"
+grep -qx "chown -R owner-test:owner-test $APP_DIR/deploy" "$CALLS" || die "예전 구조의 deploy/ 가 root 것이 아니다"
+ok "예전 구조의 deploy/ 도 root 것 (되돌릴 때 root 가 깐다)"
 
 deploy 555555555555aaaa || die "다시 한 첫 전환이 실패했다"
 [[ $(current) == *-555555555555 ]] || die "current"

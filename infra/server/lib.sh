@@ -14,6 +14,10 @@
 app=${APP_DIR:-/srv/app}
 user=${APP_USER:-ubuntu}
 group=${APP_GROUP:-$user}
+# 릴리스 · /srv/app · releases/ 의 주인. root 가 배포 · 롤백 때 릴리스의 deploy/ · infra/server/ 를 읽어 nginx · systemd 에
+# 깔고 rollback.sh 를 실행한다 — 앱 사용자가 고칠 수 있으면 앱이 뚫렸을 때 root 로 올라가는 길이 된다
+owner=${APP_OWNER:-root}
+owner_group=${APP_OWNER_GROUP:-root}
 app_env_file=${APP_ENV_FILE:-/etc/app.env}
 setup_done=${APP_SETUP_DONE:-/var/lib/app-setup.done}
 nginx_dir=${NGINX_DIR:-/etc/nginx}
@@ -40,7 +44,8 @@ notify() {
   url=$(aws ssm get-parameter --region "$AWS_REGION" --name "/$PROJECT/backend/teams_webhook_url" \
     --with-decryption --query Parameter.Value --output text 2>/dev/null) || return 0
   case $url in https://*) ;; *) return 0 ;; esac
-  python3 - "$PROJECT · $DOMAIN" "$@" <<'PY' | curl -fsS --max-time 10 -H 'Content-Type: application/json' -d @- "$url" > /dev/null 2>&1 || true
+  # -I — root 로 돈다. 현재 폴더 · PYTHON* 환경변수 · 사용자 site 의 모듈을 읽지 않는다 (앱 사용자 폴더에서 불려도)
+  python3 -I - "$PROJECT · $DOMAIN" "$@" <<'PY' | curl -fsS --max-time 10 -H 'Content-Type: application/json' -d @- "$url" > /dev/null 2>&1 || true
 import json, sys
 where, title, *lines = sys.argv[1:]
 text = lambda t, **kw: {"type": "TextBlock", "text": t, "wrap": True, **kw}
@@ -67,6 +72,20 @@ render() {
     -e "s#example\\.com#$DOMAIN#g" \
     -e 's/[[:space:]]*# CHANGE.*$//' \
     "$1"
+}
+
+# 릴리스 하나의 주인을 맞춘다 — backend/ 만 앱 사용자 것(uv sync 가 .venv 를 만들고 앱이 .env 를 읽는다), 나머지는 root 것.
+# root 가 읽는 deploy/ · infra/server/ 와 nginx 가 주는 frontend/ 를 앱 사용자가 못 고친다.
+# backend/ 는 앱 사용자 권한으로만 돈다 (uv sync · 마이그레이션 · 앱)
+#   own_release <릴리스 폴더>    새 릴리스 — 전부
+#   lock_release <릴리스 폴더>   이미 있는 릴리스 — backend/ 밖만 (배포마다 .venv 를 다시 훑지 않게)
+lock_release() {
+  chown "$owner:$owner_group" "$1"
+  find "$1" -mindepth 1 -maxdepth 1 ! -name backend -exec chown -R "$owner:$owner_group" {} +
+}
+own_release() {
+  lock_release "$1"
+  if [ -d "$1/backend" ]; then chown -R "$user:$group" "$1/backend"; fi
 }
 
 # 지금 current 가 가리키는 릴리스 이름 (없으면 빈 값)

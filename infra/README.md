@@ -208,6 +208,17 @@ main 에 푸시하거나 **Actions → CI → Run workflow**. 초록불이면 �
 | `/etc/nginx/conf.d/edge-realip.conf` | 방문자 실제 IP — 배포마다 edge 에 맞춰 만든다 (cloudflare: CF 대역 / aws: VPC 대역 + `CF-Connecting-IP` 덮어쓰기) |
 | `/var/log/app-setup.log` | 첫 부팅 로그 |
 
+**주인** — `/srv/app` · `releases/` · 각 릴리스 · `shared/backend` 는 **root** 것이고, 릴리스 안의 `backend/`(`.venv` · `.env`)와
+`shared/backend/{logs,media}` 만 `ubuntu` 것이다. root 가 배포 · 롤백 때 릴리스의 `deploy/` 를 nginx · systemd 에 깔고
+`infra/server/rollback.sh` 를 실행하기 때문이다 — 앱 사용자가 고칠 수 있으면 앱이 뚫렸을 때 root 로 올라가는 길이 된다 (`lib.sh` 의 `owner` · `own_release`).
+
+- 앱 사용자 `ubuntu` 는 비밀번호 없이 sudo 가 된다. 그래서 앱은 `NoNewPrivileges` · `ProtectHome=read-only`(`deploy/fastapi.service`)로 막고,
+  배포가 앱 사용자로 돌리는 것(uv sync · 마이그레이션 · SSH 키 정리)은 `setpriv --no-new-privs` 로 돌린다
+- root 가 주인을 바꾸거나 따라 들어갈 자리(`/srv/app` · `releases` · `shared` 와 그 아래 · 예전 구조의 `deploy`)가 링크면 배포가 멈춘다
+- 이 규칙 전에 `ubuntu` 것으로 만든 서버는 다음 배포가 주인을 맞춘다. 다만 그 전에 이미 고쳐진 내용까지 되돌리지는 못한다 —
+  앱이 뚫렸던 적이 있다면 남은 릴리스로 롤백하지 말고 새로 배포한다
+- 더 단단히 하려면 sudo 가 없는 앱 전용 사용자를 둔다 (`lib.sh` 의 `APP_USER` · `fastapi.service` 의 `User` · cloud-init). 지금은 하지 않았다
+
 앱이 서버에 쓰는 폴더를 추가하면(예: `backend/data`) `infra/server/lib.sh` 의 `shared_dirs`
 와 `deploy/fastapi.service` 의 `ReadWritePaths` 둘 다에 넣는다 — 그래야 릴리스가 바뀌어도 내용이 남는다.
 

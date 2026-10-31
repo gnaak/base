@@ -88,6 +88,10 @@ StandardError=journal
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
+# 홈(/home · /root)은 읽기만 — 앱이 ubuntu 의 ~/.ssh · ~/.bashrc · uv 캐시를 고치지 못하게.
+# ubuntu 는 비밀번호 없이 sudo 가 된다. 사람이 ubuntu 로 들어올 때 실행될 파일을 앱이 심으면 root 까지 간다.
+# 앱이 홈에 써야 하면(~/.cache 를 쓰는 라이브러리 등) 그 폴더를 아래 ReadWritePaths 에 더한다
+ProtectHome=read-only
 # 앱이 써야 하는 곳만 열어준다 (로그·업로드). CHANGE
 # ⚠️ 여기 적은 폴더가 없으면 유닛이 기동에 실패한다 (deploy.sh 가 만든다)
 ReadWritePaths=/srv/example/backend/logs /srv/example/backend/media

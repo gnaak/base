@@ -61,16 +61,48 @@ rel=$app/releases/$name # 여기부터 실패하면 on_exit 가 지운다
 prev=$(current_release)
 if [ -z "$prev" ] && [ -d "$app/backend" ]; then prev=legacy; fi
 
-install -d -o "$user" -g "$group" "$app" "$app/releases"
+# /srv/app · releases/ · 릴리스는 root 것 (lib.sh 의 owner) — 앱 사용자가 current 링크를 바꿔 끼우거나 릴리스의
+# deploy/ · infra/server/ 를 고치면 root 가 그걸 nginx · systemd 에 깔고 rollback.sh 로 실행한다.
+# 이 규칙 전에 앱 사용자 것으로 만든 서버 · 릴리스도 여기서 맞춘다 (이미 고쳐진 내용까지 되돌리지는 못한다 — infra/README.md "롤백")
+# root 가 주인을 바꾸거나 따라 들어갈 자리가 링크면 멈춘다 — 앱 사용자 것이던 때 바꿔 끼운 링크면 그 너머를 root 가 건드린다
+no_link() {
+  if [ -L "$1" ]; then
+    echo "$1 이 심볼릭 링크입니다 — 앱 사용자가 바꿔 끼웠을 수 있어 배포를 멈춥니다 (서버는 그대로). 서버에서 확인하세요" >&2
+    exit 1
+  fi
+}
+for p in "$app" "$app/releases" "$app/shared" "$app/deploy"; do no_link "$p"; done
+install -d -m 755 "$app" "$app/releases"
+chown "$owner:$owner_group" "$app" "$app/releases"
+while read -r r; do lock_release "$app/releases/$r"; done < <(list_releases)
+# 예전 구조(/srv/app 바로 아래) — 첫 전환이 실패하면 activate legacy 가 여기 deploy/ 를 깐다
+for d in deploy infra; do
+  if [ -d "$app/$d" ]; then chown -R "$owner:$owner_group" "$app/$d"; fi
+done
+# shared/ — 끝 폴더(backend/logs · backend/media)만 앱 사용자 것, 그 위(shared · shared/backend)는 root 것.
+# 위가 앱 사용자 것이면 끝 폴더를 링크로 바꿔 끼울 수 있고, 아래 install -o 가 링크 너머(/root 등)를 앱 사용자 것으로 만든다.
+# 위에서부터 root 것으로 만들며 내려가서, 확인한 뒤로는 바꿔 끼울 수 없다
+shared_parents() {
+  local p=$app/shared part parts
+  IFS=/ read -ra parts <<< "$(dirname "$1")"
+  install -d -m 755 "$p" && chown "$owner:$owner_group" "$p"
+  for part in "${parts[@]}"; do
+    [ "$part" != . ] || continue
+    p=$p/$part
+    no_link "$p"
+    install -d -m 755 "$p" && chown "$owner:$owner_group" "$p"
+  done
+}
 for d in "${shared_dirs[@]}"; do
+  shared_parents "$d"
   # 예전 구조에서 처음 바뀌는 배포 — 로그 · 업로드를 shared 로 옮기고, 옛 자리엔 링크를 남긴다.
   # 옛 코드도 그대로 돌 수 있어야 이번 배포가 실패했을 때 예전 구조로 되돌릴 수 있다 (한 번만 돈다)
   if [ -d "$app/$d" ] && [ ! -L "$app/$d" ] && [ ! -e "$app/shared/$d" ]; then
-    install -d -o "$user" -g "$group" "$(dirname "$app/shared/$d")"
     mv "$app/$d" "$app/shared/$d"
     ln -s "$app/shared/$d" "$app/$d"
     echo "보존: $d → shared/$d"
   fi
+  no_link "$app/shared/$d"
   install -d -o "$user" -g "$group" "$app/shared/$d"
 done
 
@@ -82,7 +114,8 @@ for d in "${shared_dirs[@]}"; do
   rm -rf "${rel:?}/$d"
   ln -s "$app/shared/$d" "$rel/$d"
 done
-chown -R "$user:$group" "$rel"
+# 아직 전부 root 것 — .env 를 쓴 뒤에 backend/ 만 앱 사용자에게 넘긴다 (own_release)
+chown -R "$owner:$owner_group" "$rel"
 
 # ── 2. backend/.env — SSM /<project>/backend/* 에서 만든다 ─────────────
 step "backend/.env 생성 (SSM /$PROJECT/backend/)"
@@ -108,14 +141,19 @@ tmp=$(mktemp)
 } > "$tmp"
 install -m 600 -o "$user" -g "$group" "$tmp" "$rel/backend/.env"
 rm -f "$tmp"
+own_release "$rel"
 
 # ── 3. 의존성 · 마이그레이션 ────────────────────────────────────────
+# 앱 사용자로 돌리는 것은 setpriv --no-new-privs 로 — 기본 ubuntu 는 비밀번호 없이 sudo 가 된다. 앱이 뚫려 backend/ 나
+# uv 캐시를 고쳐 두면 이 단계가 그 코드를 돌리는데, 앱(systemd 의 NoNewPrivileges) 밖이라 sudo 로 root 가 될 수 있다
 cd "$rel/backend"
 step "uv sync"
-sudo -u "$user" -H uv sync --frozen --no-dev --group prod
+sudo -u "$user" -H setpriv --no-new-privs uv sync --frozen --no-dev --group prod
 step "마이그레이션"
 # 여기서부터 DB 가 앞으로 간다. 이 뒤에 실패해서 이전 릴리스로 돌아가도 DB 는 그대로다
-sudo -u "$user" -H env APP_ENV=prod sh migrate_server.sh
+sudo -u "$user" -H setpriv --no-new-privs env APP_ENV=prod sh migrate_server.sh
+# root 는 앱 사용자 폴더에 머물지 않는다 — 이 뒤의 python3(팀즈 알림)이 현재 폴더의 모듈을 먼저 읽는다
+cd /
 
 # ── 4. 인증서 · 방문자 실제 IP — 서버 단위 설정 (릴리스와 무관) ─────────────
 step "인증서 · real IP"
@@ -151,7 +189,7 @@ sync_ssh_keys() {
   fi
   rm -f "$err"
 
-  out=$(sudo -u "$user" -H env KEYS="$key" SSH_DIR="$ssh_dir" bash -s < "$here/ssh_keys.sh" 2>&1) || rc=$?
+  out=$(sudo -u "$user" -H setpriv --no-new-privs env KEYS="$key" SSH_DIR="$ssh_dir" bash -s < "$here/ssh_keys.sh" 2>&1) || rc=$?
   case $rc in
     0) ;;
     2) ssh_warn "$ssh_dir/authorized_keys 를 읽지 못했거나 base 블록 표시가 깨져 그대로 둔다 - 서버에서 손으로 고친다"; return 0 ;;
