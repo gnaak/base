@@ -154,7 +154,7 @@ variable "ssh_allowed_cidrs" {
 }
 
 variable "ssh_public_key" {
-  description = "SSH 공개키 한 줄 (ssh-rsa … / ssh-ed25519 …). 배포할 때마다 서버 ubuntu 의 authorized_keys 에 넣는다 — 서버를 교체하지 않는다. 개인키는 infra/.ssh/ (커밋 안 함)"
+  description = "SSH 공개키 한 줄 (ssh-rsa … / ssh-ed25519 …). 배포할 때마다 서버 ubuntu 의 authorized_keys 의 base 블록을 이 값으로 다시 쓴다 — 바꾸면 옛 키는 다음 배포 때 빠지고, 비우면 블록이 지워진다 (블록 밖 키 · 서버는 그대로). 개인키는 infra/.ssh/ (커밋 안 함)"
   type        = string
   default     = ""
 }

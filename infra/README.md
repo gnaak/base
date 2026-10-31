@@ -160,6 +160,15 @@ ssh_public_key    = "ssh-ed25519 AAAA… myapp"       # infra/.ssh/<이름>.pub 
 `apply` 하면 그 IP 에만 22 가 열리고, 공개키는 **다음 배포 때** 서버의 `ubuntu` 사용자에 들어간다 (서버를 교체하지 않는다).
 접속: Host = `tf.ps1 output -raw public_ip` · Username `ubuntu` · 개인키 `infra/.ssh/<이름>`. IP 가 바뀌면 고치고 apply.
 
+- 키는 `~/.ssh/authorized_keys` 의 `# BEGIN base-managed` 부터 `# END base-managed` 까지의 블록에 들어간다. 배포마다 이 블록을 SSM 값으로 다시 쓴다 —
+  **키를 바꾸면 옛 키는 다음 배포 때 빠지고, 비우면 블록이 사라진다.** 블록 밖에 손으로 넣은 키는 건드리지 않는다.
+  SSM 을 못 읽었거나 표시가 깨졌거나 파일이 링크면 그대로 두고 배포 로그 · 팀즈에 `⚠️ SSH 공개키` 로 알린다 (잠기지 않게)
+- 키가 새어 나갔으면 키를 바꾸는 것과 함께 `ssh_allowed_cidrs` 를 비우고 apply — 22 가 바로 닫힌다 (키 정리는 다음 배포를 기다린다)
+- **블록이 생기기 전에 키를 바꾼 서버는 한 번 손으로 본다.** 예전 `deploy.sh` 는 표시 없이 덧붙이기만 했다. 첫 배포가 지금 SSM 값과 같은 줄은 블록으로 옮기지만,
+  그 전에 쓰던 옛 키는 블록 밖에 남는다. 블록을 처음 만든 배포가 블록 밖에 남은 키 줄 수를 `⚠️ SSH 공개키` 로 알린다 —
+  Session Manager 로 들어가 `sudo -u ubuntu cat ~ubuntu/.ssh/authorized_keys` 를 보고 모르는 줄을 지운다
+- 이 정리는 root 가 아니라 `ubuntu` 권한으로 돈다 (`infra/server/ssh_keys.sh`) — `~/.ssh` 는 앱 사용자 것이라 root 로 만지면 링크로 root 파일을 건드리게 할 수 있다
+
 ### 첫 배포
 
 main 에 푸시하거나 **Actions → CI → Run workflow**. 초록불이면 끝이다.

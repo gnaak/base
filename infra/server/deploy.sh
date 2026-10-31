@@ -45,7 +45,8 @@ trap on_exit EXIT
 
 # 다운로드가 반쯤 깨진 릴리스(빈 폴더)로 돌지 않게 필요한 게 다 있는지 먼저 본다
 for f in backend/pyproject.toml backend/uv.lock backend/migrate_server.sh frontend/dist/index.html \
-  deploy/nginx.conf deploy/site.conf deploy/fastapi.service infra/server/lib.sh infra/server/rollback.sh; do
+  deploy/nginx.conf deploy/site.conf deploy/fastapi.service infra/server/lib.sh infra/server/rollback.sh \
+  infra/server/ssh_keys.sh; do
   [ -f "$src/$f" ] || { echo "릴리스에 $f 가 없습니다 — 배포를 멈춥니다 (서버는 그대로)" >&2; exit 1; }
 done
 
@@ -126,16 +127,44 @@ ssm_get() {
 edge=$(ssm_get server/edge) || edge=cloudflare
 echo "앞단: $edge"
 
-# SSH 공개키 — infra/variables.tf 의 ssh_public_key (없으면 아무것도 안 한다). 22 는 ssh_allowed_cidrs 가 연다
-if ssh_key=$(ssm_get server/ssh_public_key) && [ -n "$ssh_key" ]; then
-  ssh_dir="$(getent passwd "$user" | cut -d: -f6)/.ssh"
-  install -d -m 700 -o "$user" -g "$group" "$ssh_dir"
-  touch "$ssh_dir/authorized_keys"
-  grep -qxF "$ssh_key" "$ssh_dir/authorized_keys" || echo "$ssh_key" >> "$ssh_dir/authorized_keys"
-  chown "$user:$group" "$ssh_dir/authorized_keys"
-  chmod 600 "$ssh_dir/authorized_keys"
-  echo "SSH 공개키: authorized_keys 에 있음"
-fi
+# SSH 공개키 — infra/variables.tf 의 ssh_public_key. 22 는 ssh_allowed_cidrs 가 연다
+# authorized_keys 의 base 블록을 배포마다 SSM 값으로 다시 쓴다 (ssh_keys.sh — 앱 사용자 권한으로, 이유는 그 파일 머리).
+# 키를 바꾸면 옛 키가 빠지고, 비우면(ParameterNotFound) 블록만 지운다. 블록 밖(손으로 넣은 키)은 건드리지 않는다.
+# 정리하지 못하면 키를 그대로 두고(잠기지 않게) 경고만 한다 — 배포는 초록이라 팀즈로도 알린다
+ssh_warn() {
+  echo "⚠️ SSH 공개키: $1" >&2
+  notify "⚠️ SSH 공개키 확인 필요" "$1"
+}
+sync_ssh_keys() {
+  local err key out rc=0 left
+  err=$(mktemp)
+  if key=$(aws ssm get-parameter --region "$AWS_REGION" --name "/$PROJECT/server/ssh_public_key" \
+    --with-decryption --query Parameter.Value --output text 2>"$err"); then
+    key=$(printf '%s\n' "$key" | tr -d '\r')
+  elif grep -q ParameterNotFound "$err"; then
+    key=""
+  else
+    # 지금 원하는 키를 모르니 그대로 둔다 — 지우면 SSH 로만 들어가던 사람이 잠긴다
+    ssh_warn "SSM 을 읽지 못해 authorized_keys 를 그대로 둔다 ($(head -c 200 "$err" | tr '\n' ' '))"
+    rm -f "$err"
+    return 0
+  fi
+  rm -f "$err"
+
+  out=$(sudo -u "$user" -H env KEYS="$key" SSH_DIR="$ssh_dir" bash -s < "$here/ssh_keys.sh" 2>&1) || rc=$?
+  case $rc in
+    0) ;;
+    2) ssh_warn "$ssh_dir/authorized_keys 를 읽지 못했거나 base 블록 표시가 깨져 그대로 둔다 - 서버에서 손으로 고친다"; return 0 ;;
+    3) ssh_warn "$ssh_dir 이나 authorized_keys 가 심볼릭 링크라 그대로 둔다"; return 0 ;;
+    *) ssh_warn "authorized_keys 를 정리하다 실패해 그대로 둔다 ($(printf '%s' "$out" | tail -c 200 | tr '\n' ' '))"; return 0 ;;
+  esac
+  if [ -n "$key" ]; then echo "SSH 공개키: authorized_keys 의 base 블록을 SSM 값으로"; else echo "SSH 공개키: 없음 — base 블록이 있었다면 지웠다"; fi
+  left=$(printf '%s\n' "$out" | sed -n 's/^LEFTOVER //p')
+  if [ "${left:-0}" -gt 0 ]; then
+    ssh_warn "base 블록을 처음 만들었다. 블록 밖에 키가 ${left}줄 남았다 - 예전 배포가 덧붙인 옛 키일 수 있으니 서버에서 한 번 보고 모르는 줄은 지운다 (infra/README.md SSH)"
+  fi
+}
+sync_ssh_keys
 
 # 아래가 바꾼 것을 nginx -t 실패 때 되돌릴 수 있게 둔다
 realip=$nginx_dir/conf.d/edge-realip.conf

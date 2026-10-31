@@ -19,6 +19,7 @@ setup_done=${APP_SETUP_DONE:-/var/lib/app-setup.done}
 nginx_dir=${NGINX_DIR:-/etc/nginx}
 ssl_dir=${SSL_DIR:-/etc/ssl/app}
 unit_file=${UNIT_FILE:-/etc/systemd/system/fastapi.service}
+ssh_dir=${SSH_DIR:-$(getent passwd "$user" | cut -d: -f6)/.ssh}
 keep_releases=${KEEP_RELEASES:-3}
 
 # 릴리스가 바뀌어도 남아야 하는 폴더 = 앱이 서버에서 쓰는 곳.

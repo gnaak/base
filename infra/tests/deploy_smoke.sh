@@ -15,7 +15,8 @@ trap 'rm -rf "$T"' EXIT
 real_sleep=$(command -v sleep)
 
 export APP_ENV_FILE=$T/etc/app.env APP_SETUP_DONE=$T/setup.done NGINX_DIR=$T/etc/nginx SSL_DIR=$T/etc/ssl/app \
-  UNIT_FILE=$T/etc/fastapi.service APP_USER APP_GROUP CALLS=$T/calls.log TEAMS=$T/teams.log
+  UNIT_FILE=$T/etc/fastapi.service APP_USER APP_GROUP CALLS=$T/calls.log TEAMS=$T/teams.log \
+  SSH_DIR=$T/home/.ssh SSM_SSH_KEY=$T/ssm-ssh-key SSM_SSH_FAIL=$T/ssm-ssh-fail
 APP_USER=$(id -un)
 APP_GROUP=$(id -gn)
 
@@ -46,6 +47,9 @@ shim aws 'case "$*" in
   *tls/cert*) echo NEW-CERT ;;
   *tls/key*) echo NEW-KEY ;;
   *teams_webhook_url*) echo https://teams.test/hook ;;
+  *server/ssh_public_key*)
+    if [ -e "$SSM_SSH_FAIL" ]; then echo "Could not connect to the endpoint URL" >&2; exit 255; fi
+    if [ -f "$SSM_SSH_KEY" ]; then cat "$SSM_SSH_KEY"; else echo "An error occurred (ParameterNotFound) when calling the GetParameter operation" >&2; exit 254; fi ;;
   *) exit 255 ;;
 esac'
 # 헬스체크: 지금 켜진 코드(current, 없으면 예전 구조 /srv/app)에 BROKEN 이 있으면 실패
@@ -77,7 +81,8 @@ make_release() { # make_release <sha> [BROKEN|BROKEN_NGINX|FAIL_MIGRATION|MISSIN
   local d=$T/src/release-$1
   rm -rf "$d" && mkdir -p "$d/backend" "$d/frontend/dist" "$d/infra/server"
   cp -r "$repo/deploy" "$d/deploy"
-  cp "$repo/infra/server/deploy.sh" "$repo/infra/server/lib.sh" "$repo/infra/server/rollback.sh" "$d/infra/server/"
+  cp "$repo/infra/server/deploy.sh" "$repo/infra/server/lib.sh" "$repo/infra/server/rollback.sh" \
+    "$repo/infra/server/ssh_keys.sh" "$d/infra/server/"
   cp "$repo/backend/migrate_server.sh" "$d/backend/"
   echo "[project]" > "$d/backend/pyproject.toml" && echo "lock" > "$d/backend/uv.lock"
   echo "<html>$1</html>" > "$d/frontend/dist/index.html"
@@ -181,6 +186,61 @@ if rollback 99999999-nope; then die "없는 릴리스로 롤백이 됐다"; fi
 if rollback "$oldest"; then die "current 로 롤백이 됐다"; fi
 if rollback; then die "더 이전이 없는데 롤백이 됐다"; fi
 ok "rollback.sh <릴리스> · 없는 것 · current · 더 이전 없음"
+
+# ── SSH 공개키 — base 블록만 SSM 값으로 다시 쓰고, 손으로 넣은 키는 그대로 ─────────
+echo "SSH 공개키"
+use_server ssh
+keys=$SSH_DIR/authorized_keys
+mkdir -p "$SSH_DIR"
+# 표시를 쓰기 전 배포가 덧붙인 키 A + 사람이 손으로 넣은 키 M
+printf 'ssh-ed25519 MMMM manual\nssh-ed25519 AAAA old\n' > "$keys"
+
+echo "ssh-ed25519 AAAA old" > "$SSM_SSH_KEY"
+deploy 888888888888aaaa || die "키 A 배포"
+[ "$(grep -cxF "ssh-ed25519 AAAA old" "$keys")" = 1 ] || die "A 가 한 줄이 아니다"
+[ "$(sed -n '/^# BEGIN base-managed$/,/^# END base-managed$/p' "$keys" | grep -cxF "ssh-ed25519 AAAA old")" = 1 ] || die "A 가 블록 안에 없다"
+grep -qxF "ssh-ed25519 MMMM manual" "$keys" || die "손으로 넣은 키가 사라졌다"
+[ "$(stat -c %a "$keys")" = 600 ] && [ "$(stat -c %a "$SSH_DIR")" = 700 ] || die "권한이 600 / 700 이 아니다"
+! ls -A "$SSH_DIR" | grep -q '^\.authorized_keys\.' || die "임시 파일이 남았다"
+grep -q "블록 밖에 키가 1줄 남았다" "$T/last.log" && grep -q "SSH 공개키 확인 필요" "$TEAMS" || die "블록 밖에 남은 키 경고가 없다"
+ok "표시 없이 덧붙은 A → 블록으로 옮김 (중복 없음), 손 키 그대로, 600 / 700, 블록 밖에 남은 키는 경고 · 팀즈"
+
+echo "ssh-ed25519 BBBB new" > "$SSM_SSH_KEY"
+deploy 999999999999aaaa || die "키 B 배포"
+! grep -q AAAA "$keys" || die "옛 키 A 가 남았다"
+grep -qxF "ssh-ed25519 BBBB new" "$keys" && grep -qxF "ssh-ed25519 MMMM manual" "$keys" || die "B · 손 키"
+[ "$(grep -cx '# BEGIN base-managed' "$keys")" = 1 ] || die "블록이 하나가 아니다"
+ok "A → B 로 바꾸면 A 가 빠진다"
+
+cp "$keys" "$T/keys-before"
+touch "$SSM_SSH_FAIL"
+deploy aaaaaaaaaaaabbbb || die "SSM 을 못 읽어도 배포는 된다"
+rm -f "$SSM_SSH_FAIL"
+cmp -s "$keys" "$T/keys-before" || die "SSM 을 못 읽었는데 authorized_keys 가 바뀌었다"
+grep -q "SSM 을 읽지 못해" "$T/last.log" || die "경고가 없다"
+grep -q "SSH 공개키 확인 필요" "$TEAMS" || die "팀즈: 정리 못 함 알림이 없다"
+ok "SSM 을 못 읽으면 (ParameterNotFound 아님) 그대로 두고 경고 · 팀즈"
+
+rm -f "$SSM_SSH_KEY"
+deploy bbbbbbbbbbbbcccc || die "키를 비운 배포"
+[ "$(cat "$keys")" = "ssh-ed25519 MMMM manual" ] || die "비웠는데 손 키만 남지 않았다: $(cat "$keys")"
+ok "키를 비우면 (ParameterNotFound) 블록만 지운다"
+
+printf '# BEGIN base-managed\nssh-ed25519 XXXX half\n' >> "$keys"
+cp "$keys" "$T/keys-before"
+echo "ssh-ed25519 BBBB new" > "$SSM_SSH_KEY"
+deploy ccccccccccccdddd || die "표시가 깨져도 배포는 된다"
+cmp -s "$keys" "$T/keys-before" || die "깨진 표시인데 authorized_keys 를 고쳤다"
+grep -q "표시가 깨져" "$T/last.log" || die "경고가 없다"
+ok "표시가 깨졌으면 (END 없음) 그대로 두고 경고"
+
+echo "ssh-ed25519 MMMM manual" > "$T/elsewhere"
+rm -f "$keys" && ln -s "$T/elsewhere" "$keys"
+deploy ddddddddddddeeee || die "링크여도 배포는 된다"
+[ -L "$keys" ] && [ "$(cat "$T/elsewhere")" = "ssh-ed25519 MMMM manual" ] || die "링크 너머 파일을 건드렸다"
+grep -q "심볼릭 링크" "$T/last.log" || die "경고가 없다"
+ok "authorized_keys 가 링크면 링크 너머를 건드리지 않고 경고"
+rm -f "$SSM_SSH_KEY"
 
 # ── 예전 구조(/srv/app 에 바로 풀던 것)에서 처음 바뀌는 서버 ──────────────
 make_legacy() {
