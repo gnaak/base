@@ -6,6 +6,8 @@
 
 ### 11-01
 
+- [수정] 시작 · 새 프로젝트는 `infra/` 설정을 git 에서 뺀다(`infra/server/` 만 남김) · `scripts/office.test.mjs` 도 · CI 는 Terraform 파일이 없으면 건너뛴다 — 인프라 노하우가 프로젝트 저장소로 올라갔고, 빠진 파일 때문에 CI 가 깨지면 배포가 막혔다 `a275c62`
+- [수정] 배포 · 릴리스 · `/srv/app` · `shared/backend` 는 root 소유, 앱 사용자 단계는 `setpriv --no-new-privs` · `ProtectHome=read-only` · 링크면 멈춤 · 서버는 `mktemp -d` 에 푼다 — 앱이 뚫리면 root 가 까는 설정 · `rollback.sh` 를 고쳐 root 로 올라갈 수 있었다 `f28b47e`
 - [수정] 보안 · CSP 를 Report-Only 로(`deploy/site.conf`, 정책은 `$csp` 한 곳) · 다크모드 첫 페인트 인라인 스크립트를 `public/theme.js` 로 — 스크립트 주입을 막는 헤더가 없었고, 인라인 해시는 줄 끝 · 빌드마다 달라진다 `ed18b0f`
 - [수정] 배포 · SSH 공개키는 `authorized_keys` 의 base 블록만 배포마다 SSM 값으로 다시 쓴다(앱 사용자 권한 · 정리 못 하면 그대로 두고 팀즈 경고) — 덧붙이기만 해서 키를 바꾸거나 비워도 옛 키로 들어올 수 있었다 `74c379e`
 
