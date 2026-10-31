@@ -6,6 +6,8 @@
 
 ### 11-01
 
+- [문서] 배포 · CSP 는 템플릿에서 Report-Only 그대로, 프로젝트마다 실제 사이트 콘솔을 확인한 뒤 강제로(deploy 스킬 "CSP 강제") — 쓰는 외부 스크립트가 달라 확인 없이 강제하면 기능이 조용히 막힌다 `b59929b`
+- [수정] 배포 · 앱을 sudo 없는 전용 사용자 `app` 으로(배포가 만든다 · 유닛 User 는 서버가 정한다 · 옛 릴리스 · shared 를 맞추고 옛 사용자의 uv 캐시를 비운다) — 앱이 `ubuntu`(비밀번호 없이 sudo)로 돌아 root 까지 가는 길을 systemd 설정 몇 줄만 막고 있었다 `31372a2`
 - [수정] 시작 · 새 프로젝트는 `infra/` 설정을 git 에서 뺀다(`infra/server/` 만 남김) · `scripts/office.test.mjs` 도 · CI 는 Terraform 파일이 없으면 건너뛴다 — 인프라 노하우가 프로젝트 저장소로 올라갔고, 빠진 파일 때문에 CI 가 깨지면 배포가 막혔다 `a275c62`
 - [수정] 배포 · 릴리스 · `/srv/app` · `shared/backend` 는 root 소유, 앱 사용자 단계는 `setpriv --no-new-privs` · `ProtectHome=read-only` · 링크면 멈춤 · 서버는 `mktemp -d` 에 푼다 — 앱이 뚫리면 root 가 까는 설정 · `rollback.sh` 를 고쳐 root 로 올라갈 수 있었다 `f28b47e`
 - [수정] 보안 · CSP 를 Report-Only 로(`deploy/site.conf`, 정책은 `$csp` 한 곳) · 다크모드 첫 페인트 인라인 스크립트를 `public/theme.js` 로 — 스크립트 주입을 막는 헤더가 없었고, 인라인 해시는 줄 끝 · 빌드마다 달라진다 `ed18b0f`
