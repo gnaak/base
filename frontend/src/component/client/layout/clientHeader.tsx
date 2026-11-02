@@ -8,9 +8,9 @@ interface ClientHeaderProps {
   /** 있으면 왼쪽에 뒤로 가기 버튼. 보통 `() => navigate(-1)` — 이동은 컨테이너가 정한다 */
   onBack?: () => void;
   backLabel?: string;
-  /** 뒤로 가기 대신 왼쪽에 둘 것 (로고 · 워드마크) */
+  /** 뒤로 가기 대신 왼쪽에 둘 것 (로고 · 워드마크) — 아이콘 단추가 아니라서 8px 안으로 넣어 본문 글자와 맞춘다 */
   left?: ReactNode;
-  /** 오른쪽 (IconButton · ThemeToggle 등) */
+  /** 오른쪽 (IconButton · ThemeModeSelect 등). 테두리가 보이는 것(ThemeModeSelect)은 `className="mr-2"` 로 본문 끝에 맞춘다 */
   right?: ReactNode;
   /** 스크롤해도 위에 붙어 있을지 (기본 true) */
   sticky?: boolean;
@@ -51,7 +51,11 @@ const ClientHeader = ({
   >
     <div className={["relative mx-auto flex h-full w-full items-center justify-between gap-2 px-2 sm:px-4", widths[size]].join(" ")}>
       <div className="flex min-w-0 items-center">
-        {onBack ? <IconButton icon={<ChevronLeft />} label={backLabel} onClick={onBack} /> : left}
+        {onBack ? (
+          <IconButton icon={<ChevronLeft />} label={backLabel} onClick={onBack} />
+        ) : (
+          left && <div className="flex min-w-0 items-center pl-2">{left}</div>
+        )}
         {/* 뒤로 가기가 있으면 제목은 그 바로 옆 */}
         {onBack && title && (
           <h1 className="min-w-0 truncate text-[14px] font-semibold tracking-tight text-text-main">{title}</h1>

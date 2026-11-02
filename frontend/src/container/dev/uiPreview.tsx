@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRight, Bell, CreditCard, Home, Inbox, Mail, Package, Plus, Receipt, Search, ShoppingBag, SunMoon, Trash2, User } from "lucide-react";
 
 import { useTheme } from "@/hooks/common/useTheme";
-import ThemeToggle from "@/component/common/themeToggle";
 import Badge from "@/component/client/ui/badge";
 import Button from "@/component/client/ui/button";
 import Card from "@/component/client/ui/card";
@@ -244,8 +243,9 @@ const UiPreview = () => {
     <div className="theme-client min-h-svh bg-bg text-text-main" data-theme={dataTheme} style={vars}>
       <ClientHeader
         title="UI 킷 미리보기"
-        left={<span className="px-2.5 font-mono text-[13px] font-semibold tracking-tight">base · dev</span>}
-        right={<ThemeToggle />}
+        size="lg"
+        left={<span className="font-mono text-[13px] font-semibold tracking-tight">base · dev</span>}
+        right={<ThemeModeSelect className="mr-2" />}
       />
 
       <PageContainer size="lg" className="flex flex-col gap-10 pt-6">
