@@ -59,6 +59,7 @@ const GoogleCallback = ({ apiURL, redirectURL, onSuccess, onError }: GoogleCallb
     };
 
     exchange();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return null;
