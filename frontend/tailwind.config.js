@@ -104,11 +104,6 @@ export default {
           "0%": { opacity: "0" },
           "100%": { opacity: "1" },
         },
-        // Loading 의 막대들이 차례로 옅어진다 (막대마다 animationDelay 가 다르다)
-        "needle-fade": {
-          "0%": { opacity: "1" },
-          "100%": { opacity: "0.15" },
-        },
         // 고객 화면 바텀시트 — 모바일에서 아래에서 올라온다 (sm 이상은 가운데 모달이라 fade-slide)
         "sheet-up": {
           "0%": { transform: "translateY(100%)" },
@@ -121,7 +116,6 @@ export default {
         shimmer: "shimmer 1.6s ease-in-out infinite",
         "drawer-in": "drawer-in 180ms ease-out",
         "fade-in": "fade-in 180ms ease-out",
-        "needle-fade": "needle-fade 1.2s linear infinite",
         "sheet-up": "sheet-up 180ms ease-out",
         // 스켈레톤은 200ms 뒤에야 나타난다 — 그 안에 데이터가 오면 깜빡이지 않는다. 기다리는 동안도 자리(높이)는 잡는다
         "skeleton-in": "fade-in 150ms ease-out 200ms both",

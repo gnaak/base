@@ -25,35 +25,13 @@ const Loading = ({ title, estimateSeconds }: LoadingProps) => {
     };
   }, []);
 
-  const NEEDLES = 10; // 막대 수 (12개면 표준 로딩 느낌)
-  const SIZE = title ? 44 : 72;
-  const THICK = title ? 5 : 8; // 막대 두께
-  const LEN = 32; // 막대 길이
-  const INNER_OFFSET = 58; // 이 값이 '간격'에 가장 큰 영향 줌 (낮출수록 간격 커짐)
-
+  // 고객 킷 Spinner(md 24px)와 같은 도는 원. 제목이 없어도 카드 상자 안에 띄운다 —
+  // 어두운 덮개 위에 바로 두면 라이트 · 다크 모두에서 보이는 글자색 토큰이 없다
   const spinner = (
-    <div className="relative" style={{ width: SIZE, height: SIZE }} aria-hidden="true">
-      {Array.from({ length: NEEDLES }).map((_, i) => (
-        <span
-          key={i}
-          className="
-            absolute left-1/2 top-1/2
-            rounded-full origin-bottom
-            bg-primary
-            animate-needle-fade
-          "
-          style={{
-            width: THICK,
-            height: `${LEN}%`,
-            transform: `rotate(${(360 / NEEDLES) * i}deg) translateY(-${INNER_OFFSET}%)`,
-            animationDelay: `${(i * 1.2) / NEEDLES}s`,
-            // primary 는 라이트에서 거의 검정, 다크에서 거의 흰색 — 어느 쪽 스크림 위에서도 보인다
-            background:
-              "linear-gradient(to bottom, rgb(var(--primary) / 0.25), rgb(var(--primary)))",
-          }}
-        />
-      ))}
-    </div>
+    <span
+      aria-hidden="true"
+      className="inline-block h-6 w-6 shrink-0 rounded-full border-2 border-current border-t-transparent text-text-main animate-spin"
+    />
   );
 
   return createPortal(
@@ -70,7 +48,7 @@ const Loading = ({ title, estimateSeconds }: LoadingProps) => {
           <p className="text-[12px] tabular-nums text-text-disabled">{elapsed}초 지났어요</p>
         </div>
       ) : (
-        spinner
+        <div className="rounded-comfy bg-bg-card p-6 shadow-lg">{spinner}</div>
       )}
     </div>,
     document.body,
