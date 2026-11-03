@@ -28,7 +28,8 @@
   `settings.local.json` 이 없으면 `settings.json` 의 허용 목록으로 만든다 — 신뢰 전 폴더는 `settings.json` 의 허용도 스킬의 `allowed-tools` 도
   안 먹어 셸 명령마다 확인 창이 뜨는데, git 에 안 올라가는 local 파일의 허용은 먹는다 (VS Code 확장은 신뢰 창을 띄우지 않는다)
 - **Stop · PreToolUse**(`autopilot-gate.mjs`) — `/autopilot` 이 켜진 동안만: 남은 phase 지시 · 진전 없으면 ❌ · push · merge · 배포 차단 ·
-  확인 창에서 멈출 호출(`.claude/` 아래 편집 · 백그라운드 에이전트 · 셸) 거부 · phase 팀즈 카드. Node 가 없으면 조용히 넘어간다
+  확인 창에서 멈출 호출(`.claude/` 아래 편집 · 백그라운드 셸) 거부 · phase 팀즈 카드. 하위 에이전트가 일하는 동안의 Stop 은 막지도 세지도 않는다
+  (세션 기록의 `async_launched` 중 완료 알림이 없는 것, 30분까지 — 알림이 세션을 다시 깨운다). Node 가 없으면 조용히 넘어간다
 - **PostToolUse**(`scripts/teams.mjs commits`) — 셸 호출이 끝날 때마다 이 PC 에서 새로 만든 커밋(reflog 의 commit)을 팀즈 카드로. autopilot 이 아니어도 간다.
   pull · rebase 로 들어온 커밋은 보내지 않고, 처음 부르면 기준만 잡는다. 주소(`backend/.env` 의 `teams_webhook_url`)는 PC 마다 — git 에 없다
 - **StopFailure** — 사용 한도 · API 오류로 멈춘 시각을 적고, (Windows) 풀리는 시각에 작업 스케줄러로 보이지 않는 Claude 를 띄워 `/autopilot 이어서`

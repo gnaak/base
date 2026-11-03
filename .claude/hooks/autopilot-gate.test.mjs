@@ -19,6 +19,7 @@ import {
   parsePhases,
   parseProgress,
   parseReset,
+  pendingAgents,
   phaseOfSubject,
   resumeTime,
   scheduleResumeCommand,
@@ -746,15 +747,14 @@ test("auto-continue — 사용자 설정에 한 줄만 더하고, 깨진 파일�
   assert.equal(readFileSync(file, "utf8"), "{ 깨진 json");
 });
 
-test("무인 중 확인 창에서 멈추는 호출은 거부한다 — .claude 편집 · 백그라운드 에이전트", (t) => {
+test("무인 중 확인 창에서 멈추는 호출은 거부한다 — .claude 편집 · 백그라운드 셸", (t) => {
   const root = join(tmpdir(), "repo"); // Windows · Linux(CI) 둘 다 맞는 절대 경로
   const at = (...parts) => ({ tool_name: "Edit", tool_input: { file_path: join(root, ...parts) } });
   assert.match(unattendedStopReason(at(".claude", "agents", "x.md"), root), /\.claude\/agents\/x\.md/);
   assert.ok(unattendedStopReason({ tool_name: "Write", tool_input: { file_path: ".claude/skills/deploy/SKILL.md" } }, root));
   assert.equal(unattendedStopReason(at("backend", "app", "main.py"), root), null);
   assert.equal(unattendedStopReason(at(".claudeignore"), root), null);
-  assert.ok(unattendedStopReason({ tool_name: "Agent", tool_input: { run_in_background: true } }, root));
-  assert.equal(unattendedStopReason({ tool_name: "Agent", tool_input: { run_in_background: false } }, root), null);
+  assert.equal(unattendedStopReason({ tool_name: "Agent", tool_input: { prompt: "x" } }, root), null, "에이전트는 늘 백그라운드다");
   assert.match(unattendedStopReason({ tool_name: "Bash", tool_input: { command: "node scripts/dev.mjs --open", run_in_background: true } }, root), /timeout/);
   assert.ok(unattendedStopReason({ tool_name: "PowerShell", tool_input: { command: "npm run e2e", run_in_background: true } }, root));
   assert.equal(unattendedStopReason({ tool_name: "Bash", tool_input: { command: "node scripts/dev.mjs --open" } }, root), null);
@@ -764,4 +764,46 @@ test("무인 중 확인 창에서 멈추는 호출은 거부한다 — .claude �
   assert.equal(json.hookSpecificOutput.permissionDecision, "deny");
   repo.run("off");
   assert.equal(repo.run("pre-tool", { tool_name: "Edit", tool_input: { file_path: join(repo.dir, ".claude", "agents", "a.md") } }).stdout, "", "꺼져 있으면 사람이 고치는 거다");
+});
+
+// ── 하위 에이전트 기다리기 ──────────────────────────────────
+
+const launchLine = (agentId, at, extra = {}) =>
+  JSON.stringify({ type: "user", timestamp: at, ...extra, toolUseResult: { isAsync: true, status: "async_launched", agentId } });
+const notifyLine = (agentId) =>
+  JSON.stringify({
+    type: "user",
+    message: { role: "user", content: `<task-notification>\n<task-id>${agentId}</task-id>\n<status>completed</status>\n</task-notification>` },
+  });
+
+test("pendingAgents: 띄웠는데 완료 알림이 없는 에이전트만 센다", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "transcript-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "t.jsonl");
+  const now = Date.parse("2026-11-03T05:00:00Z");
+  writeFileSync(
+    file,
+    [
+      launchLine("a1", "2026-11-03T04:50:00Z"),
+      launchLine("a2", "2026-11-03T04:55:00Z"),
+      notifyLine("a1"),
+      launchLine("old", "2026-11-03T04:00:00Z"), // 한 시간 전 — 알림이 끝내 안 온 것으로 본다
+      launchLine("side", "2026-11-03T04:58:00Z", { isSidechain: true }), // 하위 에이전트 안의 기록
+      "깨진 줄 async_launched",
+    ].join("\n"),
+  );
+  assert.equal(pendingAgents(file, now), 1);
+  assert.equal(pendingAgents(join(dir, "없음.jsonl"), now), 0);
+});
+
+test("Stop: 에이전트를 기다리는 중이면 막지도 세지도 않는다", (t) => {
+  const repo = started(t);
+  const transcript = join(repo.dir, "t.jsonl");
+  writeFileSync(transcript, launchLine("a1", new Date().toISOString()));
+  assert.equal(repo.run("stop-hook", { transcript_path: transcript }).stdout, "");
+  assert.equal(repo.state().totalTurns, 0);
+
+  writeFileSync(transcript, [launchLine("a1", new Date().toISOString()), notifyLine("a1")].join("\n"));
+  assert.equal(repo.run("stop-hook", { transcript_path: transcript }).json.decision, "block");
+  assert.equal(repo.state().totalTurns, 1);
 });

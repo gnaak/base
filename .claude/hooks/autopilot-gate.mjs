@@ -235,7 +235,43 @@ const notifyDone = () => {
 
 const RULES =
   "묻지 말 것 — 결정이 필요하면 더 안전한 기본값으로 가고 DECISIONS.md 에 적는다. push · merge · 배포는 하지 않는다. " +
-  "하위 에이전트는 포그라운드로 · .claude/ 는 고치지 않는다 · 진행 보고는 사용자의 언어(한국어)로.";
+  "하위 에이전트를 띄웠으면 기다리지 말고 턴을 끝낸다(완료 알림이 깨운다) · .claude/ 는 고치지 않는다 · " +
+  "진행 보고는 사용자의 언어(한국어)로 — 에이전트 결과가 영어여도 따라가지 않는다.";
+
+// 하위 에이전트는 늘 백그라운드로 돈다 — 띄운 뒤 턴이 끝나면 완료 알림(<task-notification>)이 세션을 다시 깨운다 (창 없는 -p 실행도).
+// 그 사이의 Stop 을 막으면 기다리는 턴이 phase 턴 · 진전 없음으로 쌓이니, 일하는 에이전트가 있으면 세지 않고 멈추게 둔다.
+// 알림이 끝내 안 오는 경우를 위해 띄운 지 AGENT_WAIT_MIN 이 지난 것은 일하는 중으로 보지 않는다
+const AGENT_WAIT_MIN = 30;
+
+/** 세션 기록(transcript)에서 띄웠는데 완료 알림이 아직 없는 에이전트 수. 기록을 못 읽으면 0 */
+export const pendingAgents = (transcriptPath, at = Date.now()) => {
+  let text;
+  try {
+    text = readFileSync(transcriptPath, "utf8");
+  } catch {
+    return 0;
+  }
+  const launched = new Map();
+  const done = new Set();
+  for (const line of text.split("\n")) {
+    if (!line.includes("async_launched") && !line.includes("<task-notification>")) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (entry.isSidechain) continue;
+    const result = entry.toolUseResult;
+    if (result?.status === "async_launched" && result.agentId) {
+      launched.set(result.agentId, Date.parse(entry.timestamp ?? "") || at);
+    }
+    const content = entry.message?.content;
+    const body = typeof content === "string" ? content : JSON.stringify(content ?? "");
+    for (const m of body.matchAll(/<task-notification>[\s\S]*?<task-id>([^<]+)<\/task-id>/g)) done.add(m[1]);
+  }
+  return [...launched].filter(([id, t]) => !done.has(id) && at - t < AGENT_WAIT_MIN * 60000).length;
+};
 
 // 지금 해야 할 일 하나를 고른다: 근거 없는 ✅ → 진행할 phase → 마무리
 export const decide = (state) => {
@@ -316,10 +352,11 @@ const block = (reason) => {
 
 // ── Stop 훅 ────────────────────────────────────────────────
 
-export const stopHook = () => {
+export const stopHook = (input = {}) => {
   heartbeat();
   const state = loadState();
   if (!state?.active) return; // 꺼져 있으면 평소처럼 멈춘다
+  if (pendingAgents(input.transcript_path)) return; // 에이전트를 기다리는 중 — 완료 알림이 다시 깨운다
 
   const finishRun = (message) => {
     saveState({ ...state, active: false, finishedAt: now() });
@@ -451,14 +488,7 @@ export const unattendedStopReason = (input, root = ROOT) => {
       );
     }
   }
-  // 백그라운드 에이전트는 완료 알림이 턴을 바꾸고, 기다리며 턴을 끝내면 Stop 훅이 "진전 없음" 을 센다
-  if ((tool === "Agent" || tool === "Task") && args.run_in_background === true) {
-    return (
-      "[autopilot] 무인 실행 중에는 하위 에이전트를 run_in_background: false 로 부른다 — 병렬이 필요하면 한 메시지에 여러 개. " +
-      "같은 호출을 run_in_background: false 로 다시 하라."
-    );
-  }
-  // 백그라운드 셸도 같다 — 확인 창이 떠서 멈춘다
+  // 백그라운드 셸은 확인 창이 떠서 멈춘다
   if ((tool === "Bash" || tool === "PowerShell") && args.run_in_background === true) {
     return (
       "[autopilot] 무인 실행 중에는 셸 명령을 run_in_background 없이 부른다 — 확인 창이 떠서 멈춘다. " +
@@ -927,10 +957,7 @@ if (isMain) {
   const command = process.argv[2];
   let code = 0;
   try {
-    if (command === "stop-hook") {
-      readStdin();
-      stopHook();
-    } else if (command === "pre-tool") preToolHook(readStdin());
+    if (command === "stop-hook") stopHook(readStdin()); else if (command === "pre-tool") preToolHook(readStdin());
     else if (command === "stop-failure") stopFailureHook(readStdin());
     else if (command === "resume") console.log(resume());
     else if (command === "auto-continue") console.log(autoContinueOn());
