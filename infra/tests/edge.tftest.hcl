@@ -343,6 +343,28 @@ run "ami_arch_graviton" {
   }
 }
 
+run "cpu_credits_standard" {
+  command = plan
+
+  assert {
+    condition     = one(aws_instance.app.credit_specification).cpu_credits == "standard"
+    error_message = "cpu_credits_standard: T 계열은 standard (unlimited 는 넘긴 만큼 요금이 붙는다)"
+  }
+}
+
+run "cpu_credits_not_burstable" {
+  command = plan
+
+  variables {
+    instance_type = "m7g.large"
+  }
+
+  assert {
+    condition     = length(aws_instance.app.credit_specification) == 0
+    error_message = "cpu_credits_not_burstable: T 계열이 아니면 크레딧 설정을 넣지 않는다"
+  }
+}
+
 run "ssh_closed" {
   command = plan
 

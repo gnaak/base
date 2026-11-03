@@ -40,8 +40,8 @@ GitHub Actions ─ 테스트 → 빌드 → S3(릴리스) → SSM ─▶ 서버�
 | **cloud-init** (첫 부팅 1회) | nginx · AWS CLI · uv · Redis · 임시 인증서 |
 | **GitHub Actions** (푸시마다) | 테스트 → 운영 값으로 빌드 → 릴리스 → 서버에 `deploy.sh` → 안팎 확인 |
 
-**대략 월 $45 (6만 원 안팎)** — 서울 리전, EC2 t3.small + RDS db.t4g.micro + 고정 IP 기준, `edge = "cloudflare"`.
-트래픽 제외. `aws` 면 ALB 만큼 더.
+**대략 월 $41 (6만 원 안팎)** — 서울 리전, EC2 t4g.small + RDS db.t4g.micro + 고정 IP 기준, `edge = "cloudflare"`.
+트래픽 제외. `aws` 면 ALB 만큼 더. 서버는 CPU 크레딧 standard 라 바쁠 때 느려질 뿐 요금이 더 붙지 않는다 (unlimited 는 넘긴 만큼 붙는다).
 
 ### 새 프로젝트 저장소에는 인프라 설정이 없다
 
@@ -291,7 +291,7 @@ Session Manager 로 들어가 `sudo bash /srv/app/current/infra/server/rollback.
 - IAM — 계정이 "권한 경계를 달 때만 역할 생성" 을 허용하면 `iam_permissions_boundary`, 역할 생성 자체가 막혀 있으면 `manage_iam = false`
   (output `iam_for_admin` 의 정의대로 관리자가 만든다)
 - 회사 태그는 `tags = { owner = "…", env = "prod" }` — 모든 자원에 붙는다
-- Graviton 서버(`t4g.small` 등)면 arm64 이미지를 저절로 고른다
+- 서버 기본값은 Graviton `t4g.small` (arm64 이미지를 저절로 고른다). **이미 t3 로 띄운 서버는 `instance_type = "t3.small"` 을 적어 둔다** — 이미지는 바꾸지 않아서 t3 ↔ t4g 로 바꾸면 부팅하지 못한다
 - 이 값들은 회사 프로젝트마다 같아서 PC 에 한 번 저장해 두고 채운다 — `infra/company.py` (`save` · `fill --domain` · `priority`, 파일은 `~/.base/company.env`).
   "배포해줘" 가 맨 먼저 회사 서버인지 묻고 이걸 부른다 (`deploy` 스킬)
 

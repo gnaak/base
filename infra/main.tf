@@ -185,6 +185,15 @@ resource "aws_instance" "app" {
     http_tokens   = "required" # IMDSv2 만 — SSRF 로 역할 자격증명을 빼가는 경로를 막는다
   }
 
+  # T 계열은 CPU 크레딧을 standard 로 — 기본 unlimited 는 크레딧을 다 쓰면 넘긴 만큼 요금이 붙는다.
+  # standard 는 느려질 뿐 요금은 그대로다. 오래 느리면 크기를 올린다. T 계열이 아니면 이 설정이 없다
+  dynamic "credit_specification" {
+    for_each = can(regex("^t[0-9]", var.instance_type)) ? [1] : []
+    content {
+      cpu_credits = "standard"
+    }
+  }
+
   root_block_device {
     volume_type = "gp3"
     volume_size = var.volume_size

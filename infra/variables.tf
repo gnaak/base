@@ -137,9 +137,9 @@ variable "create_github_oidc_provider" {
 }
 
 variable "instance_type" {
-  description = "앱 + nginx + Redis 가 한 대에 올라간다 (빌드는 CI 가 한다). Graviton(t4g 등)이면 arm64 이미지를 고른다 (main.tf)"
+  description = "앱 + nginx + Redis 가 한 대에 올라간다 (빌드는 CI 가 한다). Graviton(t4g 등)이면 arm64 이미지를 고른다 (main.tf). ⚠️ 이미 떠 있는 서버는 t3 ↔ t4g 를 바꾸지 않는다 — 이미지(ami)는 그대로라 CPU 종류가 달라져 부팅하지 못한다. t3 로 띄운 프로젝트는 terraform.tfvars 에 instance_type = \"t3.small\""
   type        = string
-  default     = "t3.small"
+  default     = "t4g.small"
 }
 
 variable "ssh_allowed_cidrs" {
