@@ -11,7 +11,7 @@ npm start
 ```
 
 브라우저에서 http://localhost:8888 을 연다. 끄려면 터미널에서 Ctrl+C. 포트를 바꾸려면 `OFFICE_PORT` (훅 주소도 같이).
-창 없이 뒤에서 띄우려면 저장소 루트에서 `node scripts/office.mjs --open` (처음이면 패키지부터 받는다 · `stop` 으로 끈다) — `/start` 가 첫 인사 때 이걸로 연다.
+창 없이 뒤에서 띄우려면 저장소 루트에서 `node scripts/office.mjs --open` (처음이면 패키지부터 받는다 · `stop` 으로 끈다). `/start` 는 사무실을 띄우지 않는다.
 8888 이 이미 쓰이고 있으면(다른 폴더의 사무실 등) 8889, 8890 … 빈 번호로 뜬다 — 터미널에 찍힌 주소로 연다.
 
 - 이 PC 의 Claude Code 로그인을 그대로 쓴다. `ANTHROPIC_API_KEY` 가 잡혀 있으면 그쪽으로 과금되니 비워 둔다

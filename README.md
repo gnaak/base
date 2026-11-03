@@ -26,7 +26,7 @@
 
 1. VS Code + Claude Code 설치 — [`docs/guides/00-claude-code.html`](docs/guides/00-claude-code.html)
 2. 템플릿을 받아 VS Code 로 연다 — [`01-get-template.html`](docs/guides/01-get-template.html)
-3. Claude 패널에 만들고 싶은 걸 말한다 — 처음 연 폴더면 `/start` 로 이어지고, 첫 인사 때 사무실(`http://localhost:8888`)이 열린다
+3. Claude 패널에 만들고 싶은 걸 말한다 — 처음 연 폴더면 `/start` 로 이어진다 (사무실은 원할 때 `node scripts/office.mjs --open`)
 
 로컬 기본값은 묻지 않고 정한다.
 
