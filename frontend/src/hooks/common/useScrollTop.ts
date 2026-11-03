@@ -8,6 +8,7 @@ import { useLocation } from "react-router-dom";
 export const useScrollTop = () => {
   const { pathname, hash } = useLocation();
   useEffect(() => {
-    if (!hash) window.scrollTo(0, 0);
+    // html 의 scroll-behavior: smooth 를 따르면 위로 미끄러지는 모습이 보인다 — 페이지가 바뀔 때는 바로 맨 위
+    if (!hash) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [pathname, hash]);
 };
