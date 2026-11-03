@@ -21,6 +21,9 @@ $ARGUMENTS
 4. **`Yeti` 차단** — 네이버 봇. 막히면 네이버 노출이 0
 5. **`viewport` 없음** — 네이버는 모바일 최적화를 강하게 본다
 6. **깨진 JSON-LD** — `application/ld+json` 블록을 JSON 으로 파싱해 본다. 실패하면 구조화 데이터가 통째로 무시된다
+7. **자리표시 도메인이 값에 남음** — `example.com` · `example.net` · `localhost` 가 `index.html` 의 `canonical` · `og:url` · `og:image` · JSON-LD `url`,
+   `robots.txt` 의 `Sitemap:`, `sitemap.xml` 의 `<loc>`, `llms.txt` 의 링크에 있으면 실패. canonical 이 남의 도메인을 가리키면 이 사이트가 색인에서 빠진다.
+   주석 안의 안내 글("example.com 을 바꿀 것")은 세지 않는다. 고치는 건 `/setup`
 
 ## ⚠️ 경고
 
