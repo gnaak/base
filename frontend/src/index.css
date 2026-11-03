@@ -20,6 +20,24 @@
   font-display: swap;
 }
 
+/* 손글씨 — 테마가 --font-brand · 제목에 고를 때만 내려받는다 (쓰지 않으면 받지 않는다). 라이선스는 같은 폴더의 OFL-*.txt */
+@font-face {
+  font-family: "Gochi Hand";
+  src: url("/fonts/GochiHand-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 한글 2,350자(KS X 1001) + 영문 · 숫자만 남긴 파일 — 그 밖의 글자는 다음 글꼴(Pretendard)로 보인다 */
+@font-face {
+  font-family: "Gamja Flower";
+  src: url("/fonts/GamjaFlower-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   :root {
     color-scheme: light;

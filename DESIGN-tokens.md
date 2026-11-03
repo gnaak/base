@@ -42,6 +42,14 @@
 `sans`: Geist → Pretendard → system · `mono`: Geist Mono → ui-monospace.
 폰트는 `frontend/public/fonts/` 에 있고 `index.css` 의 `@font-face` 가 가변 폰트로 로드한다. Pretendard 는 CDN 에서 받아 한글을 맡는다.
 
+손글씨 글꼴 둘도 등록돼 있다 — 귀여운 톤의 앱에서 테마가 `--font-brand`(앱 이름) · 제목에 고른다. 쓰지 않으면 내려받지 않는다.
+본문 · 숫자 · 표 · 입력 칸에는 쓰지 않는다 (작은 글씨에서 읽기 어렵다). 뒤에 `"Pretendard", sans-serif` 를 꼭 잇는다.
+
+| 글꼴 | 글자 | 크기 | 라이선스 |
+|---|---|---|---|
+| `"Gochi Hand"` | 영문 · 숫자만 | 37KB | OFL (이름 예약 — 파일을 고치지 않는다) |
+| `"Gamja Flower"` | 한글 2,350자 + 영문 · 숫자 | 237KB | OFL — 드문 한글(똠 · 뷁 등)은 Pretendard 로 보인다 |
+
 | 클래스 | 값 | 쓰는 곳 |
 |---|---|---|
 | `tracking-display` | −0.06em | 초대형 제목 (48px+) |
