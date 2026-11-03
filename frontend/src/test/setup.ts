@@ -9,6 +9,9 @@ const clearCookies = () => {
   }
 };
 
+// jsdom 에는 스크롤이 없다 — 레이아웃의 useScrollTop 이 부르는 scrollTo 를 빈 함수로
+window.scrollTo = () => {};
+
 beforeEach(() => {
   clearCookies();
 });

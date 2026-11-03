@@ -3,6 +3,7 @@ import { UserDetail } from "@/types/user";
 import { Outlet } from "react-router-dom";
 import { useAuth } from "@/hooks/common/useAuth";
 import Spinner from "@/component/client/ui/spinner";
+import { useScrollTop } from "@/hooks/common/useScrollTop";
 
 /**
  * 고객 레이아웃. 최상단 `.theme-client` 가 고객 화면 테마의 범위다 —
@@ -13,6 +14,7 @@ import Spinner from "@/component/client/ui/spinner";
 const ClientLayOut = () => {
   const { user, isLoading } = useAuth();
   const { data: meData } = useGet<UserDetail>("api/user/me", ["me"], !!user);
+  useScrollTop();
 
   // min-h-svh-safe — 화면 한 장 (min-h-full 은 부모 높이가 없어 내용 높이에서 끊기고 아래가 :root 색으로 비었다).
   // 그 안을 화면이 flex-1 로 채운다 — 머리 · 본문 · 바닥만 있는 화면은 스크롤 없이 한 장, 본문은 `PageContainer fill`.
