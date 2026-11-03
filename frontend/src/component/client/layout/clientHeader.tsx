@@ -10,7 +10,7 @@ interface ClientHeaderProps {
   backLabel?: string;
   /** 뒤로 가기 대신 왼쪽에 둘 것 (로고 · 워드마크) — 아이콘 단추가 아니라서 8px 안으로 넣어 본문 글자와 맞춘다 */
   left?: ReactNode;
-  /** 오른쪽 (IconButton · ThemeModeSelect 등). 테두리가 보이는 것(ThemeModeSelect)은 `className="mr-2"` 로 본문 끝에 맞춘다 */
+  /** 오른쪽 (IconButton · ThemeModeToggle 등). 테두리가 보이는 것은 `className="mr-2"` 로 본문 끝에 맞춘다 */
   right?: ReactNode;
   /** 스크롤해도 위에 붙어 있을지 (기본 true) */
   sticky?: boolean;

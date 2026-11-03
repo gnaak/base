@@ -91,7 +91,7 @@ API 는 관리자 킷(`DESIGN-admin.md` 1장)과 같은 이름 — `variant="mai
 | `ui/checkbox.tsx` · `toggle.tsx` · `radioGroup.tsx` | **Checkbox** · **Toggle**(`role="switch"`) · **RadioGroup**(카드형 선택) | Checkbox · Toggle · RadioButton |
 | `ui/card.tsx` · `badge.tsx` · `listRow.tsx` | **Card**(flat · raised) · **Badge**(neutral · success · warning · error · info) · **ListRow**(`to` → 링크, `onClick` → 버튼) | — |
 | `ui/emptyState.tsx` · `skeleton.tsx` · `spinner.tsx` | **EmptyState** · **Skeleton** · Spinner | Skeleton · Loading |
-| `ui/themeModeSelect.tsx` | **ThemeModeSelect** — 라이트 · 다크 아이콘 둘 (웹은 머리 오른쪽 · 앱은 설정 화면) | 관리자는 상단 `ThemeToggle` (아이콘 둘) |
+| `ui/themeModeToggle.tsx` | **ThemeModeToggle** — 아이콘 버튼 하나, 지금 모드의 아이콘(해 · 달)이 보이고 누르면 바뀐다 (웹은 머리 오른쪽 · 앱은 설정 화면) | 관리자는 상단 `ThemeToggle` (아이콘 둘) |
 | `ui/modal.tsx` · `confirmModal.tsx` · `toast.tsx` | **Modal**(어디서나 가운데 · `sheet` 면 휴대폰에서 바텀시트 — 로그인 동의만) · **ConfirmModal** · **Toast** — 고르는 기준은 `DESIGN.md` 0장 "모달" | Modal · ConfirmModal · Toast 와 같은 API (+ children · loading) |
 | `layout/clientHeader.tsx` · `bottomTab.tsx` · `pageContainer.tsx` · `pageFrame.tsx` | **ClientHeader**(뒤로 · 제목 · 오른쪽) · **BottomTab**(NavLink, safe-area) · **PageContainer**(최대 폭 · 여백) · **PageFrame**(머리 고정 · 본문만 스크롤 — 탭 화면) | — |
 

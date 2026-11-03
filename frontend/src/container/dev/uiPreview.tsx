@@ -11,7 +11,7 @@ import ConfirmModal from "@/component/client/ui/confirmModal";
 import EmptyState from "@/component/client/ui/emptyState";
 import IconButton from "@/component/client/ui/iconButton";
 import ListRow from "@/component/client/ui/listRow";
-import ThemeModeSelect from "@/component/client/ui/themeModeSelect";
+import ThemeModeToggle from "@/component/client/ui/themeModeToggle";
 import Modal from "@/component/client/ui/modal";
 import RadioGroup from "@/component/client/ui/radioGroup";
 import Select from "@/component/client/ui/select";
@@ -245,7 +245,7 @@ const UiPreview = () => {
         title="UI 킷 미리보기"
         size="lg"
         left={<span className="font-mono text-[13px] font-semibold tracking-tight">base · dev</span>}
-        right={<ThemeModeSelect className="mr-2" />}
+        right={<ThemeModeToggle />}
       />
 
       <PageContainer size="lg" className="flex flex-col gap-10 pt-6">
@@ -413,7 +413,7 @@ const UiPreview = () => {
             <ListRow leading={<CreditCard />} title="결제 수단" trailing={<Badge tone="success">등록됨</Badge>} onClick={() => setToast("info")} />
             <ListRow leading={<Bell />} title="푸시 알림" sub="주문 상태 · 쿠폰" trailing={<Toggle aria-label="푸시 알림 받기" checked={push} onChange={setPush} />} />
             <ListRow leading={<Package />} title="배송지 관리" sub="준비 중이에요" onClick={() => {}} disabled />
-            <ListRow leading={<SunMoon />} title="화면 모드" trailing={<ThemeModeSelect />} />
+            <ListRow leading={<SunMoon />} title="화면 모드" trailing={<ThemeModeToggle />} />
             <ListRow title="앱 버전" trailing="1.0.0" />
           </Card>
           <div className="grid gap-4 md:grid-cols-2">
