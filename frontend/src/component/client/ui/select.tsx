@@ -184,7 +184,8 @@ const Select = ({
           onClick={() => (open ? setOpen(false) : openList())}
           onKeyDown={handleKeyDown}
           className={[
-            "flex w-full items-center justify-between gap-2 pl-3 pr-2.5 text-left outline-none",
+            // 글자 커서가 없는 버튼이라 키보드로 왔을 때만 테두리 색으로 보인다 (마우스로 누르면 안 보인다)
+            "flex w-full items-center justify-between gap-2 pl-3 pr-2.5 text-left outline-none focus-visible:border-primary",
             controlHeight[size],
             controlText,
             controlFrame(invalid, disabled),

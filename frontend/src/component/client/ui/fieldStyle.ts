@@ -7,16 +7,16 @@ export const describedBy = (id: string, hint: unknown, error: unknown) => {
   return undefined;
 };
 
-/** 입력칸 테두리 — 늘 1px. 평소 `input-border`, 마우스를 올리면 `line-strong`, 포커스는 **색만** 주 색 (두께 · 링 · 그림자 · 전환 없음 —
- *  눌렀을 때 굵어지면 폼이 무거워 보이고, 색이 서서히 바뀌면 늦게 반응하는 것처럼 보인다). 오류는 빨강 (포커스 중에도) */
+/** 입력칸 테두리 — 늘 1px. 평소 `input-border`, 마우스를 올리거나 포커스면 주 색(`primary`) — 같은 1px 선이라 굵어지지 않는다.
+ *  링 · 그림자 · 색 전환(transition)은 두지 않는다 (굵어지거나 서서히 바뀌면 폼이 무겁고 늦게 반응하는 것처럼 보인다). 오류는 빨강 */
 export const controlFrame = (invalid: boolean, disabled: boolean) =>
   [
     "rounded-control border bg-input-bg",
-    invalid ? "border-point-red" : "border-input-border hover:border-line-strong focus-within:border-primary",
+    invalid ? "border-point-red" : "border-input-border hover:border-primary focus-within:border-primary",
     disabled ? "opacity-50 cursor-not-allowed" : "",
   ].join(" ");
 
-/** 드롭다운 · 목록이 열려 있는 동안 — 포커스와 같은 그림 */
+/** 드롭다운 · 목록이 열려 있는 동안 — 마우스를 올린 것과 같은 주 색 테두리 */
 export const controlOpen = "border-primary";
 
 /** 컨트롤 높이 */

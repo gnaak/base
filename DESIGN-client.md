@@ -86,7 +86,7 @@ API 는 관리자 킷(`DESIGN-admin.md` 1장)과 같은 이름 — `variant="mai
 |---|---|---|
 | `ui/button.tsx` | **Button** — main · sub1(흰 면 + 1px 테두리) · sub2(옅은 회색) · danger · ghost / `loading`(진행 중 — disabled · `aria-busy` · 스피너) | Button. `type` 기본 "button". ghost · loading 은 고객에만 |
 | `ui/iconButton.tsx` | **IconButton** — 글자 없는 버튼, `label` 필수(aria-label) | — (뒤로 · 닫기 · 장바구니) |
-| `ui/textField.tsx` · `textArea.tsx` | **TextField** · **TextArea** — label · hint · error · required, aria 연결 | InputBox · TextareaBox. 글자 크기는 `DESIGN.md` 0장 "크기 · 입력" · 포커스는 테두리 색만 |
+| `ui/textField.tsx` · `textArea.tsx` | **TextField** · **TextArea** — label · hint · error · required, aria 연결 | InputBox · TextareaBox. 글자 크기는 `DESIGN.md` 0장 "크기 · 입력" · hover · 포커스는 같은 1px 주 색 테두리 |
 | `ui/select.tsx` | **Select** — 직접 그린 둥근 목록 (네이티브 `<select>` 대신 — 0장) | SelectBox 와 같은 방식. 목록은 body 로 portal 해서 모달 안에서도 안 잘린다 |
 | `ui/checkbox.tsx` · `toggle.tsx` · `radioGroup.tsx` | **Checkbox** · **Toggle**(`role="switch"`) · **RadioGroup**(카드형 선택) | Checkbox · Toggle · RadioButton |
 | `ui/card.tsx` · `badge.tsx` · `listRow.tsx` | **Card**(flat · raised) · **Badge**(neutral · success · warning · error · info) · **ListRow**(`to` → 링크, `onClick` → 버튼) | — |
