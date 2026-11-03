@@ -40,7 +40,7 @@
 ## 2. 타이포그래피
 
 `sans`: Geist → Pretendard → system · `mono`: Geist Mono → ui-monospace.
-폰트는 `frontend/public/fonts/` 에 있고 `index.css` 의 `@font-face` 가 가변 폰트로 로드한다. Pretendard 는 CDN 에서 받아 한글을 맡는다.
+폰트는 `frontend/public/fonts/` 에 있고 `index.css` 의 `@font-face` 가 가변 폰트로 로드한다. Pretendard 는 npm 패키지(`pretendard`)의 동적 서브셋을 `index.css` 가 import 해 한글을 맡는다 — 외부 글꼴 주소 없음.
 
 손글씨 글꼴 둘도 등록돼 있다 — 귀여운 톤의 앱에서 테마가 `--font-brand`(앱 이름) · 제목에 고른다. 쓰지 않으면 내려받지 않는다.
 본문 · 숫자 · 표 · 입력 칸에는 쓰지 않는다 (작은 글씨에서 읽기 어렵다). 뒤에 `"Pretendard", sans-serif` 를 꼭 잇는다.

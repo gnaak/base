@@ -1,4 +1,6 @@
-@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css");
+/* Pretendard 는 자체 호스팅 — npm 패키지의 가변 동적 서브셋. 화면에 나온 글자 조각만 받고, Vite 가 woff2 를 빌드 결과에 같이 낸다 (외부 글꼴 주소 0건).
+   라이선스는 public/fonts/OFL-Pretendard.txt */
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 @tailwind base;
 @tailwind components;
