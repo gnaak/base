@@ -8,14 +8,14 @@
 | --- | --- |
 | `backend/app/core/utils/upload.py` | 삭제 |
 | `backend/app/module/upload/` | 폴더 삭제 |
-| `module/__init__.py` | upload import 와 `include_router(… "/api/upload")` — 둘 다 (이 파일은 미사용 import 검사가 꺼져 있다) |
-| `main.py` | `StaticFiles` import 와 `/media` mount — **mount 를 남긴 채 `media` 폴더가 없으면 앱이 import 때 죽는다** |
-| `core/config/settings.py` | `MEDIA_ROOT` |
-| `core/middleware/request_id.py` | 액세스 로그에서 `/media/` 를 빼는 상수와 그 사용처 · 주석("정적 파일 대량 요청") |
-| `core/utils/error_code.py` ↔ `frontend/src/types/errorCode.ts` | `FILE_*` — 양쪽 같이 |
-| `tests/test_upload_router.py` | 삭제 |
+| `backend/app/module/__init__.py` | upload import 와 `include_router(… "/api/upload")` — 둘 다 (이 파일은 미사용 import 검사가 꺼져 있다) |
+| `backend/app/main.py` | `StaticFiles` import 와 `/media` mount — **mount 를 남긴 채 `media` 폴더가 없으면 앱이 import 때 죽는다** |
+| `backend/app/core/config/settings.py` | `MEDIA_ROOT` |
+| `backend/app/core/middleware/request_id.py` | 액세스 로그에서 `/media/` 를 빼는 상수와 그 사용처 · 주석("정적 파일 대량 요청") |
+| `backend/app/core/utils/error_code.py` ↔ `frontend/src/types/errorCode.ts` | `FILE_*` — 양쪽 같이 |
+| `backend/tests/test_upload_router.py` | 삭제 |
 | `backend/media/.keep` · `backend/.gitignore` 의 media 두 줄 · `.claudeignore` 의 media 줄 | 삭제 |
-| `pyproject.toml` | `python-multipart` 는 **남긴다** — 지우면 나중에 File · Form 을 쓰는 라우트가 생기는 순간 앱이 기동 실패한다 |
+| `backend/pyproject.toml` | `python-multipart` 는 **남긴다** — 지우면 나중에 File · Form 을 쓰는 라우트가 생기는 순간 앱이 기동 실패한다 |
 
 ## 프론트
 

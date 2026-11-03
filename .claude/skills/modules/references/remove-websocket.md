@@ -8,13 +8,13 @@
 | --- | --- |
 | `backend/app/module/web_socket/` | 폴더 삭제 (manager · router · service) |
 | `backend/app/core/provider/web_socket/` | 폴더 삭제 (`WSProvider`) |
-| `module/__init__.py` | web_socket import 와 `include_router(… "/api/ws")` — 둘 다 |
-| `module/auth/auth_token.py` | `get_token_info_ws` (WS provider 만 썼다 — 남기면 조용한 죽은 코드) |
-| `main.py` | lifespan 의 `ws_manager.close_all` 주석 |
-| `tests/test_web_socket_policy.py` | 파일 삭제 |
-| `pyproject.toml` | `websockets` 줄(주석 "uvicorn 의 WebSocket 구현") → `uv --directory backend lock && uv --directory backend sync`. HTTP 는 없어도 돈다 |
+| `backend/app/module/__init__.py` | web_socket import 와 `include_router(… "/api/ws")` — 둘 다 |
+| `backend/app/module/auth/auth_token.py` | `get_token_info_ws` (WS provider 만 썼다 — 남기면 조용한 죽은 코드) |
+| `backend/app/main.py` | lifespan 의 `ws_manager.close_all` 주석 |
+| `backend/tests/test_web_socket_policy.py` | 파일 삭제 |
+| `backend/pyproject.toml` | `websockets` 줄(주석 "uvicorn 의 WebSocket 구현") → `uv --directory backend lock && uv --directory backend sync`. HTTP 는 없어도 돈다 |
 
-남겨 두는 것: `core/middleware/request_id.py` 의 `"websocket"` scope 분기 — ASGI 일반 처리다.
+남겨 두는 것: `backend/app/core/middleware/request_id.py` 의 `"websocket"` scope 분기 — ASGI 일반 처리다.
 
 ## nginx · 배포 · 인프라 — 같이 지울 짝이 있다
 
