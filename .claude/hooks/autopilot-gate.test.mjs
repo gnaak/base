@@ -327,12 +327,43 @@ test("파일이 바뀌고 있으면 진전으로 보지만, phase 턴 상한을 
   assert.match(repo.run("stop-hook").json.reason, /❌ 로 넘겼다 — 6턴 안에 끝나지 않음/);
 });
 
-test("마지막 phase 까지 ❌ 가 되면 마무리로 넘어간다", (t) => {
+test("phase 가 다 끝나면 ❌ phase 를 마무리 전에 한 번 더 연다 — 또 ❌ 면 마무리로", (t) => {
   const repo = started(t);
   repo.write("PROGRESS.md", progress({ p1: "✅ 완료", v1: "통과", p2: "🔄 진행중" }));
   repo.commit("feat: phase 1: 회원");
   for (let i = 0; i < 3; i += 1) repo.run("stop-hook");
+  assert.match(repo.run("stop-hook").json.reason, /phase 2 「주문」 을 ❌ 로 넘겼다.*마무리 전에 ❌ 인 phase 2 「주문」 을 한 번 더 한다/s);
+  repo.commit("[개발] 2단계 ❌ - 진전 없음"); // 메인이 변경을 stash 하고 ❌ 를 커밋했다
+
+  assert.match(repo.run("stop-hook").json.reason, /phase 2\/2 「주문」 을 이어서 한다 — ❌ 였던 phase 를 마무리 전에 한 번 더/);
+  assert.equal(parseProgress(repo.read("PROGRESS.md")).get(2).status, "🔄");
+  assert.match(repo.read("PROGRESS.md"), /- 상태: 🔄 다시 시도 — 처음 ❌: autopilot: 진전 없이 3번 연속 멈춤/);
+  assert.deepEqual(repo.state().retried, [2]);
+  assert.deepEqual(repo.state().failed, []);
+
+  for (let i = 0; i < 2; i += 1) repo.run("stop-hook"); // 다시 해도 진전이 없다 — 한 번만 다시 연다
   assert.match(repo.run("stop-hook").json.reason, /❌ 로 넘겼다.*phase 가 전부 끝났다 \(✅ 1 · ❌ 1\)/s);
+});
+
+test("시작 전에 이미 ❌ 인 phase(지난 run)는 다시 열지 않고 마무리로 간다", (t) => {
+  const repo = makeRepo(t);
+  repo.write("PROGRESS.md", progress({ p1: "❌ 실패 — 지난 run", p2: "✅ 완료", v2: "통과" }));
+  repo.commit("[개발] 2단계 - 주문");
+  assert.equal(repo.run("start").code, 0);
+  assert.match(repo.run("stop-hook").json.reason, /phase 가 전부 끝났다 \(✅ 1 · ❌ 1\)/);
+  assert.equal(parseProgress(repo.read("PROGRESS.md")).get(1).status, "❌");
+});
+
+test("사무실: ❌ phase 다시 시도도 새 대화로 넘긴다 (relay 에 '다시 시도')", (t) => {
+  const repo = started(t);
+  const office = { BASE_OFFICE: "1" };
+  repo.run("stop-hook", {}, office); // 게이트를 켠 대화는 넘긴다
+  repo.write("PROGRESS.md", progress({ p1: "❌ 실패 — 2라운드 뒤에도 pytest 빨강", p2: "✅ 완료", v2: "기계 ✅" }));
+  repo.commit("[개발] 1단계 ❌ - pytest 빨강");
+  repo.commit("[개발] 2단계 - 주문");
+  assert.equal(repo.run("stop-hook", {}, office).stdout, "", "막지 않는다");
+  assert.equal(JSON.parse(repo.read(".claude/autopilot/relay.json")).next, "1단계 회원 다시 시도");
+  assert.match(repo.read("PROGRESS.md"), /- 상태: 🔄 다시 시도 — 처음 ❌: 2라운드 뒤에도 pytest 빨강 · /);
 });
 
 test("전체 턴 상한을 넘으면 끄고 보고하라고 한다", (t) => {

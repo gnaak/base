@@ -171,6 +171,28 @@ const markFailed = (phase, why) => {
   }
 };
 
+// ❌ phase 를 마무리 전에 한 번 다시 연다 — 상태 줄을 🔄 로 바꾸고(처음 이유는 남긴다), 두 번 열지 않게 적어 둔다.
+// 상태 줄에 적어 두면 사무실의 새 대화(`/autopilot 이어서`)도 PROGRESS.md 만 보고 이어 간다
+const openRetry = (state, phase) => {
+  const sections = (read("PROGRESS.md") ?? "# PROGRESS\n").split(/^(?=##\s)/m);
+  let found = false;
+  const updated = sections.map((section) => {
+    const head = section.match(/^##\s*(?:phase\s+(\d+)|(\d+)\s*단계)/i);
+    if (!head || Number(head[1] ?? head[2]) !== phase.n) return section;
+    found = true;
+    const first = (section.match(/^-\s*상태\s*:\s*(.*)$/m)?.[1] ?? "").replace(/^❌\s*(?:실패)?\s*(?:—\s*)?/, "").trim();
+    const line =
+      `- 상태: 🔄 다시 시도 — 처음 ❌: ${first || "이유 없음"} · ` +
+      `그때 변경은 \`git stash list\` 의 "autopilot phase ${phase.n}" (${now()})`;
+    return /^-\s*상태\s*:.*$/m.test(section)
+      ? section.replace(/^-\s*상태\s*:.*$/m, () => line)
+      : section.replace(/\n*$/, () => `\n\n${line}\n\n`);
+  });
+  if (found) write("PROGRESS.md", updated.join(""));
+  state.retried = [...new Set([...(state.retried ?? []), phase.n])];
+  state.failed = (state.failed ?? []).filter((n) => n !== phase.n);
+};
+
 // 마무리 요약 — DECISIONS.md 에 이번 run 의 절이 있고 "최종 검증" · "페이지" 줄이 채워져 있어야 끝난 것
 const finishMissing = (state) => {
   const missing = [];
@@ -302,15 +324,34 @@ export const decide = (state) => {
   const current = phases.find((p) => !["✅", "❌"].includes(statusOf(p.n)));
   if (current) {
     const started = statusOf(current.n) === "🔄";
+    const again = (state.retried ?? []).includes(current.n)
+      ? ` — ❌ 였던 phase 를 마무리 전에 한 번 더 (SKILL.md 3 의 "다시 시도": 상태 줄의 처음 이유 · \`git stash list\` 의 "autopilot phase ${current.n}" 부터)`
+      : "";
     return {
       kind: "phase",
       stage: `phase-${current.n}`,
       phase: current,
       text:
-        `phase ${current.n}/${last} 「${current.name}」 을 ${started ? "이어서 한다" : "시작한다"}. ` +
+        `phase ${current.n}/${last} 「${current.name}」 을 ${started ? "이어서 한다" : "시작한다"}${again}. ` +
         "`.claude/skills/autopilot/SKILL.md` 의 \"phase 하나\" 순서대로: PROGRESS 🔄 → 구현(탐색 없이 · 백엔드 + 화면 병렬 · 테스트) → " +
         `빠른 검사(린트 · 타입 · 단위 테스트, /verify 스킬 없이 직접) → ❌ 고치기 → PROGRESS ✅ + \`- 검증:\` 줄 → 커밋 \`[개발] ${current.n}단계 - ${current.name}\` ` +
         `(본문: 완료 기준마다 [v] · [ ] 한 줄 + \`다음: …\` — 팀즈 카드가 된다). ${RULES}`,
+    };
+  }
+
+  // 마무리 전에 이번 run 의 ❌ phase 를 한 번씩 다시 — 에이전트는 어려운 일을 일찍 포기한다. 새 문맥으로 이어 고치면 통과하는 일이 많다.
+  // Stop 훅이 이 판정을 받으면 바로 상태 줄을 🔄 로 연다(openRetry). 이 글은 상한으로 ❌ 를 적은 그 턴에만 보인다
+  const retry = phases.find(
+    (p) => statusOf(p.n) === "❌" && !(state.retried ?? []).includes(p.n) && !(state.preFailed ?? []).includes(p.n),
+  );
+  if (retry) {
+    return {
+      kind: "retry",
+      stage: `retry-${retry.n}`,
+      phase: retry,
+      text:
+        `마무리 전에 ❌ 인 phase ${retry.n} 「${retry.name}」 을 한 번 더 한다 — 지금 할 일을 커밋까지 마치고 턴을 끝내면 ` +
+        `게이트가 PROGRESS.md 의 그 phase 를 🔄 다시 시도 로 바꾸고 지시한다. ${RULES}`,
     };
   }
 
@@ -379,6 +420,10 @@ export const stopHook = (input = {}) => {
 
   notifyPhases(state);
   let decision = decide(state);
+  if (decision.kind === "retry") {
+    openRetry(state, decision.phase);
+    decision = decide(state);
+  }
   if (decision.kind === "done") {
     saveState({ ...state, active: false, finishedAt: now(), stage: "done" });
     awakeOff();
@@ -395,7 +440,8 @@ export const stopHook = (input = {}) => {
     const fromStart = !state.relayHead && !state.startRelayed && head === state.startHead;
     if (phaseCommit || fromStart) {
       saveState({ ...state, relayHead: phaseCommit ? head : state.relayHead, startRelayed: true, stage: decision.stage, stageTurns: 0, stalls: 0, fp: fingerprint() });
-      const next = decision.kind === "finish" ? "마무리" : `${decision.phase.n}단계 ${decision.phase.name}`;
+      const again = decision.phase && (state.retried ?? []).includes(decision.phase.n) ? " 다시 시도" : "";
+      const next = decision.kind === "finish" ? "마무리" : `${decision.phase.n}단계 ${decision.phase.name}${again}`;
       writeFileSync(RELAY_FILE, JSON.stringify({ at: Date.now(), runId: state.runId, next, start: !phaseCommit }) + "\n", "utf8");
       return; // 멈추게 둔다
     }
@@ -891,6 +937,8 @@ export const start = () => {
     startHead: git("rev-parse", "HEAD"),
     // 시작 전에 이미 ✅ 인 phase 는 근거(커밋 제목 · 검증 줄)를 따지지 않는다
     preDone: [...progress].filter(([, e]) => e.status === "✅").map(([n]) => n),
+    // 시작 전에 이미 ❌ 인 phase(지난 run · 사람이 본 것)는 마무리 전 다시 시도에서 뺀다
+    preFailed: [...progress].filter(([, e]) => e.status === "❌").map(([n]) => n),
     stage: null,
     stageTurns: 0,
     stalls: 0,
