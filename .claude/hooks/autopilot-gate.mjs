@@ -544,6 +544,33 @@ export const unattendedStopReason = (input, root = ROOT) => {
   return null;
 };
 
+// 검사 설정 — 무인 실행이 린트 · CI · 테스트 설정을 고쳐서 통과하면 검사가 뜻이 없다 (심사받는 쪽이 기준을 고치지 못하게).
+// 모듈 줄(`**모듈**: −upload`)이 있는 phase 는 레시피가 ci.yml · eslint.config.js 를 고치니 둔다. pyproject.toml 은 의존성을 더하는 파일이라 넣지 않는다
+export const CHECK_CONFIGS = [
+  /^\.github\/workflows\//,
+  /^frontend\/eslint\.config\.[cm]?js$/,
+  /^frontend\/playwright\.config\.ts$/,
+  /^frontend\/vite\.config\.ts$/, // vitest 설정이 여기 있다
+  /^frontend\/tsconfig[^/]*\.json$/,
+];
+const MODULE_LINE = /^[\s*_-]*모듈[\s*_]*[:：]/m;
+const phaseSection = (projectMd, n) =>
+  (projectMd ?? "").split(/^(?=##\s)/m).find((s) => Number(s.match(/^##\s*phase\s+(\d+)/i)?.[1]) === n) ?? "";
+
+/** 무인 중 검사 설정 편집이면 거부 이유를, 아니면 null. phase 는 지금 phase 번호(또는 그걸 돌려주는 함수) — 설정 파일일 때만 계산한다 */
+export const checkConfigReason = (input, { root = ROOT, projectMd, phase } = {}) => {
+  const file = input?.tool_input?.file_path;
+  if (!EDIT_TOOLS.has(input?.tool_name) || !file) return null;
+  const rel = relative(resolve(root), resolve(root, file)).replace(/\\/g, "/");
+  if (!CHECK_CONFIGS.some((re) => re.test(rel))) return null;
+  const n = typeof phase === "function" ? phase() : phase;
+  if (Number.isInteger(n) && MODULE_LINE.test(phaseSection(projectMd ?? read("PROJECT.md"), n))) return null;
+  return (
+    `[autopilot] 무인 실행 중에는 검사 설정(${rel})을 고치지 않는다 — 심사받는 쪽이 기준을 고치면 통과해도 뜻이 없다. ` +
+    `코드를 검사에 맞춘다. 설정이 정말 틀렸으면 고치지 말고 DECISIONS.md 🔍 에 "검사 설정 확인 필요: ${rel} — {이유}" 한 줄을 적고 계속하라.`
+  );
+};
+
 const deny = (reason) =>
   // 도구 호출을 막고 이유를 Claude 에게 보여 준다 (exit 2 + stderr 도 되지만 문서가 권하는 건 이 JSON)
   process.stdout.write(
@@ -562,6 +589,8 @@ export const preToolHook = (input) => {
   if (SHELL_TOOLS.has(input?.tool_name) && notifyPhases(state)) saveState(state);
   const stop = unattendedStopReason(input);
   if (stop) return deny(stop);
+  const config = checkConfigReason(input, { phase: () => decide(state).phase?.n });
+  if (config) return deny(config);
   const hit = forbiddenReason(input?.tool_input?.command);
   if (!hit) return;
   deny(

@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import {
   CHAIN_SKILLS,
   autoContinueOn,
+  checkConfigReason,
   forbiddenReason,
   keepAwakeCommand,
   parsePhases,
@@ -795,6 +796,25 @@ test("무인 중 확인 창에서 멈추는 호출은 거부한다 — .claude �
   assert.equal(json.hookSpecificOutput.permissionDecision, "deny");
   repo.run("off");
   assert.equal(repo.run("pre-tool", { tool_name: "Edit", tool_input: { file_path: join(repo.dir, ".claude", "agents", "a.md") } }).stdout, "", "꺼져 있으면 사람이 고치는 거다");
+});
+
+test("무인 중 검사 설정(린트 · CI · Playwright · tsconfig) 편집은 거부한다 — 모듈 줄이 있는 phase 는 둔다", (t) => {
+  const root = join(tmpdir(), "repo");
+  const at = (...parts) => ({ tool_name: "Edit", tool_input: { file_path: join(root, ...parts) } });
+  const projectMd = "# PROJECT\n\n## phase 1: 정리\n\n**모듈**: −upload · −oauth\n\n## phase 2: 주문\n\n**완료 기준**: - [ ] F2-1 ...\n";
+  const configs = [[".github", "workflows", "ci.yml"], ["frontend", "eslint.config.js"], ["frontend", "playwright.config.ts"], ["frontend", "vite.config.ts"], ["frontend", "tsconfig.app.json"]];
+  for (const parts of configs) assert.match(checkConfigReason(at(...parts), { root, projectMd, phase: 2 }) ?? "", /검사 설정/, parts.join("/"));
+  assert.equal(checkConfigReason(at("frontend", "eslint.config.js"), { root, projectMd, phase: 1 }), null, "모듈 레시피가 고친다");
+  assert.ok(checkConfigReason(at("frontend", "eslint.config.js"), { root, projectMd }), "마무리(phase 없음)도 거부한다");
+  assert.equal(checkConfigReason(at("frontend", "src", "App.tsx"), { root, projectMd, phase: 2 }), null);
+  assert.equal(checkConfigReason(at("backend", "pyproject.toml"), { root, projectMd, phase: 2 }), null, "의존성을 더하는 파일이다");
+  assert.equal(checkConfigReason({ tool_name: "Read", tool_input: { file_path: join(root, "frontend", "eslint.config.js") } }, { root, projectMd, phase: 2 }), null);
+
+  const repo = started(t);
+  const edit = { tool_name: "Edit", tool_input: { file_path: join(repo.dir, "frontend", "eslint.config.js") } };
+  assert.equal(repo.run("pre-tool", edit).json.hookSpecificOutput.permissionDecision, "deny");
+  repo.run("off");
+  assert.equal(repo.run("pre-tool", edit).stdout, "", "꺼져 있으면 사람이 고치는 거다");
 });
 
 // ── 하위 에이전트 기다리기 ──────────────────────────────────

@@ -99,6 +99,8 @@ phase 가 전부 ✅ · ❌ 가 되면 게이트가 **마무리 전에 이번 ru
 ## 5. 넘지 않는 선 — 루트 `CLAUDE.md` 에 더해
 
 - push · merge · PR · `main` 전환 · `terraform apply` · 배포 스크립트 · AWS 배포 명령은 PreToolUse 훅이 막는다 — 우회하지 말고 🧑 에
+- 검사 설정(`.github/workflows/` · `eslint.config.js` · `playwright.config.ts` · `vite.config.ts` · `tsconfig*.json`)도 훅이 막는다 — 검사를 느슨하게 해서 통과하지 않는다.
+  코드를 검사에 맞추고, 설정이 틀렸으면 🔍 에. 모듈 줄이 있는 phase 는 레시피대로 고칠 수 있다
 - 운영 `.env` 값을 쓰지 않는다. `--no-verify` 로 훅을 건너뛰지 않는다
 - 사람이 만든 파일을 지우지 않는다 — 치워야 하면 stash
 
