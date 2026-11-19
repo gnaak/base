@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "검증을 한 번에 — 린트 · 타입 · 테스트 · 빌드 · E2E + 보안 검토 + 의존성 취약점 + 완료 기준 대조. 푸시 전 · 배포 전 · 무인 개발 마무리(full). 인자: 없음(안 올린 변경) · full · phase N · phase N quick(린트 · 타입 · 단위 테스트만)."
+description: "검증을 한 번에 — 린트 · 타입 · 테스트 · 빌드 · E2E + 사고 체크리스트 + 보안 검토 + 의존성 취약점 + 완료 기준 대조. 푸시 전 · 배포 전 · 무인 개발 마무리(full). 인자: 없음(안 올린 변경) · full · phase N · phase N quick(린트 · 타입 · 단위 테스트만)."
 allowed-tools: Bash PowerShell Skill WebSearch WebFetch Read Write Edit Glob Grep
 ---
 
@@ -33,6 +33,12 @@ $ARGUMENTS
 
 실패하면 실패한 명령 · 첫 에러를 그대로 보고에 넣고 다음 단계도 계속한다 (한 번에 다 보이게). 한 묶음이 실패해도 다른 병렬 묶음은 끝까지 돌린다.
 
+### 1-2. 사고 체크리스트 — 메인이 직접 (`quick` 이면 건너뛴다)
+
+기계 검사를 띄운 뒤 기다리는 동안 한다. `references/incidents.md` 에서 **"언제" 가 변경분과 맞는 항목만** 골라 그 "확인" 을 Grep · Read 로 본다 —
+변경분 대상이면 파일 목록 · `git diff`, 무인 실행 마무리의 `full` 이면 이번 run 의 변경분(`before-autopilot-{run id}..HEAD`), 그 밖의 `full` 은 전부.
+어긴 곳은 ❌ 에 `[사고 R3] 파일:줄 — 무엇` 으로. 맞는 항목이 없으면 "해당 없음"
+
 ## 2. 보안 검토 — `sec-reviewer` (`quick` 이면 건너뛴다)
 
 대상(변경 파일 목록 또는 `full`)을 넘겨 호출한다. `full` 은 **둘로 나눠 한 메시지에서 병렬** — `backend/app` 하나 · `frontend/src` + `deploy` 하나
@@ -56,6 +62,7 @@ $ARGUMENTS
 | 단계 | 결과 |
 | --- | --- |
 | 기계 검사 | ✅ / ❌ ruff 2건 · pytest 1 실패 … |
+| 사고 체크리스트 | 해당 R1 · R9 — ✅ / ❌ a / 해당 없음 |
 | 보안 | ❌ a · ⚠️ b |
 | 의존성 | ❌ a (운영 high) · ⚠️ b / 건너뜀 (의존성 안 바뀜) |
 | 완료 기준 | 충족 a / 테스트 없음 b / 미충족 c / 해당 없음 |

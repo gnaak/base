@@ -55,7 +55,7 @@
 7. **같은 레포를 여럿이 쓰면 대화는 각 PC 에만 있다** — 사무실이 올리기 때 `handoff/<GitHub 아이디>.md` 에 넘겨주기 메모(하던 일 · 다음 할 일 · 정한 것)를 남긴다.
    이어서 할 때 남의 메모를 먼저 보고, 고치는 건 내 메모만
 
-**검증 명령** — CI(`.github/workflows/ci.yml`)와 같다. `/verify` 가 이것 + 보안 검토 + 의존성 취약점 + 완료 기준 대조를 한 번에 돌린다.
+**검증 명령** — CI(`.github/workflows/ci.yml`)와 같다. `/verify` 가 이것 + 사고 체크리스트(바뀐 파일로 고른다) + 보안 검토 + 의존성 취약점 + 완료 기준 대조를 한 번에 돌린다.
 
 ```bash
 cd backend  && uv run ruff check . && uv run pytest  # pytest 는 라우터를 건드렸다면
