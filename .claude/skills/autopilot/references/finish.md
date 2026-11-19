@@ -13,6 +13,7 @@
 3. **`/verify full`** — 빌드 · E2E · 보안 · 의존성 · 완료 기준 대조(phase 전부)는 여기서 한 번. 인프라 테스트(terraform · 배포 스모크)는 빼고 — push 하면 CI 가 돈다.
    보안 검토 대상은 이번 run 의 변경분(`before-autopilot-{run id}..HEAD` — verify 2).
    ❌ 는 고치고 다시 (최대 2라운드) — E2E 가 앱 버그를 잡았으면 앱을 고친다 (`[수정] {N}단계 - {요약}`), 보안은 `[수정] 보안 - {요약}`.
+   가끔만 실패하는 E2E 는 `frontend/e2e/README.md` 의 "가끔만 실패" 대로 (다시 돌려 넘기지 않는다).
    그래도 남으면 `DECISIONS.md` 🔍 에 파일:줄과 함께
 4. `DECISIONS.md` 맨 위(제목 바로 아래)에 이번 run 의 절을 넣고 "마지막 갱신" 줄을 고친다:
    ```markdown

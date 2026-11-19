@@ -22,3 +22,6 @@ npm run e2e       # 마이그레이션 · 관리자 생성(globalSetup) → 백�
   (`framenavigated` 는 라우트 이동도 세서 루프 판정에 쓰면 안 된다)
 - 로그인 한도(IP 10회/분) 때문에 workers 1 로 돈다 — 로그인 횟수를 늘릴 땐 이 한도를 생각할 것
 - 선택자는 역할 · 이름(`getByRole("button", { name: "로그아웃" })`). 글자 없는 버튼엔 `aria-label`
+- **가끔만 실패하는 테스트**는 다시 돌려 넘기지 않는다 — `retries` 를 올리거나 `waitForTimeout` 같은 고정 대기 · `skip` 을 넣지 않는다 (그러면 "다시 돌리면 된다" 가 습관이 된다).
+  원인(요소 · 응답을 `expect(…).toBeVisible()` · `waitForResponse` 로 기다리지 않음, 테스트끼리 같은 데이터를 씀)을 찾아 고친다.
+  못 찾으면 그 테스트를 지우고 이유를 남긴다 (무인이면 `DECISIONS.md` 🔍, 아니면 커밋 본문)
