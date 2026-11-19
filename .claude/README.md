@@ -5,7 +5,7 @@
 | 위치 | 내용 |
 | --- | --- |
 | `skills/` · `commands/` | `/start` → `/plan` → `/autopilot` (또는 `/feature` · `/design` · `/fullstack` · `/fix` · `/test`) → `/verify` · `/seo_check`. `deploy` · `modules` · `security` · `seo` · `morning-report`(autopilot 마무리가 부른다) · `screen-spec`(다 만든 앱 → 화면 기획서) |
-| `agents/` | `plan/`(리서치 · PRD · 페이지 맵 · 디자인 · 화면 기획서의 화면) · `dev/backend/`(탐색 · 모델 · API · 외부 연동) · `dev/frontend/`(탐색 · 작성) · `verify/`(테스트 작성 · 보안 검토 · 완료 기준 대조) · `ops/`(로그 보기 · 청소) |
+| `agents/` | `plan/`(리서치 · PRD · 페이지 맵 · 디자인 · 화면 기획서의 화면) · `dev/backend/`(탐색 · 모델 · API · 외부 연동) · `dev/frontend/`(탐색 · 작성) · `verify/`(테스트 작성 · 보안 검토 · 완료 기준 대조) · `ops/`(탐색 `Explore` · 로그 보기 · 청소) |
 | `hooks/` · `settings.json` | 아래 "훅" |
 
 ## 에이전트 파일 규칙
@@ -15,6 +15,7 @@
   탐색 전담은 `Read, Grep, Glob` 만 — "터미널 금지"를 적는 것보다 도구를 빼는 게 확실하다
 - 모델은 **판단 · 설계 · 검토 = `opus`**(DB 모델링 · 외부 연동 · PRD · 리뷰어 · 보안), **탐색 · 구현 · 테스트 작성 · 정리(페이지 맵 · 디자인 토큰) = `sonnet`**.
   haiku 는 쓰지 않는다 — 탐색이 틀리면 뒤 단계가 전부 틀린다.
+  내장 `Explore` 는 세션 모델(메인이 Opus 면 Opus)로 돈다 — `ops/explore.md` 가 같은 이름으로 덮어 `sonnet` 으로 돌린다.
   무인 개발을 단계마다 잇는 실장 세션도 `sonnet` (사무실 `server.mjs` 의 `/autopilot 이어서` · 게이트의 자동 재개 `--model`) — 가장 많은 턴을 도는 자리다
 - 생각하는 양은 **`effort:`** — 탐색 · 구현 · 정리는 `medium`, 검토 · 판단은 기본값.
   구현 에이전트는 `Bash` 를 갖되 자기 결과 확인(린트 · 그 도메인 테스트)에만 쓴다
